@@ -1,76 +1,41 @@
 # LawKita
 
-Malaysian lawyer directory. Canonical domain: lawkita.com [A17].
-Live in production with real traffic. [A1]
-Next.js 16 App Router + Supabase Postgres + better-auth.
-PRD.md is a 2026-01 snapshot of original intent, not the current spec. [A15]
+Malaysian lawyer directory at https://lawkita.com (canonical; never write `lawkita.my`).
 
-## Hard rules
+## Stack
 
-- Use Bun for everything — install, run, scripts. Never run yarn or regenerate
-  yarn.lock; it and the `packageManager` field are dead leftovers. [A4]
-- Production deploys from the **`migrate/supabase-to-postgres`** branch — Coolify
-  (app `lawkita-web`) builds the Dockerfile when THAT branch is pushed/merged.
-  `main` is NOT the deploy branch (a push to main is inert). [A5f — corrected
-  2026-09-13; was "push main = deploy" before the Supabase→Postgres migration]
-  Before any deploy, all three must pass:
-  `bun run build && bun run type-check && bun run lint`. [A13]
-- Two data layers coexist (Drizzle over DATABASE_URL, supabase-js). End-state
-  is undecided: use whichever client the file you're editing already uses;
-  never migrate code between layers without asking. [A2]
-- `src/lib/db/schema.ts` is not guaranteed to match production — schema changes
-  have gone through drizzle-kit push, the Supabase dashboard, and migrations at
-  different times. Inspect the live DB before schema-dependent work. [A3]
-- Never display or compute win/loss records for lawyers — only neutral
-  verifiable metrics (court appearances, years at bar, response rate). [A10]
-- Ask the owner before running the Bar Council scraper against production: it
-  rewrites live lawyer rows. Since 2026-09-13 an update leaves claimed
-  profiles' ownership, contact and firm fields alone (see
-  .claude/rules/scrapers.md). [A12]
+- Astro 7 (`output: "server"`, `@astrojs/node` standalone) + Tailwind v4. No React:
+  pages are `.astro`, interactivity is small vanilla-TS `<script>` islands and native forms.
+- Drizzle ORM over `postgres` (self-hosted Postgres on Coolify). One data layer only.
+- better-auth (email + password, optional Google) for lawyer accounts.
+- Bun for install, scripts and tests (`bun test`, fast-check property tests in `tests/`).
 
-## Sacred vs disposable
+## Deploy
 
-The surfaces that matter most: public SEO pages + sitemap + metadata; scraped
-lawyer data; auth + claim/verification flow; enquiries + Stripe checkout. [A6]
+Coolify app `lawkita-web` builds the Dockerfile from branch `migrate/supabase-to-postgres`
+(keep `main` identical). Runtime env (no rebuild needed): `DATABASE_URL`, `APP_URL`,
+`BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `RESEND_API_KEY`, `GTM_ID`, optional
+`GOOGLE_CLIENT_ID/SECRET`, `CLAIM_SELF_SERVICE_WITHOUT_BAR_NUMBER`.
 
-Allowed to stay ugly — do not polish or refactor: the insights page and the
-3D/motion flair (three.js, Remotion, framer-motion). Everything else, keep to
-normal quality. [A6f]
+Gate before any push to the deploy branch:
+`bun test && bun run type-check && bun run lint && bun run build`.
 
-## In flux — don't over-invest (~6 months) [A14]
+## Rules that protect the product
 
-- Search: current Postgres/supabase filtering will be replaced by real
-  full-text search.
-- Payments: Stripe integration is scaffold; go-live is upcoming.
-- Court records: the cases table will grow to hold ALL scraped court cases,
-  not just the curated famous list. [A11]
-- DB layer consolidation (see Hard rules).
-
-## Vocabulary [A11]
-
-- **claimed** — a user account owns the lawyer profile.
-- **verified** — identity confirmed against Bar records; stronger than claimed.
-- **cases** — curated famous cases today; designed to become all court cases.
-- **insights** — aggregate stats derived from scraped Bar Council data.
-
-## Path rules
-
-Before editing under these paths, read the rule file first (Claude Code loads
-them by itself; other tools do not):
-
-- `src/lib/db/**`, `src/lib/supabase/**`, `drizzle/**` → `.claude/rules/db-layer.md`
-- `src/lib/scrapers/**`, `scripts/**`, `supabase/functions/**`, scraping and
-  cron API routes → `.claude/rules/scrapers.md`
-- `src/app/(public)/**`, sitemap, robots, `src/components/seo/**`, OG images,
-  JSON-LD → `.claude/rules/seo-surfaces.md`
-- cases, reviews, `src/lib/ai/**`, `src/lib/jobs/**`, confidence scoring →
-  `.claude/rules/cases-and-reviews.md`
+- Never compute or show win/loss records for lawyers. Neutral facts only.
+- Public case associations show only `case_lawyers.is_verified = true`, active lawyers,
+  and lawyers who have not opted out (`case_association_opt_out = false`).
+- `claimed` = an account owns the profile; `verified` = Bar number matched. Self-service
+  email claims without a Bar match grant `claimed`, never `verified`. Shared, generic or
+  office contacts never qualify. Manual review: `bun run claim:list|claim:approve|claim:reject`.
+- Owner checks always require `is_claimed = true AND user_id = session user`
+  (the DB enforces `is_claimed <=> user_id IS NOT NULL`).
+- Importer (`bun run import:directory`) never writes contact/firm fields on claimed
+  profiles. Ask the owner before running it against production.
+- Public SEO URLs, slugs and sitemaps are traffic: don't rename or drop them without asking.
+- Anonymous public GETs must not touch auth/session code (they are edge-cached).
 
 ## Docs
 
-- `docs/decisions.md` — decision log with real reasons; append, don't rewrite.
-- `docs/unknowns.md` — open questions ranked by risk; when resolved, record in
-  decisions.md and remove here.
-- `docs/_chat*.txt` — WhatsApp research exports; local-only, gitignored. [A15]
-
-*[A#] markers reference the 2026-07-08 owner interview (ledger in docs/decisions.md header).*
+`docs/decisions.md` is the decision log (append, don't rewrite).
+`docs/analytics-go-live.md` covers GTM/GA4/GSC setup.
