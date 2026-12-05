@@ -10,7 +10,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import { cache } from "react";
+import { cached } from "@/lib/cache";
 import { db } from "@/lib/db";
 import { listableLawyer } from "@/lib/lawyers/listable";
 import {

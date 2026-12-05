@@ -1,3 +1,4 @@
+import { getAppUrl } from "@/lib/env";
 /**
  * Resend Email Integration
  * Handles all email notifications for LawKita
@@ -28,7 +29,8 @@ interface ResendError {
 
 const RESEND_API_URL = "https://api.resend.com/emails";
 
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://lawkita.com";
+
+const APP_URL = getAppUrl();
 
 async function sendEmail(options: SendEmailOptions): Promise<{ success: boolean; id?: string; error?: string }> {
   const apiKey = process.env.RESEND_API_KEY;

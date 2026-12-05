@@ -1,8 +1,10 @@
+import { getAppUrl } from "@/lib/env";
 /**
  * SEO Utilities for generating OG images and metadata
  */
 
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://lawkita.com";
+
+const APP_URL = getAppUrl();
 /**
  * Programmatic hub pages (practice area / state / city) are only worth
  * indexing once they list enough lawyers. Below this threshold they are
@@ -503,11 +505,6 @@ export function getOrganizationSchema(): object {
       "@type": "PostalAddress",
       addressCountry: "MY",
     },
-    sameAs: [
-      "https://www.facebook.com/lawkita",
-      "https://www.linkedin.com/company/lawkita",
-      "https://twitter.com/lawkita",
-    ],
   };
 }
 
@@ -524,7 +521,7 @@ export function getWebsiteSchema(): object {
       "@type": "SearchAction",
       target: {
         "@type": "EntryPoint",
-        urlTemplate: `${APP_URL}/lawyers?q={search_term_string}`,
+        urlTemplate: `${APP_URL}/lawyers?query={search_term_string}`,
       },
       "query-input": "required name=search_term_string",
     },
@@ -538,7 +535,7 @@ export function getWebsiteSchema(): object {
  */
 export const DEFAULT_OG_IMAGES = [
   {
-    url: "/opengraph-image",
+    url: "/og-default.png",
     width: 1200,
     height: 630,
     alt: "LawKita, the Malaysian lawyer and law firm directory",

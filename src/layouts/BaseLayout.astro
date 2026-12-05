@@ -1,0 +1,111 @@
+---
+/**
+ * Root layout for every page. Owns <head>: single-brand title, description,
+ * canonical, robots, Open Graph/Twitter, site-wide JSON-LD and (only when
+ * GTM_ID is set at runtime) Consent Mode + Google Tag Manager.
+ */
+import "@/styles/global.css";
+import Header from "@/components/Header.astro";
+import Footer from "@/components/Footer.astro";
+import JsonLd from "@/components/JsonLd.astro";
+import { absoluteUrl, getGtmId } from "@/lib/env";
+import { getOrganizationSchema, getWebsiteSchema } from "@/lib/utils/seo";
+
+export interface Props {
+  /** Page title WITHOUT the brand; " | LawKita" is appended once here. */
+  title: string;
+  description: string;
+  /** Path or absolute URL. Omit to self-canonicalise on the current path (no query). */
+  canonical?: string | null;
+  noindex?: boolean;
+  ogImage?: string;
+  ogType?: "website" | "profile" | "article";
+  /** Hide header/footer (auth and dashboard shells provide their own). */
+  bare?: boolean;
+  /** Skip the brand suffix (home page title already names LawKita). */
+  rawTitle?: boolean;
+}
+
+const {
+  title,
+  description,
+  canonical,
+  noindex = false,
+  ogImage = "/og-default.png",
+  ogType = "website",
+  bare = false,
+  rawTitle = false,
+} = Astro.props;
+
+const fullTitle = rawTitle || /\|\s*LawKita\s*$/.test(title) ? title : `${title} | LawKita`;
+const canonicalUrl = canonical === null ? null : absoluteUrl(canonical ?? Astro.url.pathname);
+const ogImageUrl = absoluteUrl(ogImage);
+const gtmId = getGtmId();
+const isHome = Astro.url.pathname === "/";
+const consentScript = gtmId
+  ? [
+      "window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}",
+      "gtag('consent','default',{analytics_storage:'denied',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','NO','IS','LI','GB','CH']});",
+      "gtag('consent','default',{analytics_storage:'granted',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'});",
+      `(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s);j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${gtmId}');`,
+    ].join("")
+  : null;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    {canonicalUrl && <link rel="canonical" href={canonicalUrl} />}
+    <meta name="robots" content={noindex ? "noindex, follow" : "index, follow, max-image-preview:large"} />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#2563eb" />
+
+    <meta property="og:type" content={ogType} />
+    <meta property="og:site_name" content="LawKita" />
+    <meta property="og:locale" content="en_MY" />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    {canonicalUrl && <meta property="og:url" content={canonicalUrl} />}
+    <meta property="og:image" content={ogImageUrl} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={fullTitle} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImageUrl} />
+
+    {gtmId && <link rel="preconnect" href="https://www.googletagmanager.com" />}
+    {consentScript && <script is:inline set:html={consentScript} />}
+    {isHome && <JsonLd data={getOrganizationSchema()} />}
+    {isHome && <JsonLd data={getWebsiteSchema()} />}
+    <slot name="head" />
+  </head>
+  <body class="flex min-h-screen flex-col bg-background text-foreground antialiased">
+    {
+      gtmId && (
+        <noscript>
+          <iframe
+            src={`https://www.googletagmanager.com/ns.html?id=${gtmId}`}
+            height="0"
+            width="0"
+            style="display:none;visibility:hidden"
+            title="Google Tag Manager"
+          />
+        </noscript>
+      )
+    }
+    <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[100] focus:rounded-md focus:bg-background focus:px-4 focus:py-2">
+      Skip to content
+    </a>
+    {!bare && <Header />}
+    <main id="main" class="flex-1">
+      <slot />
+    </main>
+    {!bare && <Footer />}
+  </body>
+</html>

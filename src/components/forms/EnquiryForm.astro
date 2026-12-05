@@ -1,0 +1,17 @@
+---
+/**
+ * Enquiry form island for a claimed lawyer's profile. Progressive
+ * enhancement: works as a plain POST without JS is not possible for a JSON
+ * API, so the button stays disabled until the script loads.
+ * Contract: POST /api/lawyers/{lawyerId}/enquiry (JSON) -> 201 { ok: true } | 4xx { error }.
+ */
+interface Props {
+  lawyerId: string;
+  lawyerName: string;
+}
+const { lawyerId, lawyerName } = Astro.props;
+---
+
+<div data-enquiry-form data-lawyer-id={lawyerId} data-lawyer-name={lawyerName}>
+  <!-- implemented by the auth/claim/API port -->
+</div>

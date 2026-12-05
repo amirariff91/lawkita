@@ -1,10 +1,12 @@
+import { getAppUrl } from "@/lib/env";
 // Pure helpers for the /lawyers/services pages: paths, titles, descriptions,
 // headings, indexability and ItemList JSON-LD. No database access here.
 
 import type { CredentialHub } from "@/lib/constants/credentials";
 import { isHubPageIndexable, truncateForDescription } from "@/lib/utils/seo";
 
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://lawkita.com";
+
+const APP_URL = getAppUrl();
 
 export const SERVICES_BASE_PATH = "/lawyers/services";
 
