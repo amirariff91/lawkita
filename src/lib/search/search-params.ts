@@ -23,6 +23,46 @@ export function parsePage(value: string | null | undefined): number {
   return Math.min(n, MAX_PAGE);
 }
 
+/**
+ * Strict pagination parser that distinguishes valid page numbers from
+ * malformed or > MAX_PAGE inputs so callers never canonicalize garbage `?page=` URLs.
+ */
+export function parseStrictPage(raw: string | null | undefined): {
+  page: number;
+  isMalformed: boolean;
+} {
+  if (raw === null || raw === undefined || raw.trim() === "") {
+    return { page: 1, isMalformed: false };
+  }
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return { page: 1, isMalformed: true };
+  const n = Number.parseInt(trimmed, 10);
+  if (!Number.isSafeInteger(n) || n < 1 || n > MAX_PAGE) {
+    return { page: 1, isMalformed: true };
+  }
+  return { page: n, isMalformed: false };
+}
+
+/**
+ * Computes pagination indexability and canonical path so out-of-range or
+ * malformed `?page=` values are always `noindex` and never leak into canonicals.
+ */
+export function resolvePaginationState(
+  basePath: string,
+  rawPage: string | null | undefined,
+  totalPages: number
+): {
+  page: number;
+  isMalformed: boolean;
+  isOutOfRange: boolean;
+  canonicalPath: string;
+} {
+  const { page, isMalformed } = parseStrictPage(rawPage);
+  const isOutOfRange = isMalformed || (page > 1 && page > Math.max(1, totalPages));
+  const canonicalPath = !isOutOfRange && page > 1 ? `${basePath}?page=${page}` : basePath;
+  return { page, isMalformed, isOutOfRange, canonicalPath };
+}
+
 export function parseQuery(value: string | null | undefined): string {
   return (value ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, MAX_QUERY_LENGTH);
 }

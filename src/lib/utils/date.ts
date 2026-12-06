@@ -33,3 +33,28 @@ export function isDataFresh(date: Date | null | undefined, maxDays = 30): boolea
   if (!date) return false;
   return diffDays(new Date(), date) <= maxDays;
 }
+
+const MY_LONG_DATE = new Intl.DateTimeFormat("en-MY", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "Asia/Kuala_Lumpur",
+});
+
+const MY_SHORT_DATE = new Intl.DateTimeFormat("en-MY", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "Asia/Kuala_Lumpur",
+});
+
+/** Null- and invalid-date-safe date formatting in Asia/Kuala_Lumpur (UTC+8). */
+export function formatMalaysiaDate(
+  date: Date | string | null | undefined,
+  style: "long" | "short" = "long"
+): string | null {
+  if (!date) return null;
+  const parsed = date instanceof Date ? date : new Date(date);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return (style === "short" ? MY_SHORT_DATE : MY_LONG_DATE).format(parsed);
+}

@@ -99,6 +99,53 @@ const lawkitaPlugin = {
         };
       },
     },
+    "require-404-status-on-rewrite": {
+      meta: { type: "problem", schema: [] },
+      create(context) {
+        return {
+          CallExpression(node) {
+            if (
+              node.callee.type === "MemberExpression" &&
+              node.callee.property.type === "Identifier" &&
+              node.callee.property.name === "rewrite" &&
+              node.arguments.length >= 1 &&
+              node.arguments[0].type === "Literal" &&
+              node.arguments[0].value === "/404"
+            ) {
+              const source = context.sourceCode.getText();
+              if (!/response\.status\s*=\s*404/.test(source)) {
+                context.report({
+                  node,
+                  message:
+                    'Set `Astro.response.status = 404` before `Astro.rewrite("/404")` (or use `notFound(Astro)` from `@/lib/http`) to avoid soft-404 HTTP 200 responses.',
+                });
+              }
+            }
+          },
+        };
+      },
+    },
+    "no-double-pipe-title": {
+      meta: { type: "problem", schema: [] },
+      create(context) {
+        function check(node, value) {
+          if (typeof value === "string" && /\|\s*Famous Cases\b/i.test(value)) {
+            context.report({
+              node,
+              message: "Avoid '| Famous Cases' in titles (BaseLayout appends ' | LawKita', causing double-pipe titles).",
+            });
+          }
+        }
+        return {
+          Literal(node) {
+            check(node, node.value);
+          },
+          TemplateElement(node) {
+            check(node, node.value?.raw);
+          },
+        };
+      },
+    },
     "no-unprojected-public-select": {
       meta: { type: "problem", schema: [] },
       create(context) {
@@ -156,6 +203,8 @@ export default [
     rules: {
       "lawkita/no-win-loss-or-aggregate-rating": "error",
       "lawkita/no-unprojected-public-select": "error",
+      "lawkita/require-404-status-on-rewrite": "error",
+      "lawkita/no-double-pipe-title": "error",
     },
   },
   {

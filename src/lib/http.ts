@@ -44,3 +44,12 @@ export function escapeHtml(value: unknown): string {
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 }
+
+/** Sets HTTP 404 status before rewriting to `/404` so pages never serve a soft-404 200. */
+export function notFound(astro: {
+  response: { status: number };
+  rewrite: (path: string) => Promise<Response>;
+}): Promise<Response> {
+  astro.response.status = 404;
+  return astro.rewrite("/404");
+}

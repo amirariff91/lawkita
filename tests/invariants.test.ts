@@ -9,6 +9,10 @@ import {
   subscriptionTierOrderDesc,
 } from "@/lib/db/visibility";
 import { getAppUrl } from "@/lib/env";
+import { notFound } from "@/lib/http";
+import { parseStrictPage, resolvePaginationState } from "@/lib/search/search-params";
+import { formatMalaysiaDate } from "@/lib/utils/date";
+import { safeImageUrl } from "@/lib/utils/json-ld";
 
 const ROOT = join(import.meta.dir, "..");
 
@@ -122,5 +126,62 @@ describe("LawKita mechanical product invariants", () => {
     const importerSrc = readFileSync(join(ROOT, "scripts/import-directory/index.ts"), "utf8");
     expect(importerSrc).toContain("--confirm-db");
     expect(importerSrc).toContain("if (apply && !values[\"confirm-db\"])");
+  });
+
+  test("aggregate hub count queries are internally cached", () => {
+    const src = readFileSync(join(ROOT, "src/lib/db/queries/practice-area-locations.ts"), "utf8");
+    expect(src).toContain("cached(");
+  });
+
+  test("safeImageUrl rejects protocol-relative, javascript, data, and retired /api/og URLs", () => {
+    expect(safeImageUrl("https://lawkita.com/img.png")).toBe("https://lawkita.com/img.png");
+    expect(safeImageUrl("/og-default.png")).toBe("/og-default.png");
+    expect(safeImageUrl("//evil.com/x.png")).toBeNull();
+    expect(safeImageUrl("javascript:alert(1)")).toBeNull();
+    expect(safeImageUrl("data:image/svg+xml,<svg/>")).toBeNull();
+    expect(safeImageUrl("/api/og/lawyer/test")).toBeNull();
+    expect(safeImageUrl(null)).toBeNull();
+  });
+
+  test("strict pagination never leaks malformed or out-of-range ?page= into canonicals", () => {
+    expect(parseStrictPage(null)).toEqual({ page: 1, isMalformed: false });
+    expect(parseStrictPage("2")).toEqual({ page: 2, isMalformed: false });
+    expect(parseStrictPage("abc")).toEqual({ page: 1, isMalformed: true });
+    expect(parseStrictPage("0")).toEqual({ page: 1, isMalformed: true });
+    expect(parseStrictPage("501")).toEqual({ page: 1, isMalformed: true });
+
+    const validP2 = resolvePaginationState("/lawyers/practice-area/family-law", "2", 5);
+    expect(validP2).toEqual({
+      page: 2,
+      isMalformed: false,
+      isOutOfRange: false,
+      canonicalPath: "/lawyers/practice-area/family-law?page=2",
+    });
+
+    const oor = resolvePaginationState("/lawyers/practice-area/family-law", "99", 5);
+    expect(oor.isOutOfRange).toBe(true);
+    expect(oor.canonicalPath).toBe("/lawyers/practice-area/family-law");
+
+    const bad = resolvePaginationState("/lawyers/practice-area/family-law", "abc", 5);
+    expect(bad.isOutOfRange).toBe(true);
+    expect(bad.canonicalPath).toBe("/lawyers/practice-area/family-law");
+  });
+
+  test("formatMalaysiaDate handles Asia/Kuala_Lumpur UTC+8 boundary and invalid/null inputs", () => {
+    expect(formatMalaysiaDate(null)).toBeNull();
+    expect(formatMalaysiaDate("not-a-date")).toBeNull();
+    // 2025-01-01T16:30:00Z is 2025-01-02 00:30:00 MYT (UTC+8)
+    expect(formatMalaysiaDate("2025-01-01T16:30:00Z", "long")).toBe("2 January 2025");
+    expect(formatMalaysiaDate("2025-01-01T16:30:00Z", "short")).toBe("2 Jan 2025");
+  });
+
+  test("notFound sets HTTP 404 status before rewriting to /404", async () => {
+    const mockAstro = {
+      response: { status: 200 },
+      rewrite: async (path: string) => new Response(`rewrote:${path}`, { status: 404 }),
+    };
+    const res = await notFound(mockAstro);
+    expect(mockAstro.response.status).toBe(404);
+    expect(await res.text()).toBe("rewrote:/404");
   });
 });
