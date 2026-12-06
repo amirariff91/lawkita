@@ -45,10 +45,10 @@ const COMPLETENESS_FIELDS: CompletenessField[] = [
     check: (lawyer) => lawyer.education.length > 0,
   },
   {
-    key: "qualifications",
-    label: "Professional qualifications",
+    key: "qualification",
+    label: "Professional qualification or credentials",
     points: 10,
-    check: (lawyer) => lawyer.qualifications.length > 0,
+    check: (lawyer) => !!lawyer.qualification || (lawyer.credentials?.length ?? 0) > 0,
   },
   {
     key: "firmName",

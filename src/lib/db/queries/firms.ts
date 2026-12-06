@@ -6,22 +6,21 @@ import {
   eq,
   ilike,
   inArray,
-  isNotNull,
   or,
   sql,
 } from "drizzle-orm";
-import { cached } from "@/lib/cache";
 import { db } from "@/lib/db";
+import { PUBLIC_FIRM_COLUMNS, PUBLIC_LAWYER_COLUMNS } from "@/lib/db/visibility";
 import { listableLawyer } from "@/lib/lawyers/listable";
+import { escapeLike } from "@/lib/search/search-params";
 import {
   firms,
   lawyerFirmHistory,
   lawyerPracticeAreas,
   lawyers,
   practiceAreas,
-  reviews,
 } from "@/lib/db/schema";
-import type { LawyerCardData } from "@/types/lawyer";
+import type { LawyerCardData, PublicLawyer } from "@/types/lawyer";
 
 export interface FirmWithStats {
   id: string;
@@ -98,7 +97,7 @@ function toNumber(value: string | number | null | undefined): number | null {
 }
 
 function toLawyerCard(
-  lawyer: typeof lawyers.$inferSelect,
+  lawyer: PublicLawyer,
   practiceAreaMap: Map<string, string[]>
 ): LawyerCardData {
   return {
@@ -132,7 +131,7 @@ async function getFirmLawyers(firmId: string): Promise<{
   earliestAdmissionYear: number | null;
 }> {
   const lawyerRows = await db
-    .select()
+    .select(PUBLIC_LAWYER_COLUMNS)
     .from(lawyers)
     .where(and(eq(lawyers.primaryFirmId, firmId), listableLawyer))
     .orderBy(sql`${lawyers.yearsAtBar} DESC NULLS LAST`);
@@ -188,12 +187,11 @@ async function getFirmLawyers(firmId: string): Promise<{
   };
 }
 
-// Metadata and the page both need the firm; cache() makes that one fetch per request.
-export const getFirmBySlug = cache(async function getFirmBySlug(
+export async function getFirmBySlug(
   slug: string
 ): Promise<FirmWithStats | null> {
   const [firm] = await db
-    .select()
+    .select(PUBLIC_FIRM_COLUMNS)
     .from(firms)
     .where(eq(firms.slug, slug))
     .limit(1);
@@ -244,7 +242,7 @@ export const getFirmBySlug = cache(async function getFirmBySlug(
     lawyerCredentials: firmLawyers.lawyerCredentials,
     earliestAdmissionYear: firmLawyers.earliestAdmissionYear,
   };
-});
+}
 
 export interface NearbyFirm {
   id: string;
@@ -303,44 +301,6 @@ export async function getNearbyFirms(
       lawyerCount: Number(row.lawyerCount) || 0,
     })),
   };
-}
-
-export interface FirmLawyerReview {
-  id: string;
-  rating: number;
-  title: string | null;
-  content: string | null;
-  createdAt: Date;
-  lawyerName: string;
-  lawyerSlug: string;
-}
-
-/**
- * Published reviews of listable lawyers whose primary firm is this firm,
- * newest first. Reads the reviews table, never the cached review_count
- * (which holds seed values).
- */
-export async function getFirmLawyerReviews(
-  firmId: string,
-  limit = 5
-): Promise<FirmLawyerReview[]> {
-  return db
-    .select({
-      id: reviews.id,
-      rating: reviews.overallRating,
-      title: reviews.title,
-      content: reviews.content,
-      createdAt: reviews.createdAt,
-      lawyerName: lawyers.name,
-      lawyerSlug: lawyers.slug,
-    })
-    .from(reviews)
-    .innerJoin(lawyers, eq(reviews.lawyerId, lawyers.id))
-    .where(
-      and(eq(lawyers.primaryFirmId, firmId), eq(reviews.isPublished, true), listableLawyer)
-    )
-    .orderBy(desc(reviews.createdAt), asc(reviews.id))
-    .limit(limit);
 }
 
 export async function getOrCreateFirm(
@@ -480,7 +440,7 @@ export async function searchFirms(params: {
   }
 
   if (params.query) {
-    const pattern = `%${params.query}%`;
+    const pattern = `%${escapeLike(params.query)}%`;
     conditions.push(or(ilike(firms.name, pattern), ilike(firms.address, pattern))!);
   }
   if (params.state) conditions.push(eq(firms.state, params.state));
@@ -491,7 +451,7 @@ export async function searchFirms(params: {
     .select({ total: count() })
     .from(firms)
     .where(where);
-  const query = db.select().from(firms).where(where);
+  const query = db.select(PUBLIC_FIRM_COLUMNS).from(firms).where(where);
 
   switch (params.sort ?? "lawyers") {
     case "experience":
@@ -607,7 +567,9 @@ export interface FirmDashboardData {
   avgYearsExperience: number | null;
 }
 
-function toDashboardFirm(firm: typeof firms.$inferSelect): FirmDashboardData {
+function toDashboardFirm(
+  firm: Omit<typeof firms.$inferSelect, "ownerId" | "importData">
+): FirmDashboardData {
   return {
     id: firm.id,
     name: firm.name,
@@ -633,7 +595,7 @@ export async function getFirmForDashboard(
   userId: string
 ): Promise<FirmDashboardData | null> {
   const [firm] = await db
-    .select()
+    .select(PUBLIC_FIRM_COLUMNS)
     .from(firms)
     .where(and(eq(firms.id, firmId), eq(firms.ownerId, userId)))
     .limit(1);
@@ -642,7 +604,7 @@ export async function getFirmForDashboard(
 
 export async function getUserFirm(userId: string): Promise<FirmDashboardData | null> {
   const [firm] = await db
-    .select()
+    .select(PUBLIC_FIRM_COLUMNS)
     .from(firms)
     .where(eq(firms.ownerId, userId))
     .limit(1);

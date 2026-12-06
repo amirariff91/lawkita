@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import {
-  MAX_TITLE_LENGTH,
   MIN_LAWYERS_FOR_INDEXING,
   TITLE_TEMPLATE_SUFFIX,
   getFirmCanonicalUrl,

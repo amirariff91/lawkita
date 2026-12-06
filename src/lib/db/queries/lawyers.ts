@@ -2,7 +2,6 @@ import {
   and,
   asc,
   count,
-  desc,
   eq,
   gte,
   ilike,
@@ -13,16 +12,21 @@ import {
   sql,
 } from "drizzle-orm";
 import { db } from "@/lib/db";
+import {
+  PUBLIC_LAWYER_COLUMNS,
+  publicCaseAssociationConditions,
+  subscriptionTierOrderDesc,
+} from "@/lib/db/visibility";
 import { listableLawyer } from "@/lib/lawyers/listable";
+import { escapeLike } from "@/lib/search/search-params";
 import {
   cases,
   caseLawyers,
+  firms,
   lawyerEducation,
-  lawyerQualifications,
   lawyerPracticeAreas,
   lawyers,
   practiceAreas,
-  reviews,
 } from "@/lib/db/schema";
 import type {
   LawyerCardData,
@@ -164,7 +168,7 @@ export async function searchLawyers(
   }
 
   if (params.query) {
-    const pattern = `%${params.query}%`;
+    const pattern = `%${escapeLike(params.query)}%`;
     conditions.push(
       sql`(
         ${ilike(lawyers.name, pattern)} OR
@@ -206,11 +210,10 @@ export async function searchLawyers(
       break;
     case "relevance":
     default:
-      // Most rows tie on tier and review count; without a final unique key
-      // the database may order ties differently per page.
+      // Most rows tie on tier; without a final unique key the database may order ties differently per page.
       query.orderBy(
-        desc(lawyers.subscriptionTier),
-        sql`${lawyers.reviewCount} DESC NULLS LAST`,
+        subscriptionTierOrderDesc(),
+        sql`${lawyers.yearsAtBar} DESC NULLS LAST`,
         asc(lawyers.id)
       );
       break;
@@ -236,106 +239,85 @@ export async function searchLawyers(
 export async function getLawyerBySlug(
   slug: string
 ): Promise<LawyerWithRelations | null> {
-  const lawyer = await db.query.lawyers.findFirst({
-    where: and(eq(lawyers.slug, slug), eq(lawyers.isActive, true)),
-    with: {
-      primaryFirm: {
-        columns: {
-          slug: true,
-        },
-      },
-    },
-  });
+  const [row] = await db
+    .select({
+      ...PUBLIC_LAWYER_COLUMNS,
+      firmSlug: firms.slug,
+    })
+    .from(lawyers)
+    .leftJoin(firms, eq(lawyers.primaryFirmId, firms.id))
+    .where(and(eq(lawyers.slug, slug), eq(lawyers.isActive, true)))
+    .limit(1);
 
-  if (!lawyer) return null;
-  const { primaryFirm, ...lawyerRow } = lawyer;
+  if (!row) return null;
+  const { firmSlug, ...lawyerRow } = row;
 
-  const [practiceAreasData, reviewsData, educationData, qualificationsData, casesData] =
-    await Promise.all([
-      db
-        .select({
-          experienceLevel: lawyerPracticeAreas.experienceLevel,
-          yearsExperience: lawyerPracticeAreas.yearsExperience,
-          practiceArea: practiceAreas,
-        })
-        .from(lawyerPracticeAreas)
-        .innerJoin(
-          practiceAreas,
-          eq(lawyerPracticeAreas.practiceAreaId, practiceAreas.id)
+  const [practiceAreasData, educationData, casesData] = await Promise.all([
+    db
+      .select({
+        experienceLevel: lawyerPracticeAreas.experienceLevel,
+        yearsExperience: lawyerPracticeAreas.yearsExperience,
+        practiceArea: practiceAreas,
+      })
+      .from(lawyerPracticeAreas)
+      .innerJoin(
+        practiceAreas,
+        eq(lawyerPracticeAreas.practiceAreaId, practiceAreas.id)
+      )
+      .where(eq(lawyerPracticeAreas.lawyerId, lawyerRow.id)),
+    db
+      .select({
+        id: lawyerEducation.id,
+        institution: lawyerEducation.institution,
+        degree: lawyerEducation.degree,
+        field: lawyerEducation.field,
+        graduationYear: lawyerEducation.graduationYear,
+      })
+      .from(lawyerEducation)
+      .where(eq(lawyerEducation.lawyerId, lawyerRow.id))
+      .orderBy(sql`${lawyerEducation.graduationYear} DESC NULLS LAST`),
+    db
+      .select({
+        caseId: caseLawyers.caseId,
+        role: caseLawyers.role,
+        roleDescription: caseLawyers.roleDescription,
+        id: cases.id,
+        slug: cases.slug,
+        title: cases.title,
+        category: cases.category,
+        status: cases.status,
+      })
+      .from(caseLawyers)
+      .innerJoin(cases, eq(caseLawyers.caseId, cases.id))
+      .innerJoin(lawyers, eq(caseLawyers.lawyerId, lawyers.id))
+      .where(
+        and(
+          eq(caseLawyers.lawyerId, lawyerRow.id),
+          eq(cases.isPublished, true),
+          ...publicCaseAssociationConditions()
         )
-        .where(eq(lawyerPracticeAreas.lawyerId, lawyer.id)),
-      db
-        .select()
-        .from(reviews)
-        .where(and(eq(reviews.lawyerId, lawyer.id), eq(reviews.isPublished, true)))
-        .orderBy(desc(reviews.createdAt)),
-      db
-        .select({
-          id: lawyerEducation.id,
-          institution: lawyerEducation.institution,
-          degree: lawyerEducation.degree,
-          field: lawyerEducation.field,
-          graduationYear: lawyerEducation.graduationYear,
-        })
-        .from(lawyerEducation)
-        .where(eq(lawyerEducation.lawyerId, lawyer.id))
-        .orderBy(sql`${lawyerEducation.graduationYear} DESC NULLS LAST`),
-      db
-        .select({
-          id: lawyerQualifications.id,
-          title: lawyerQualifications.title,
-          issuingBody: lawyerQualifications.issuingBody,
-          issuedAt: lawyerQualifications.issuedAt,
-        })
-        .from(lawyerQualifications)
-        .where(eq(lawyerQualifications.lawyerId, lawyer.id)),
-      db
-        .select({
-          caseId: caseLawyers.caseId,
-          role: caseLawyers.role,
-          roleDescription: caseLawyers.roleDescription,
-          id: cases.id,
-          slug: cases.slug,
-          title: cases.title,
-          category: cases.category,
-          status: cases.status,
-        })
-        .from(caseLawyers)
-        .innerJoin(cases, eq(caseLawyers.caseId, cases.id))
-        .innerJoin(lawyers, eq(caseLawyers.lawyerId, lawyers.id))
-        .where(
-          and(
-            eq(caseLawyers.lawyerId, lawyer.id),
-            eq(cases.isPublished, true),
-            eq(lawyers.caseAssociationOptOut, false)
-          )
-        ),
-    ]);
+      ),
+  ]);
 
   return {
     ...lawyerRow,
-    // Raw source rows are for the importer and scrapers, not for pages.
-    importData: null,
-    scrapedData: null,
-    firmSlug: primaryFirm?.slug ?? null,
-    practiceAreas: practiceAreasData.map((row) => ({
-      practiceArea: row.practiceArea,
-      experienceLevel: row.experienceLevel,
-      yearsExperience: row.yearsExperience,
+    firmSlug: firmSlug ?? null,
+    practiceAreas: practiceAreasData.map((paRow) => ({
+      practiceArea: paRow.practiceArea,
+      experienceLevel: paRow.experienceLevel,
+      yearsExperience: paRow.yearsExperience,
     })),
-    reviews: reviewsData,
     education: educationData,
-    qualifications: qualificationsData,
-    cases: casesData.map((row) => ({
-      caseId: row.caseId,
-      role: row.role,
-      roleDescription: row.roleDescription,
+    cases: casesData.map((caseRow) => ({
+      caseId: caseRow.caseId,
+      role: caseRow.role,
+      roleDescription: caseRow.roleDescription,
       case: {
-        id: row.id,
-        slug: row.slug,
-        title: row.title,
-        category: row.category,
-        status: row.status,
+        id: caseRow.id,
+        slug: caseRow.slug,
+        title: caseRow.title,
+        category: caseRow.category,
+        status: caseRow.status,
       },
     })),
   };
@@ -362,11 +344,11 @@ export async function getFeaturedLawyers(limit = 6): Promise<LawyerCardData[]> {
   const rows = await db
     .select(lawyerCardSelection)
     .from(lawyers)
-    .where(and(listableLawyer, isNotNull(lawyers.averageRating)))
+    .where(listableLawyer)
     .orderBy(
-      desc(lawyers.subscriptionTier),
-      desc(lawyers.averageRating),
-      desc(lawyers.reviewCount)
+      subscriptionTierOrderDesc(),
+      sql`${lawyers.yearsAtBar} DESC NULLS LAST`,
+      asc(lawyers.id)
     )
     .limit(Math.max(1, limit));
   const practiceAreaMap = await getPracticeAreaMap(rows.map((row) => row.id));

@@ -1,33 +1,26 @@
-import type { lawyers, practiceAreas, reviews } from "@/lib/db/schema";
+import type { lawyers, practiceAreas } from "@/lib/db/schema";
 
 // Infer types from Drizzle schema
 export type Lawyer = typeof lawyers.$inferSelect;
+export type PublicLawyer = Omit<Lawyer, "userId" | "scrapedData" | "importData">;
 export type NewLawyer = typeof lawyers.$inferInsert;
 
 export type PracticeArea = typeof practiceAreas.$inferSelect;
-export type Review = typeof reviews.$inferSelect;
 
-// Extended lawyer type with relations
-export interface LawyerWithRelations extends Lawyer {
+// Extended lawyer type with relations (public-safe: excludes userId/scrapedData/importData)
+export interface LawyerWithRelations extends PublicLawyer {
   firmSlug: string | null;
   practiceAreas: {
     practiceArea: PracticeArea;
     experienceLevel: "beginner" | "intermediate" | "expert" | null;
     yearsExperience: number | null;
   }[];
-  reviews: Review[];
   education: {
     id: string;
     institution: string;
     degree: string;
     field: string | null;
     graduationYear: number | null;
-  }[];
-  qualifications: {
-    id: string;
-    title: string;
-    issuingBody: string | null;
-    issuedAt: Date | null;
   }[];
   cases: {
     caseId: string;
