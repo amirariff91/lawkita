@@ -1,110 +1,35 @@
 import { describe, expect, test } from "bun:test";
 import {
+  canonicalDestination,
   canonicalEmail,
-  canonicalPhone,
   destinationTag,
   getSelfServiceCandidates,
   getSelfServiceEligibility,
   isSelfServiceWithoutBarNumberEnabled,
+  normalizeBarMembershipNumber,
 } from "./self-service-eligibility";
 
-describe("self-service claim eligibility", () => {
-  test("stored number + match is eligible via on-record phone", () => {
+const EMAIL = "lawyer@firm.example";
+
+describe("self-service claim eligibility (email-only)", () => {
+  test("stored number + exact match is eligible via the on-record email", () => {
     expect(
       getSelfServiceEligibility({
         storedBarMembershipNumber: "BC12345",
         submittedBarMembershipNumber: "BC12345",
-        phone: "012-3456789",
-        email: "lawyer@firm.example",
+        email: EMAIL,
       })
-    ).toEqual({ eligible: true, channel: "whatsapp", value: "012-3456789" });
+    ).toEqual({ eligible: true, channel: "email", value: EMAIL });
   });
 
-  test("stored number + mismatch is not eligible", () => {
-    expect(
-      getSelfServiceEligibility({
-        storedBarMembershipNumber: "BC12345",
-        submittedBarMembershipNumber: "BC99999",
-        phone: "012-3456789",
-        email: "lawyer@firm.example",
-      })
-    ).toEqual({ eligible: false });
-  });
-
-  test("stored number + empty submission is not eligible", () => {
-    expect(
-      getSelfServiceEligibility({
-        storedBarMembershipNumber: "BC12345",
-        submittedBarMembershipNumber: "",
-        phone: "012-3456789",
-        email: "lawyer@firm.example",
-      })
-    ).toEqual({ eligible: false });
-    expect(
-      getSelfServiceEligibility({
-        storedBarMembershipNumber: "BC12345",
-        submittedBarMembershipNumber: "   ",
-        phone: "012-3456789",
-        email: "lawyer@firm.example",
-      })
-    ).toEqual({ eligible: false });
-  });
-
-  test("no stored number + on-record phone is eligible", () => {
-    expect(
-      getSelfServiceEligibility({
-        storedBarMembershipNumber: null,
-        submittedBarMembershipNumber: "BC12345",
-        phone: "012-3456789",
-        email: "lawyer@firm.example",
-        allowWithoutStoredNumber: true,
-      })
-    ).toEqual({ eligible: true, channel: "whatsapp", value: "012-3456789" });
-  });
-
-  test("no stored number is NOT eligible unless the switch is on", () => {
-    expect(
-      getSelfServiceEligibility({
-        storedBarMembershipNumber: null,
-        submittedBarMembershipNumber: "BC12345",
-        phone: "012-3456789",
-        email: "lawyer@firm.example",
-      })
-    ).toEqual({ eligible: false });
-  });
-
-  test("no stored number (empty after normalize) + email only is eligible", () => {
-    expect(
-      getSelfServiceEligibility({
-        storedBarMembershipNumber: "   ",
-        submittedBarMembershipNumber: "BC12345",
-        phone: "  ",
-        email: "lawyer@firm.example",
-        allowWithoutStoredNumber: true,
-      })
-    ).toEqual({ eligible: true, channel: "email", value: "lawyer@firm.example" });
-  });
-
-  test("no stored number + no on-record contact is not eligible", () => {
-    expect(
-      getSelfServiceEligibility({
-        storedBarMembershipNumber: null,
-        submittedBarMembershipNumber: "BC12345",
-        phone: null,
-        email: "",
-      })
-    ).toEqual({ eligible: false });
-  });
-
-  test("stored number + match + no on-record contact is not eligible", () => {
-    expect(
-      getSelfServiceEligibility({
-        storedBarMembershipNumber: "BC12345",
-        submittedBarMembershipNumber: "BC12345",
-        phone: "",
-        email: null,
-      })
-    ).toEqual({ eligible: false });
+  test("the only channel ever produced is email", () => {
+    const candidates = getSelfServiceCandidates({
+      storedBarMembershipNumber: "BC1",
+      submittedBarMembershipNumber: "bc1",
+      email: "a@b.example",
+    });
+    expect(candidates).toEqual([{ channel: "email", value: "a@b.example" }]);
+    expect(candidates.every((c) => c.channel === "email")).toBe(true);
   });
 
   test("normalises whitespace and case when comparing numbers", () => {
@@ -112,62 +37,147 @@ describe("self-service claim eligibility", () => {
       getSelfServiceEligibility({
         storedBarMembershipNumber: "  bc12345 ",
         submittedBarMembershipNumber: "BC12345",
-        phone: "012-3456789",
-        email: null,
+        email: EMAIL,
       })
-    ).toEqual({ eligible: true, channel: "whatsapp", value: "012-3456789" });
+    ).toEqual({ eligible: true, channel: "email", value: EMAIL });
     expect(
       getSelfServiceEligibility({
         storedBarMembershipNumber: "BC12345",
-        submittedBarMembershipNumber: "  Bc12345  ",
-        phone: null,
-        email: "lawyer@firm.example",
+        submittedBarMembershipNumber: "  Bc12345\t",
+        email: EMAIL,
       })
-    ).toEqual({ eligible: true, channel: "email", value: "lawyer@firm.example" });
+    ).toEqual({ eligible: true, channel: "email", value: EMAIL });
   });
 
-  test("candidates are ordered phone first, then email", () => {
+  test("stored number + mismatch is not eligible", () => {
+    expect(
+      getSelfServiceEligibility({
+        storedBarMembershipNumber: "BC12345",
+        submittedBarMembershipNumber: "BC99999",
+        email: EMAIL,
+      })
+    ).toEqual({ eligible: false });
     expect(
       getSelfServiceCandidates({
-        storedBarMembershipNumber: "BC1",
-        submittedBarMembershipNumber: "bc1",
-        phone: "012-3456789",
-        email: "a@b.example",
+        storedBarMembershipNumber: "BC12345",
+        submittedBarMembershipNumber: "BC1234",
+        email: EMAIL,
+        allowWithoutStoredNumber: true,
       })
-    ).toEqual([
-      { channel: "whatsapp", value: "012-3456789" },
-      { channel: "email", value: "a@b.example" },
-    ]);
+    ).toEqual([]);
   });
 
-  test("phone variants that reach the same WhatsApp account are equal", () => {
-    const variants = ["012-345 6789", "0123456789", "+60 12-345 6789", " 60123456789 "];
-    expect(new Set(variants.map(canonicalPhone))).toEqual(new Set(["60123456789"]));
-    expect(canonicalPhone("  ")).toBeNull();
+  test("empty or whitespace submissions never qualify", () => {
+    for (const submitted of ["", "   ", null, undefined]) {
+      expect(
+        getSelfServiceEligibility({
+          storedBarMembershipNumber: "BC12345",
+          submittedBarMembershipNumber: submitted,
+          email: EMAIL,
+        })
+      ).toEqual({ eligible: false });
+      expect(
+        getSelfServiceEligibility({
+          storedBarMembershipNumber: null,
+          submittedBarMembershipNumber: submitted,
+          email: EMAIL,
+          allowWithoutStoredNumber: true,
+        })
+      ).toEqual({ eligible: false });
+    }
   });
 
-  test("email compares trimmed and case-folded", () => {
-    expect(canonicalEmail(" Info@Firm.MY ")).toBe("info@firm.my");
-    expect(canonicalEmail("")).toBeNull();
+  test("no stored number is NOT eligible unless the switch is on", () => {
+    expect(
+      getSelfServiceEligibility({
+        storedBarMembershipNumber: null,
+        submittedBarMembershipNumber: "BC12345",
+        email: EMAIL,
+      })
+    ).toEqual({ eligible: false });
+    expect(
+      getSelfServiceEligibility({
+        storedBarMembershipNumber: null,
+        submittedBarMembershipNumber: "BC12345",
+        email: EMAIL,
+        allowWithoutStoredNumber: false,
+      })
+    ).toEqual({ eligible: false });
   });
 
-  test("the no-stored-number switch is off unless explicitly true", () => {
+  test("no stored number + switch on is eligible via the on-record email", () => {
+    expect(
+      getSelfServiceEligibility({
+        storedBarMembershipNumber: null,
+        submittedBarMembershipNumber: "BC12345",
+        email: EMAIL,
+        allowWithoutStoredNumber: true,
+      })
+    ).toEqual({ eligible: true, channel: "email", value: EMAIL });
+    // A whitespace-only stored number counts as "no stored number".
+    expect(
+      getSelfServiceEligibility({
+        storedBarMembershipNumber: "   ",
+        submittedBarMembershipNumber: "BC12345",
+        email: ` ${EMAIL} `,
+        allowWithoutStoredNumber: true,
+      })
+    ).toEqual({ eligible: true, channel: "email", value: EMAIL });
+  });
+
+  test("no on-record email is never eligible", () => {
+    for (const email of [null, undefined, "", "   ", "\t\n"]) {
+      expect(
+        getSelfServiceEligibility({
+          storedBarMembershipNumber: "BC12345",
+          submittedBarMembershipNumber: "BC12345",
+          email,
+        })
+      ).toEqual({ eligible: false });
+    }
+  });
+
+  test("the no-stored-number switch is off unless explicitly 'true'", () => {
     expect(isSelfServiceWithoutBarNumberEnabled({})).toBe(false);
     expect(isSelfServiceWithoutBarNumberEnabled({ CLAIM_SELF_SERVICE_WITHOUT_BAR_NUMBER: "1" })).toBe(false);
+    expect(isSelfServiceWithoutBarNumberEnabled({ CLAIM_SELF_SERVICE_WITHOUT_BAR_NUMBER: "TRUE" })).toBe(false);
     expect(isSelfServiceWithoutBarNumberEnabled({ CLAIM_SELF_SERVICE_WITHOUT_BAR_NUMBER: "true" })).toBe(true);
   });
+});
 
-  test("email canonical form strips tabs and newlines like the SQL side", () => {
-    expect(canonicalEmail("info@firm.example\t")).toBe("info@firm.example");
-    expect(canonicalEmail("\n Info@Firm.Example \r")).toBe("info@firm.example");
+describe("canonical email & destination helpers", () => {
+  test("normalizeBarMembershipNumber trims and case-folds", () => {
+    expect(normalizeBarMembershipNumber("  BC/1234/2001 ")).toBe("bc/1234/2001");
+    expect(normalizeBarMembershipNumber("")).toBeNull();
+    expect(normalizeBarMembershipNumber("   ")).toBeNull();
+    expect(normalizeBarMembershipNumber(null)).toBeNull();
+    expect(normalizeBarMembershipNumber(undefined)).toBeNull();
   });
 
-  test("destination tags differ by channel and match across format variants", () => {
-    const a = destinationTag({ channel: "whatsapp", value: "012-345 6789" });
-    const b = destinationTag({ channel: "whatsapp", value: "+60 12 345 6789" });
-    const c = destinationTag({ channel: "email", value: "a@b.example" });
+  test("canonicalEmail compares trimmed and case-folded", () => {
+    expect(canonicalEmail(" Info@Firm.MY ")).toBe("info@firm.my");
+    expect(canonicalEmail("")).toBeNull();
+    expect(canonicalEmail(null)).toBeNull();
+    expect(canonicalEmail(undefined)).toBeNull();
+  });
+
+  test("canonicalEmail strips tabs, newlines and inner ASCII whitespace like the SQL side", () => {
+    expect(canonicalEmail("info@firm.example\t")).toBe("info@firm.example");
+    expect(canonicalEmail("\n Info@Firm.Example \r")).toBe("info@firm.example");
+    expect(canonicalEmail("in fo@firm.example\f\v")).toBe("info@firm.example");
+  });
+
+  test("canonicalDestination uses the email canonical form", () => {
+    expect(canonicalDestination({ channel: "email", value: " A@B.Example " })).toBe("a@b.example");
+    expect(canonicalDestination({ channel: "email", value: "  " })).toBeNull();
+  });
+
+  test("destination tags are 16-hex, stable across format variants, and differ by address", () => {
+    const a = destinationTag({ channel: "email", value: "Lawyer@Firm.Example" });
+    const b = destinationTag({ channel: "email", value: " lawyer@firm.example\t" });
+    const c = destinationTag({ channel: "email", value: "other@firm.example" });
+    expect(a).toMatch(/^[0-9a-f]{16}$/);
     expect(a).toBe(b);
     expect(a).not.toBe(c);
-    expect(a).toMatch(/^[0-9a-f]{16}$/);
   });
 });
