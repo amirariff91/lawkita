@@ -86,14 +86,16 @@ const collectionSchema = buildMsCollectionSchema({
 });
 ---
 
-<BaseLayout title={title} description={description} canonical={canonicalPath} noindex={!indexable}>
+<BaseLayout
+  title={title}
+  description={description}
+  canonical={canonicalPath}
+  noindex={!indexable}
+  lang="ms-MY"
+  hreflang={buildHreflangAlternates(enCanonicalPath, canonicalPath)}
+>
   <Fragment slot="head">
-    <MsHead
-      enPath={enCanonicalPath}
-      msPath={canonicalPath}
-      alternates={buildHreflangAlternates(enCanonicalPath, canonicalPath)}
-      jsonLd={collectionSchema}
-    />
+    <MsHead jsonLd={collectionSchema} />
   </Fragment>
 
   <MsLocaleNav currentPath={BASE_PATH} enPath={EN_BASE_PATH} />

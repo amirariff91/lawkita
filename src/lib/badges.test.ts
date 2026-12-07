@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   buildVerifiedBadgeEmbedHtml,
   escapeXml,
@@ -7,6 +7,22 @@ import {
 } from "./badges";
 
 describe("Bar-Verified on LawKita SVG badges", () => {
+  let prevAppUrl: string | undefined;
+  let prevNextAppUrl: string | undefined;
+
+  beforeEach(() => {
+    prevAppUrl = process.env.APP_URL;
+    prevNextAppUrl = process.env.NEXT_PUBLIC_APP_URL;
+    delete process.env.APP_URL;
+    delete process.env.NEXT_PUBLIC_APP_URL;
+  });
+
+  afterEach(() => {
+    if (prevAppUrl !== undefined) process.env.APP_URL = prevAppUrl;
+    else delete process.env.APP_URL;
+    if (prevNextAppUrl !== undefined) process.env.NEXT_PUBLIC_APP_URL = prevNextAppUrl;
+    else delete process.env.NEXT_PUBLIC_APP_URL;
+  });
   test("strictly gates eligibility on isVerified=true, isActive=true, and active barStatus", () => {
     expect(isEligibleForVerifiedBadge({ isVerified: true, isActive: true, barStatus: "active" })).toBe(true);
     expect(isEligibleForVerifiedBadge({ isVerified: true, isActive: true, barStatus: null })).toBe(true);

@@ -28,6 +28,8 @@ import {
   summariseCredentialHubCounts,
 } from "@/lib/lawyers/credential-hubs";
 import { indexableLawyerProfile, listableLawyer } from "@/lib/lawyers/listable";
+import { GUIDES_VERIFIED_ON, LEGAL_GUIDES } from "@/lib/content/guides";
+import { MALAYSIAN_STATUTES, STATUTES_VERIFIED_ON } from "@/lib/content/statutes";
 import { VERIFIED_ON } from "@/lib/tools/rates";
 import { TOOLS } from "@/lib/tools/registry";
 import { isCredentialHubIndexable } from "@/lib/utils/credential-hub-seo";
@@ -183,33 +185,6 @@ export function slugifyTaxonomyLabel(value: string): string {
 // ============================================================================
 // Known Static, Tool, Guide, Statute & BM Routes
 // ============================================================================
-
-const EXTRA_TOOL_PATHS = [
-  "/tools/employment-act-calculator",
-  "/tools/lad-calculator",
-  "/tools/rpgt-calculator",
-  "/tools/estate-distribution-calculator",
-] as const;
-
-const GUIDE_SLUGS = [
-  "verify-malaysian-bar-lawyer",
-  "divorce-procedure-malaysia",
-  "tenancy-agreement-lhdn-stamping-malaysia",
-  "will-writing-grant-of-probate-malaysia",
-  "letter-of-demand-small-claims-court-malaysia",
-  "buying-property-spa-mot-bank-panel-malaysia",
-  "lawyer-fees-costs-malaysia-sro-2023",
-  "free-legal-aid-malaysia-ybgk-jbg",
-] as const;
-
-const STATUTE_SLUGS = [
-  "employment-act-1955",
-  "contracts-act-1950",
-  "penal-code-act-574",
-  "solicitors-remuneration-order-2023",
-  "rules-of-court-2012",
-  "wills-act-1959-distribution-act-1958",
-] as const;
 
 interface MsStaticPair {
   msPath: string;
@@ -423,8 +398,8 @@ export function buildStaticEntriesFromData(
     staticEntry("/firms/ranked", { changefreq: "weekly", priority: 0.7 }),
     staticEntry("/cases", { changefreq: "weekly", priority: 0.8 }),
     staticEntry("/tools", { lastmod: VERIFIED_ON, changefreq: "monthly", priority: 0.8 }),
-    staticEntry("/guides", { lastmod: VERIFIED_ON, changefreq: "monthly", priority: 0.8 }),
-    staticEntry("/statutes", { lastmod: VERIFIED_ON, changefreq: "monthly", priority: 0.8 }),
+    staticEntry("/guides", { lastmod: GUIDES_VERIFIED_ON, changefreq: "monthly", priority: 0.8 }),
+    staticEntry("/statutes", { lastmod: STATUTES_VERIFIED_ON, changefreq: "monthly", priority: 0.8 }),
     staticEntry("/reports/malaysian-bar-2026", {
       lastmod: VERIFIED_ON,
       changefreq: "monthly",
@@ -437,27 +412,23 @@ export function buildStaticEntriesFromData(
     staticEntry("/terms", { changefreq: "yearly", priority: 0.3 }),
   ];
 
-  const toolPaths = new Set<string>([
-    ...TOOLS.map((t) => t.path),
-    ...EXTRA_TOOL_PATHS,
-  ]);
-  for (const path of toolPaths) {
-    entries.push(staticEntry(path, { lastmod: VERIFIED_ON, changefreq: "monthly", priority: 0.8 }));
+  for (const tool of TOOLS) {
+    entries.push(staticEntry(tool.path, { lastmod: VERIFIED_ON, changefreq: "monthly", priority: 0.8 }));
   }
 
-  for (const slug of GUIDE_SLUGS) {
+  for (const guide of LEGAL_GUIDES) {
     entries.push({
-      loc: `${baseUrl}/guides/${slug}`,
-      lastmod: VERIFIED_ON,
+      loc: `${baseUrl}/guides/${guide.slug}`,
+      lastmod: guide.lastVerified,
       changefreq: "monthly",
       priority: 0.7,
     });
   }
 
-  for (const slug of STATUTE_SLUGS) {
+  for (const statute of MALAYSIAN_STATUTES) {
     entries.push({
-      loc: `${baseUrl}/statutes/${slug}`,
-      lastmod: VERIFIED_ON,
+      loc: `${baseUrl}/statutes/${statute.slug}`,
+      lastmod: statute.lastVerified,
       changefreq: "monthly",
       priority: 0.7,
     });

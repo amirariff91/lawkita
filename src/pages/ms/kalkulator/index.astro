@@ -5,6 +5,7 @@ import {
   MS_CALCULATORS,
   MS_STATES,
   MS_UI,
+  buildHreflangAlternates,
   buildMsCollectionSchema,
   fitMsDescription,
   formatMsIsoDate,
@@ -35,9 +36,15 @@ const collectionSchema = buildMsCollectionSchema({
 });
 ---
 
-<BaseLayout title={title} description={description} canonical={BASE_PATH}>
+<BaseLayout
+  title={title}
+  description={description}
+  canonical={BASE_PATH}
+  lang="ms-MY"
+  hreflang={buildHreflangAlternates(EN_BASE_PATH, BASE_PATH)}
+>
   <Fragment slot="head">
-    <MsHead enPath={EN_BASE_PATH} msPath={BASE_PATH} jsonLd={collectionSchema} />
+    <MsHead jsonLd={collectionSchema} />
   </Fragment>
 
   <MsLocaleNav currentPath={BASE_PATH} enPath={EN_BASE_PATH} />

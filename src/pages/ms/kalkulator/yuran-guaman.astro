@@ -4,6 +4,7 @@ import Icon from "@/components/Icon.astro";
 import {
   MS_STATES,
   MS_UI,
+  buildHreflangAlternates,
   buildMsCalculatorSchema,
   formatMsBandLabel,
   formatMsIsoDate,
@@ -32,9 +33,15 @@ const itemLabels: Record<string, string> = {
 };
 ---
 
-<BaseLayout title={calc.metaTitle} description={calc.description} canonical={calc.msPath}>
+<BaseLayout
+  title={calc.metaTitle}
+  description={calc.description}
+  canonical={calc.msPath}
+  lang="ms-MY"
+  hreflang={buildHreflangAlternates(calc.enPath, calc.msPath)}
+>
   <Fragment slot="head">
-    <MsHead enPath={calc.enPath} msPath={calc.msPath} jsonLd={buildMsCalculatorSchema(calc)} />
+    <MsHead jsonLd={buildMsCalculatorSchema(calc)} />
   </Fragment>
 
   <MsLocaleNav currentPath={calc.msPath} enPath={calc.enPath} />

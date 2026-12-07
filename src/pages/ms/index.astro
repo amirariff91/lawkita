@@ -11,6 +11,7 @@ import {
   MS_STATES,
   MS_TOP_CITIES,
   MS_UI,
+  buildHreflangAlternates,
   buildMsHomeGraphSchema,
   fitMsDescription,
   formatMsNumber,
@@ -69,9 +70,16 @@ const popularChips = MS_PRACTICE_AREAS.slice(0, 8);
 const featuredCities = MS_TOP_CITIES.slice(0, 12);
 ---
 
-<BaseLayout title={title} description={description} canonical="/ms" rawTitle>
+<BaseLayout
+  title={title}
+  description={description}
+  canonical="/ms"
+  lang="ms-MY"
+  hreflang={buildHreflangAlternates("/", "/ms")}
+  rawTitle
+>
   <Fragment slot="head">
-    <MsHead enPath="/" msPath="/ms" jsonLd={buildMsHomeGraphSchema(description)} />
+    <MsHead jsonLd={buildMsHomeGraphSchema(description)} />
   </Fragment>
 
   <MsLocaleNav currentPath="/ms" enPath="/" />

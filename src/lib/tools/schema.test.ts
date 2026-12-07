@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { getPracticeAreaBySlug } from "@/lib/constants/practice-areas";
 import { VERIFIED_ON } from "./rates";
 import { getToolByEmbedSlug, TOOLS } from "./registry";
@@ -17,6 +17,22 @@ function assertNoNullOrUndefined(value: unknown, path = "$"): void {
 }
 
 describe("tool registry & JSON-LD schemas", () => {
+  let prevAppUrl: string | undefined;
+  let prevNextAppUrl: string | undefined;
+
+  beforeEach(() => {
+    prevAppUrl = process.env.APP_URL;
+    prevNextAppUrl = process.env.NEXT_PUBLIC_APP_URL;
+    delete process.env.APP_URL;
+    delete process.env.NEXT_PUBLIC_APP_URL;
+  });
+
+  afterEach(() => {
+    if (prevAppUrl !== undefined) process.env.APP_URL = prevAppUrl;
+    else delete process.env.APP_URL;
+    if (prevNextAppUrl !== undefined) process.env.NEXT_PUBLIC_APP_URL = prevNextAppUrl;
+    else delete process.env.NEXT_PUBLIC_APP_URL;
+  });
   test("registers all 7 tools with valid practice-area slugs, embed slugs, and <=60 char full titles", () => {
     expect(TOOLS).toHaveLength(7);
     const embedSlugs = new Set<string>();

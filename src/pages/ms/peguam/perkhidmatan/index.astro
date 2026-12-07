@@ -7,6 +7,7 @@ import {
   MS_SERVICES,
   MS_STATES,
   MS_UI,
+  buildHreflangAlternates,
   buildMsCollectionSchema,
   fitMsDescription,
   formatMsNumber,
@@ -49,9 +50,16 @@ const collectionSchema = buildMsCollectionSchema({
 });
 ---
 
-<BaseLayout title={title} description={description} canonical={BASE_PATH} noindex={!indexable}>
+<BaseLayout
+  title={title}
+  description={description}
+  canonical={BASE_PATH}
+  noindex={!indexable}
+  lang="ms-MY"
+  hreflang={buildHreflangAlternates(EN_BASE_PATH, BASE_PATH)}
+>
   <Fragment slot="head">
-    <MsHead enPath={EN_BASE_PATH} msPath={BASE_PATH} jsonLd={collectionSchema} />
+    <MsHead jsonLd={collectionSchema} />
   </Fragment>
 
   <MsLocaleNav currentPath={BASE_PATH} enPath={EN_BASE_PATH} />

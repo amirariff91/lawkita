@@ -16,6 +16,7 @@ import {
   resolvePaginationState,
 } from "@/lib/search/search-params";
 import { buildDirectoryCollectionSchema } from "@/lib/directory/helpers";
+import { buildBilingualHreflang } from "@/lib/utils/hub-seo";
 import { formatFirmName } from "@/lib/utils/name-format";
 
 const LIMIT = 21;
@@ -62,9 +63,19 @@ const collectionSchema = !noindex
       })),
     })
   : null;
+const hreflangAlternates =
+  !isFiltered && !isSorted && !pagination.isOutOfRange
+    ? buildBilingualHreflang("/firms", "/ms/firma", pagination.page, pagination.isOutOfRange)
+    : undefined;
 ---
 
-<BaseLayout title={pageTitle} description={pageDescription} canonical={canonicalPath} noindex={noindex}>
+<BaseLayout
+  title={pageTitle}
+  description={pageDescription}
+  canonical={canonicalPath}
+  noindex={noindex}
+  hreflang={hreflangAlternates}
+>
   {collectionSchema && <JsonLd data={collectionSchema} />}
 
   <div class="container mx-auto px-4 py-8">

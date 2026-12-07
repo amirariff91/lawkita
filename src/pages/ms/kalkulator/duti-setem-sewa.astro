@@ -3,6 +3,7 @@ import BaseLayout from "@/layouts/BaseLayout.astro";
 import Icon from "@/components/Icon.astro";
 import {
   MS_UI,
+  buildHreflangAlternates,
   buildMsCalculatorSchema,
   formatMsIsoDate,
   formatMsTenancyTermLabel,
@@ -26,9 +27,15 @@ const initialUnits = Math.ceil(initialAnnualRent / TENANCY.unit);
 const initialRate = tenancyRateFor(defaultMonths);
 ---
 
-<BaseLayout title={calc.metaTitle} description={calc.description} canonical={calc.msPath}>
+<BaseLayout
+  title={calc.metaTitle}
+  description={calc.description}
+  canonical={calc.msPath}
+  lang="ms-MY"
+  hreflang={buildHreflangAlternates(calc.enPath, calc.msPath)}
+>
   <Fragment slot="head">
-    <MsHead enPath={calc.enPath} msPath={calc.msPath} jsonLd={buildMsCalculatorSchema(calc)} />
+    <MsHead jsonLd={buildMsCalculatorSchema(calc)} />
   </Fragment>
 
   <MsLocaleNav currentPath={calc.msPath} enPath={calc.enPath} />

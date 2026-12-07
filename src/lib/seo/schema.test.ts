@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import fc from "fast-check";
 import {
   getCaseArticleSchema,
@@ -11,6 +11,23 @@ import {
   stripEmpty,
   type JsonLdGraph,
 } from "./schema";
+
+let prevAppUrl: string | undefined;
+let prevNextAppUrl: string | undefined;
+
+beforeEach(() => {
+  prevAppUrl = process.env.APP_URL;
+  prevNextAppUrl = process.env.NEXT_PUBLIC_APP_URL;
+  delete process.env.APP_URL;
+  delete process.env.NEXT_PUBLIC_APP_URL;
+});
+
+afterEach(() => {
+  if (prevAppUrl !== undefined) process.env.APP_URL = prevAppUrl;
+  else delete process.env.APP_URL;
+  if (prevNextAppUrl !== undefined) process.env.NEXT_PUBLIC_APP_URL = prevNextAppUrl;
+  else delete process.env.NEXT_PUBLIC_APP_URL;
+});
 
 /** Recursively asserts zero null, undefined, or empty string values anywhere in a JSON-LD object. */
 function assertNoEmptyValues(node: unknown, path = "$"): void {

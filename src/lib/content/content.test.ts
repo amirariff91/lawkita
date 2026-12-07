@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { getCredentialHubBySlug } from "@/lib/constants/credentials";
 import { getPracticeAreaBySlug } from "@/lib/constants/practice-areas";
 import { buildEditorialArticleSchema } from "@/lib/tools/schema";
@@ -29,6 +29,22 @@ function assertValidInternalHref(href: string): void {
 }
 
 describe("Malaysian legal guides & statutes content integrity", () => {
+  let prevAppUrl: string | undefined;
+  let prevNextAppUrl: string | undefined;
+
+  beforeEach(() => {
+    prevAppUrl = process.env.APP_URL;
+    prevNextAppUrl = process.env.NEXT_PUBLIC_APP_URL;
+    delete process.env.APP_URL;
+    delete process.env.NEXT_PUBLIC_APP_URL;
+  });
+
+  afterEach(() => {
+    if (prevAppUrl !== undefined) process.env.APP_URL = prevAppUrl;
+    else delete process.env.APP_URL;
+    if (prevNextAppUrl !== undefined) process.env.NEXT_PUBLIC_APP_URL = prevNextAppUrl;
+    else delete process.env.NEXT_PUBLIC_APP_URL;
+  });
   test("contains all 8 pillar guides with valid metadata, slugs, citations, and internal links", () => {
     expect(LEGAL_GUIDES).toHaveLength(8);
     const slugs = new Set<string>();

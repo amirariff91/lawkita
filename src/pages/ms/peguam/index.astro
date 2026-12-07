@@ -113,16 +113,22 @@ const collectionSchema = buildMsCollectionSchema({
     path: `/lawyers/${lawyer.slug}`,
   })),
 });
+const hreflangAlternates =
+  !isFiltered && !pagination.isOutOfRange
+    ? buildHreflangAlternates(enCanonicalPath, canonicalPath)
+    : undefined;
 ---
 
-<BaseLayout title={title} description={description} canonical={canonicalPath} noindex={noindex}>
+<BaseLayout
+  title={title}
+  description={description}
+  canonical={canonicalPath}
+  noindex={noindex}
+  lang="ms-MY"
+  hreflang={hreflangAlternates}
+>
   <Fragment slot="head">
-    <MsHead
-      enPath={enCanonicalPath}
-      msPath={canonicalPath}
-      alternates={buildHreflangAlternates(enCanonicalPath, canonicalPath)}
-      jsonLd={collectionSchema}
-    />
+    <MsHead jsonLd={collectionSchema} />
   </Fragment>
 
   <MsLocaleNav currentPath={BASE_PATH} enPath={EN_BASE_PATH} />

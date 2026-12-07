@@ -13,6 +13,7 @@ import {
 import { MALAYSIAN_STATES } from "@/lib/constants/locations";
 import { CREDENTIAL_HUBS } from "@/lib/constants/credentials";
 import { TOOLS } from "@/lib/tools/registry";
+import { buildBilingualHreflang } from "@/lib/utils/hub-seo";
 import type { LawyerCardData } from "@/types/lawyer";
 
 const EMPTY_STATS: HomepageStats = {
@@ -49,7 +50,7 @@ const featuredBankPanels = [
   { name: "CIMB", slug: "cimb" },
   { name: "Public Bank", slug: "public-bank" },
   { name: "RHB", slug: "rhb" },
-  { name: "Hong Leong Bank", slug: "hong-leong" },
+  { name: "Hong Leong Bank", slug: "hong-leong-bank" },
   { name: "AmBank", slug: "ambank" },
   { name: "Bank Islam", slug: "bank-islam" },
   { name: "LPPSA", slug: "lppsa" },
@@ -91,9 +92,15 @@ const pageDescription =
   lawyerCountFormatted && firmCountFormatted
     ? `Search ${lawyerCountFormatted} Malaysian Bar registered lawyers and ${firmCountFormatted} law firms by practice area, city, bank panel, and language. Free stamp duty and SRO 2023 calculators.`
     : "Search Malaysian Bar registered lawyers and law firms by practice area, state, city, bank panel, and language. Free Malaysian stamp duty and SRO 2023 legal fee calculators.";
+const hreflangAlternates = buildBilingualHreflang("/", "/ms");
 ---
 
-<BaseLayout title={pageTitle} description={pageDescription} canonical="/">
+<BaseLayout
+  title={pageTitle}
+  description={pageDescription}
+  canonical="/"
+  hreflang={hreflangAlternates}
+>
   <div class="flex flex-col">
     <!-- Hero & Search -->
     <section class="bg-gradient-hero border-b py-16 md:py-24">

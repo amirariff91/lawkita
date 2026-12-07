@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import fc from "fast-check";
 import {
   bankPanelSlug,
@@ -200,6 +200,22 @@ describe("factual neutral lawyer summary", () => {
 });
 
 describe("Schema.org JSON-LD builders", () => {
+  let prevAppUrl: string | undefined;
+  let prevNextAppUrl: string | undefined;
+
+  beforeEach(() => {
+    prevAppUrl = process.env.APP_URL;
+    prevNextAppUrl = process.env.NEXT_PUBLIC_APP_URL;
+    delete process.env.APP_URL;
+    delete process.env.NEXT_PUBLIC_APP_URL;
+  });
+
+  afterEach(() => {
+    if (prevAppUrl !== undefined) process.env.APP_URL = prevAppUrl;
+    else delete process.env.APP_URL;
+    if (prevNextAppUrl !== undefined) process.env.NEXT_PUBLIC_APP_URL = prevNextAppUrl;
+    else delete process.env.NEXT_PUBLIC_APP_URL;
+  });
   test("stripNullish removes nested null/undefined and empty collections", () => {
     const cleaned = stripNullish<Record<string, unknown>>({
       a: 1,
