@@ -1,0 +1,96 @@
+---
+/**
+ * Shell for /auth/* pages: editorial masthead, a single centred card, and
+ * quiet legal links. Always noindex with no canonical (private, per-user
+ * flows). Wires every password show/hide toggle on the page.
+ */
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Icon from "@/components/Icon.astro";
+import { card } from "@/lib/ui";
+
+export interface Props {
+  /** Document title (BaseLayout appends " | LawKita"). */
+  title: string;
+  description: string;
+  /** Visible card heading (h1). */
+  heading: string;
+  subheading?: string;
+  backHref?: string;
+  backLabel?: string;
+}
+
+const { title, description, heading, subheading, backHref = "/", backLabel = "Back to LawKita" } = Astro.props;
+const year = new Date().getFullYear();
+---
+
+<BaseLayout title={title} description={description} bare={true} noindex={true} canonical={null}>
+  <div class="relative flex min-h-screen flex-col bg-muted/40">
+    <div
+      class="pointer-events-none absolute inset-x-0 top-0 h-72 bg-gradient-to-b from-primary/[0.06] to-transparent"
+      aria-hidden="true"
+    >
+    </div>
+
+    <header class="relative mx-auto flex w-full max-w-md items-center justify-between px-4 pt-8 sm:pt-12">
+      <a
+        href="/"
+        class="group inline-flex items-center gap-2 rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        aria-label="LawKita home"
+      >
+        <span class="flex size-9 items-center justify-center rounded-lg bg-foreground text-background shadow-sm">
+          <Icon name="Scale" class="size-5" />
+        </span>
+        <span class="font-display text-2xl tracking-tight text-foreground">LawKita</span>
+      </a>
+      {
+        backHref && (
+          <a
+            href={backHref}
+            class="inline-flex items-center gap-1 rounded-md text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >
+            <Icon name="ArrowLeft" class="size-4" />
+            {backLabel}
+          </a>
+        )
+      }
+    </header>
+
+    <div class="relative mx-auto flex w-full max-w-md flex-1 flex-col px-4 py-8 sm:py-10">
+      <section class={`${card} overflow-hidden`} aria-labelledby="auth-heading">
+        <div class="space-y-6 p-6 sm:p-8">
+          <div class="space-y-2">
+            <p class="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
+              Malaysian Lawyer Directory
+            </p>
+            <h1 id="auth-heading" class="font-heading text-[1.75rem] text-foreground text-balance">{heading}</h1>
+            {subheading && <p class="text-sm leading-relaxed text-muted-foreground">{subheading}</p>}
+          </div>
+          <slot />
+        </div>
+        {
+          Astro.slots.has("footer") && (
+            <div class="border-t bg-muted/30 px-6 py-4 text-center text-sm text-muted-foreground sm:px-8">
+              <slot name="footer" />
+            </div>
+          )
+        }
+      </section>
+    </div>
+
+    <footer class="relative pb-8 text-center text-xs text-muted-foreground">
+      <nav aria-label="Legal" class="flex items-center justify-center gap-4">
+        <a href="/" class="hover:text-foreground hover:underline">Home</a>
+        <span aria-hidden="true">·</span>
+        <a href="/privacy" class="hover:text-foreground hover:underline">Privacy</a>
+        <span aria-hidden="true">·</span>
+        <a href="/terms" class="hover:text-foreground hover:underline">Terms</a>
+      </nav>
+      <p class="mt-2">© {year} LawKita</p>
+    </footer>
+  </div>
+</BaseLayout>
+
+<script>
+  import { wirePasswordToggles } from "@/lib/auth-helpers";
+  wirePasswordToggles();
+</script>

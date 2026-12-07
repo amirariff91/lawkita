@@ -1,0 +1,172 @@
+---
+import AuthLayout from "@/layouts/AuthLayout.astro";
+import Icon from "@/components/Icon.astro";
+import { isGoogleSignInEnabled } from "@/lib/auth";
+import { authLinkWithCallback, sanitizeCallbackUrl } from "@/lib/auth-helpers";
+import { button, input, label } from "@/lib/ui";
+
+const rawCallback = Astro.url.searchParams.get("callbackUrl");
+const callbackUrl = sanitizeCallbackUrl(rawCallback);
+if (Astro.locals.user) return Astro.redirect(callbackUrl);
+
+const signupHref = authLinkWithCallback("/auth/signup", callbackUrl);
+const forgotHref = authLinkWithCallback("/auth/forgot-password", callbackUrl);
+const fieldClass = `${input} h-11 aria-[invalid=true]:border-destructive aria-[invalid=true]:ring-destructive/20`;
+---
+
+<AuthLayout
+  title="Sign In"
+  description="Sign in to your LawKita account to manage your lawyer profile and client enquiries."
+  heading="Welcome back"
+  subheading="Sign in to manage your profile and respond to client enquiries."
+>
+  {
+    isGoogleSignInEnabled && (
+      <div class="space-y-4">
+        <button
+          type="button"
+          data-google-signin
+          data-callback-url={callbackUrl}
+          class={button({ variant: "outline", size: "lg", class: "w-full" })}
+        >
+          <span data-spinner hidden>
+            <Icon name="LoaderCircle" class="size-4 animate-spin" />
+          </span>
+          <svg data-google-logo class="size-4" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1Z" />
+            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23Z" />
+            <path fill="#FBBC05" d="M5.84 14.1A6.6 6.6 0 0 1 5.5 12c0-.73.13-1.44.34-2.1V7.06H2.18A11 11 0 0 0 1 12c0 1.78.43 3.45 1.18 4.94l3.66-2.84Z" />
+            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.06l3.66 2.84C6.71 7.31 9.14 5.38 12 5.38Z" />
+          </svg>
+          <span data-label>Continue with Google</span>
+        </button>
+        <div class="flex items-center gap-3 text-xs uppercase tracking-wider text-muted-foreground" aria-hidden="true">
+          <span class="h-px flex-1 bg-border" />
+          or
+          <span class="h-px flex-1 bg-border" />
+        </div>
+      </div>
+    )
+  }
+
+  <form id="signin-form" class="space-y-5" novalidate data-callback-url={callbackUrl}>
+    <div
+      data-form-alert
+      role="alert"
+      hidden
+      class="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+    >
+      <Icon name="CircleAlert" class="mt-0.5 size-4 shrink-0" />
+      <p data-alert-text></p>
+    </div>
+
+    <div class="space-y-2">
+      <label for="email" class={label}>Email</label>
+      <input
+        id="email"
+        name="email"
+        type="email"
+        autocomplete="email"
+        inputmode="email"
+        autocapitalize="none"
+        spellcheck="false"
+        required
+        placeholder="you@example.com"
+        class={fieldClass}
+      />
+      <p id="email-error" class="text-sm text-destructive" hidden></p>
+    </div>
+
+    <div class="space-y-2">
+      <div class="flex items-center justify-between gap-2">
+        <label for="password" class={label}>Password</label>
+        <a href={forgotHref} class="text-sm font-medium text-primary hover:underline">Forgot password?</a>
+      </div>
+      <div class="relative">
+        <input
+          id="password"
+          name="password"
+          type="password"
+          autocomplete="current-password"
+          required
+          class={`${fieldClass} pr-11`}
+        />
+        <button
+          type="button"
+          data-password-toggle
+          aria-controls="password"
+          aria-pressed="false"
+          aria-label="Show password"
+          class="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        >
+          <span data-icon-show><Icon name="Eye" class="size-4" /></span>
+          <span data-icon-hide hidden><Icon name="EyeOff" class="size-4" /></span>
+        </button>
+      </div>
+      <p id="password-error" class="text-sm text-destructive" hidden></p>
+    </div>
+
+    <button type="submit" class={button({ size: "lg", class: "w-full" })}>
+      <span data-spinner hidden><Icon name="LoaderCircle" class="size-4 animate-spin" /></span>
+      <span data-label>Sign in</span>
+    </button>
+  </form>
+
+  <p slot="footer">
+    New to LawKita?
+    <a href={signupHref} class="font-medium text-primary hover:underline">Create an account</a>
+  </p>
+</AuthLayout>
+
+<script>
+  import {
+    apiErrorMessage,
+    postJson,
+    sanitizeCallbackUrl,
+    setAlert,
+    setBusy,
+    validateEmail,
+    wireFormValidation,
+    wireGoogleSignIn,
+  } from "@/lib/auth-helpers";
+
+  const form = document.querySelector<HTMLFormElement>("#signin-form");
+  const googleButton = document.querySelector<HTMLButtonElement>("[data-google-signin]");
+
+  if (form) {
+    const alert = form.querySelector<HTMLElement>("[data-form-alert]");
+    const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+    const callbackUrl = sanitizeCallbackUrl(form.dataset.callbackUrl);
+    const { validateAll } = wireFormValidation(form, {
+      email: (value) => validateEmail(value),
+      password: (value) => (value ? null : "Enter your password."),
+    });
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      setAlert(alert, null);
+      if (!validateAll()) return;
+
+      const data = new FormData(form);
+      setBusy(form, submit, true, "Signing in…");
+      if (googleButton) googleButton.disabled = true;
+
+      const result = await postJson("/api/auth/sign-in/email", {
+        email: String(data.get("email") ?? "").trim(),
+        password: String(data.get("password") ?? ""),
+        callbackURL: callbackUrl,
+      });
+
+      if (result.ok) {
+        window.location.assign(callbackUrl);
+        return;
+      }
+      setBusy(form, submit, false);
+      if (googleButton) googleButton.disabled = false;
+      setAlert(alert, apiErrorMessage(result.data, result.status, "Incorrect email or password."));
+      form.querySelector<HTMLInputElement>("#password")?.select();
+    });
+  }
+
+  wireGoogleSignIn(googleButton, form?.querySelector<HTMLElement>("[data-form-alert]") ?? null);
+</script>

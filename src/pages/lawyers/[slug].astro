@@ -577,9 +577,9 @@ const roleLabels: Record<string, string> = {
         )
       }
 
-      <!-- Inline Enquiry Island (for listable lawyers) -->
+      <!-- Inline Enquiry Island (listable lawyers who have claimed their profile) -->
       {
-        listable && (
+        listable && lawyer.isClaimed && (
           <section id="enquiry" aria-label="Send an enquiry">
             <EnquiryForm lawyerId={lawyer.id} lawyerName={displayName} />
           </section>
