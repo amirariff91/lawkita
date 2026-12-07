@@ -183,8 +183,9 @@ export function buildPricingMd(baseUrl = getAppUrl()): string {
 ## Billing & Policies
 
 - Profile verification requirement: A lawyer must claim and verify their profile via Malaysian Bar credentials before activating a paid plan.
-- Payment methods: Major credit/debit cards (via Stripe) and Malaysian FPX bank transfers.
-- Plan changes: Upgrade or downgrade at any time; changes apply at the start of the next billing cycle.
+- Onboarding: There is no self-service online checkout. After claiming your profile, email lawyers@lawkita.com (or use ${origin}/contact) and the LawKita team activates your plan manually.
+- Invoicing: Paid plans are invoiced manually by the LawKita team via lawyers@lawkita.com; payment instructions are included on each invoice.
+- Plan changes: Email lawyers@lawkita.com to upgrade, downgrade or cancel; changes apply from the next invoiced billing period.
 - Refund policy: 14-day money-back guarantee for new subscribers on first payment (contact support@lawkita.com).
 `;
 }

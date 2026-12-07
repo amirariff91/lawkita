@@ -24,4 +24,17 @@ describe("Anonymous public GET edge-caching & zero-auth contract", () => {
     expect(src).toContain('response.headers.set("Cache-Control", "private, no-store")');
     expect(src).toContain('response.headers.set("Cache-Control", PUBLIC_CACHE_CONTROL)');
   });
+
+  test("cross-origin API mutations are rejected before any session lookup, using the app origin from env", () => {
+    const src = readFileSync(join(ROOT, "src/middleware.ts"), "utf8");
+    const guard = src.indexOf("isForbiddenApiOrigin({");
+    expect(guard).toBeGreaterThan(-1);
+    expect(src.slice(guard, guard + 300)).toContain('origin: request.headers.get("origin")');
+    expect(src.slice(guard, guard + 300)).toContain("appUrl: getAppUrl()");
+    expect(src).toContain("return forbiddenOriginResponse();");
+    // Runs after the canonical redirect but before the session lookup and next().
+    expect(guard).toBeGreaterThan(src.indexOf("resolveCanonicalRedirect("));
+    expect(guard).toBeLessThan(src.indexOf("auth.api.getSession("));
+    expect(guard).toBeLessThan(src.indexOf("await next()"));
+  });
 });

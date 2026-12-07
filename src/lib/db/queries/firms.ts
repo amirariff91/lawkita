@@ -13,7 +13,7 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { PUBLIC_FIRM_COLUMNS, PUBLIC_LAWYER_COLUMNS } from "@/lib/db/visibility";
+import { PUBLIC_FIRM_COLUMNS, PUBLIC_LAWYER_COLUMNS, indexableFirmCondition } from "@/lib/db/visibility";
 import { mergeRingNeighbors } from "@/lib/directory/helpers";
 import { listableLawyer } from "@/lib/lawyers/listable";
 import { escapeLike } from "@/lib/search/search-params";
@@ -284,10 +284,6 @@ export async function getNearbyFirms(
   }
   if (!currentSlug) return { scope: "state", firms: [] };
 
-  const indexableFirmSql = sql`(
-    coalesce(${firms.lawyerCount}, 0) >= 1
-    OR (nullif(trim(${firms.address}), '') IS NOT NULL AND nullif(trim(${firms.phone}), '') IS NOT NULL)
-  )`;
   const lawyerCount = sql<number>`coalesce(${firms.lawyerCount}, 0)`;
 
   async function fetchRing(placeFilter: SQL): Promise<NearbyFirm[]> {
@@ -299,7 +295,7 @@ export async function getNearbyFirms(
         lawyerCount,
       })
       .from(firms)
-      .where(and(placeFilter, indexableFirmSql, gt(firms.slug, currentSlug)))
+      .where(and(placeFilter, indexableFirmCondition, gt(firms.slug, currentSlug)))
       .orderBy(asc(firms.slug))
       .limit(safeLimit);
 
@@ -314,7 +310,7 @@ export async function getNearbyFirms(
               lawyerCount,
             })
             .from(firms)
-            .where(and(placeFilter, indexableFirmSql, lt(firms.slug, currentSlug)))
+            .where(and(placeFilter, indexableFirmCondition, lt(firms.slug, currentSlug)))
             .orderBy(asc(firms.slug))
             .limit(remaining)
         : [];

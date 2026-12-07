@@ -64,7 +64,7 @@ const pageDescription = getFirmMetaDescription({
   practiceAreas: firm.practiceAreas,
 });
 
-// Thin-firm guard: all firm URLs stay 200 OK; only empty 0-lawyer stubs lacking address or phone are noindex.
+// Thin-firm guard: all firm URLs stay 200 OK; only empty 0-lawyer stubs with neither address nor phone are noindex.
 const noindex = !isFirmIndexable({
   lawyerCount: firm.lawyerCount,
   address: firm.address,

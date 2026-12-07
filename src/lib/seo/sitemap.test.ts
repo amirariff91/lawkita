@@ -12,6 +12,7 @@ import {
   buildStaticEntriesFromData,
   escapeXml,
   formatLastmod,
+  indexableFirmCondition,
   isFirmIndexable,
   parseSitemapShard,
   renderSitemapIndexXml,
@@ -50,14 +51,35 @@ describe("parseSitemapShard", () => {
 });
 
 describe("isFirmIndexable", () => {
-  test("keeps firms with >= 1 lawyer OR both address and phone; excludes empty stubs", () => {
+  test("keeps firms with >= 1 lawyer OR an address OR a phone; excludes only empty stubs", () => {
     expect(isFirmIndexable({ lawyerCount: 1, address: null, phone: null })).toBe(true);
     expect(isFirmIndexable({ lawyerCount: 5, address: "", phone: "" })).toBe(true);
     expect(isFirmIndexable({ lawyerCount: 0, address: "12 Jalan Ampang", phone: "03-21611234" })).toBe(true);
-    expect(isFirmIndexable({ lawyerCount: 0, address: "12 Jalan Ampang", phone: null })).toBe(false);
-    expect(isFirmIndexable({ lawyerCount: 0, address: null, phone: "03-21611234" })).toBe(false);
+    expect(isFirmIndexable({ lawyerCount: 0, address: "12 Jalan Ampang", phone: null })).toBe(true);
+    expect(isFirmIndexable({ lawyerCount: 0, address: null, phone: "03-21611234" })).toBe(true);
     expect(isFirmIndexable({ lawyerCount: 0, address: "  ", phone: "  " })).toBe(false);
     expect(isFirmIndexable({ lawyerCount: null, address: null, phone: null })).toBe(false);
+  });
+
+  test("page guard (directory/helpers) and sitemap guard agree on every combination", async () => {
+    const { isFirmIndexable: pageGuard } = await import("@/lib/directory/helpers");
+    for (const lawyerCount of [0, 1, 3]) {
+      for (const address of [null, "", "  ", "12 Jalan Ampang"]) {
+        for (const phone of [null, "", " ", "03-21611234"]) {
+          expect(pageGuard({ lawyerCount, address, phone })).toBe(isFirmIndexable({ lawyerCount, address, phone }));
+        }
+      }
+    }
+  });
+
+  test("SQL predicate ORs address and phone (no AND pairing) and is shared via db/visibility", async () => {
+    const visibility = await import("@/lib/db/visibility");
+    expect(indexableFirmCondition).toBe(visibility.indexableFirmCondition);
+    const rendered = new PgDialect().sqlToQuery(indexableFirmCondition).sql.replace(/\s+/g, " ");
+    expect(rendered).toContain(`coalesce("firms"."lawyer_count", 0) >= 1`);
+    expect(rendered).toContain(`OR nullif(trim("firms"."address"), '') IS NOT NULL`);
+    expect(rendered).toContain(`OR nullif(trim("firms"."phone"), '') IS NOT NULL`);
+    expect(rendered).not.toMatch(/\bAND\b/i);
   });
 });
 
@@ -281,5 +303,17 @@ describe("robots.txt, llms.txt & pricing.md", () => {
     expect(md).toContain("RM14,990 / year");
     expect(md).toContain("https://lawkita.com/pricing");
     expect(md).not.toMatch(/lawkita\.my/i);
+  });
+
+  test("pricing.md billing copy matches lean-core manual onboarding (no payment processor)", () => {
+    const md = buildPricingMd("https://lawkita.com");
+    const billing = md.slice(md.indexOf("## Billing & Policies"));
+    expect(billing.length).toBeGreaterThan(30);
+    expect(md).not.toMatch(/stripe/i);
+    expect(md).not.toMatch(/credit\/debit card|\bFPX\b|checkout page|payment processor/i);
+    expect(billing).toContain("no self-service online checkout");
+    expect(billing).toContain("invoiced manually");
+    expect(billing).toContain("lawyers@lawkita.com");
+    expect(billing).toContain("https://lawkita.com/contact");
   });
 });

@@ -41,6 +41,46 @@ export function rateLimit(
   return { ok: true, retryAfterSeconds: 0 };
 }
 
+export interface RateLimitCheck {
+  bucket: string;
+  key: string;
+  limit: number;
+  windowSeconds: number;
+}
+
+/**
+ * Atomically apply several buckets to one request: if ANY bucket is full the
+ * request is rejected and NO bucket records a hit (a rejected request never
+ * burns quota elsewhere); otherwise every bucket records it. `retryAfterSeconds`
+ * is the longest wait among the full buckets, and `bucket` names the first one.
+ */
+export function rateLimitAll(
+  checks: readonly RateLimitCheck[],
+  now = Date.now()
+): RateLimitResult & { bucket?: string } {
+  let blocked: { bucket: string; retryAfterSeconds: number } | null = null;
+  const pending: Array<{ id: string; recent: number[] }> = [];
+  for (const check of checks) {
+    const windowMs = check.windowSeconds * 1000;
+    const id = `${check.bucket}:${check.key}`;
+    const recent = (hits.get(id) ?? []).filter((t) => now - t < windowMs);
+    hits.set(id, recent);
+    if (recent.length >= check.limit) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((recent[0] + windowMs - now) / 1000));
+      if (!blocked) blocked = { bucket: check.bucket, retryAfterSeconds };
+      else blocked.retryAfterSeconds = Math.max(blocked.retryAfterSeconds, retryAfterSeconds);
+    } else {
+      pending.push({ id, recent });
+    }
+  }
+  if (blocked) return { ok: false, ...blocked };
+  for (const { id, recent } of pending) {
+    recent.push(now);
+    hits.set(id, recent);
+  }
+  return { ok: true, retryAfterSeconds: 0 };
+}
+
 export function resetRateLimits(): void {
   hits.clear();
 }

@@ -1,12 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import type { APIContext } from "astro";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
+  CLAIM_INELIGIBLE_ERROR,
   CLAIM_PATCH_LIMIT,
   CLAIM_POST_LIMIT,
+  CLAIM_POST_LIMITS,
   CLAIM_REVIEW_WINDOW_DAYS,
   GET,
   PATCH,
   POST,
+  checkClaimEligibility,
   claimReviewExpiry,
   isStoredBarNumberMatch,
   isStoredBarNumberMismatch,
@@ -22,14 +27,16 @@ import {
   selfServiceTokenState,
 } from "@/lib/claims/verification-token";
 import { destinationTag, maskEmail } from "@/lib/claims/self-service-eligibility";
-import { resetRateLimits } from "@/lib/security/rate-limit";
+import { rateLimitAll, resetRateLimits } from "@/lib/security/rate-limit";
 
 const LAWYER_ID = "3f0c1a8e-5b2d-4c7e-9a10-2b3c4d5e6f70";
 
-function ctx(opts: { id?: string; user?: { id: string } | null; body?: string; method?: string }): APIContext {
+function ctx(opts: { id?: string; user?: { id: string } | null; body?: string; method?: string; ip?: string }): APIContext {
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (opts.ip) headers["cf-connecting-ip"] = opts.ip;
   const request = new Request(`https://lawkita.com/api/lawyers/${opts.id ?? LAWYER_ID}/claim`, {
     method: opts.method ?? "POST",
-    headers: { "content-type": "application/json" },
+    headers,
     body: opts.method === "GET" ? undefined : opts.body,
   });
   return {
@@ -155,7 +162,12 @@ describe("Bar number comparison", () => {
 
 describe("rate-limit & cooldown responses", () => {
   test("buckets match the documented limits", () => {
-    expect(CLAIM_POST_LIMIT).toEqual({ bucket: "claim-post", limit: 10, windowSeconds: 600 });
+    expect(CLAIM_POST_LIMITS).toEqual({
+      user: { bucket: "claim-post-user", limit: 10, windowSeconds: 600 },
+      lawyer: { bucket: "claim-post-lawyer", limit: 5, windowSeconds: 600 },
+      ip: { bucket: "claim-post-ip", limit: 15, windowSeconds: 600 },
+    });
+    expect(CLAIM_POST_LIMIT).toBe(CLAIM_POST_LIMITS.user);
     expect(CLAIM_PATCH_LIMIT).toEqual({ bucket: "claim-patch", limit: 15, windowSeconds: 600 });
   });
 
@@ -298,15 +310,66 @@ describe("handler guards (no DB access)", () => {
     expect(shortCode.status).toBe(400);
   });
 
-  test("POST is rate-limited to 10 per window with Retry-After", async () => {
+  // Distinct lawyer ids / IPs isolate one bucket at a time (the lawyer and IP
+  // buckets would otherwise trip first). Bad JSON returns 400 before any DB work.
+  const lawyerIds = Array.from({ length: 20 }, (_, i) => `3f0c1a8e-5b2d-4c7e-9a10-${String(i).padStart(12, "0")}`);
+
+  test("POST per-user bucket: 10 per window, then 429 with Retry-After", async () => {
     resetRateLimits();
     const user = { id: "user-post-flood" };
     for (let i = 0; i < 10; i++) {
-      expect((await POST(ctx({ user, body: "{bad" }))).status).toBe(400);
+      expect((await POST(ctx({ user, id: lawyerIds[i], ip: `198.51.100.${i}`, body: "{bad" }))).status).toBe(400);
     }
-    const limited = await POST(ctx({ user, body: "{bad" }));
+    const limited = await POST(ctx({ user, id: lawyerIds[10], ip: "198.51.100.200", body: "{bad" }));
     expect(limited.status).toBe(429);
     expect(Number(limited.headers.get("Retry-After"))).toBeGreaterThan(0);
+    expect(await limited.json()).toMatchObject({ error: "Too many claim requests. Please try again later." });
+  });
+
+  test("POST per-lawyer bucket: 5 per window across different accounts and IPs", async () => {
+    resetRateLimits();
+    for (let i = 0; i < 5; i++) {
+      const res = await POST(ctx({ user: { id: `throwaway-${i}` }, ip: `203.0.113.${i}`, body: "{bad" }));
+      expect(res.status).toBe(400);
+    }
+    const limited = await POST(ctx({ user: { id: "throwaway-6" }, ip: "203.0.113.99", body: "{bad" }));
+    expect(limited.status).toBe(429);
+    expect(Number(limited.headers.get("Retry-After"))).toBeGreaterThan(0);
+    expect(await limited.json()).toMatchObject({
+      error: "This profile has received too many claim requests. Please try again later.",
+    });
+    // A different lawyer is unaffected.
+    expect((await POST(ctx({ user: { id: "throwaway-7" }, id: lawyerIds[0], ip: "203.0.113.98", body: "{bad" }))).status).toBe(400);
+  });
+
+  test("POST per-IP bucket: 15 per window across different accounts and lawyers", async () => {
+    resetRateLimits();
+    const ip = "192.0.2.77";
+    for (let i = 0; i < 15; i++) {
+      const res = await POST(ctx({ user: { id: `ip-user-${i}` }, id: lawyerIds[i], ip, body: "{bad" }));
+      expect(res.status).toBe(400);
+    }
+    const limited = await POST(ctx({ user: { id: "ip-user-16" }, id: lawyerIds[16], ip, body: "{bad" }));
+    expect(limited.status).toBe(429);
+    expect(Number(limited.headers.get("Retry-After"))).toBeGreaterThan(0);
+    // Another IP still gets through.
+    expect((await POST(ctx({ user: { id: "ip-user-17" }, id: lawyerIds[17], ip: "192.0.2.78", body: "{bad" }))).status).toBe(400);
+    resetRateLimits();
+  });
+
+  test("a request rejected by one bucket does not burn quota in the others", () => {
+    resetRateLimits();
+    const now = 1_000_000;
+    const lawyer = { bucket: "t-lawyer", key: "L", limit: 1, windowSeconds: 600 };
+    const user = { bucket: "t-user", key: "U", limit: 2, windowSeconds: 600 };
+    expect(rateLimitAll([user, lawyer], now).ok).toBe(true); // user 1/2, lawyer 1/1
+    const blocked = rateLimitAll([user, lawyer], now + 1);
+    expect(blocked).toMatchObject({ ok: false, bucket: "t-lawyer" });
+    expect(blocked.retryAfterSeconds).toBeGreaterThan(0);
+    // The blocked call did not consume the user's 2nd slot.
+    expect(rateLimitAll([user], now + 2).ok).toBe(true);
+    expect(rateLimitAll([user], now + 3).ok).toBe(false);
+    resetRateLimits();
   });
 
   test("PATCH is rate-limited to 15 per window with Retry-After", async () => {
@@ -319,5 +382,62 @@ describe("handler guards (no DB access)", () => {
     expect(limited.status).toBe(429);
     expect(Number(limited.headers.get("Retry-After"))).toBeGreaterThan(0);
     resetRateLimits();
+  });
+});
+
+describe("claim eligibility (non-listable profiles)", () => {
+  test("only active profiles in good Bar standing are claimable", () => {
+    expect(checkClaimEligibility({ isActive: true, barStatus: "active" })).toBeNull();
+    expect(checkClaimEligibility({ isActive: true, barStatus: null })).toBeNull();
+  });
+
+  test("inactive rows and suspended / struck-off / deceased / inactive lawyers get a 400 JSON error", async () => {
+    const cases = [
+      { isActive: false, barStatus: "active" },
+      { isActive: true, barStatus: "inactive" },
+      { isActive: true, barStatus: "suspended" },
+      { isActive: true, barStatus: "struck_off" },
+      { isActive: true, barStatus: "deceased" },
+    ];
+    for (const lawyer of cases) {
+      const res = checkClaimEligibility(lawyer);
+      expect(res).not.toBeNull();
+      expect(res!.status).toBe(400);
+      expect(res!.headers.get("content-type")).toContain("application/json");
+      expect(await res!.json()).toEqual({ error: CLAIM_INELIGIBLE_ERROR, ineligible: true });
+    }
+  });
+
+  test("POST and PATCH both gate on eligibility right after loading the lawyer (which projects isActive & barStatus)", () => {
+    const code = readFileSync(join(import.meta.dir, "../../src/pages/api/lawyers/[id]/claim.ts"), "utf8");
+    const findClaimLawyer = code.slice(code.indexOf("async function findClaimLawyer"));
+    const projection = findClaimLawyer.slice(0, findClaimLawyer.indexOf(".from(lawyers)"));
+    expect(projection).toContain("isActive: lawyers.isActive");
+    expect(projection).toContain("barStatus: lawyers.barStatus");
+
+    for (const [start, end] of [
+      ["export const POST", "export const PATCH"],
+      ["export const PATCH", "\u0000"],
+    ] as const) {
+      const from = code.indexOf(start);
+      const handler = code.slice(from, end === "\u0000" ? undefined : code.indexOf(end));
+      const load = handler.indexOf("await findClaimLawyer(lawyerId)");
+      const gate = handler.indexOf("const ineligible = checkClaimEligibility(lawyer);\n    if (ineligible) return ineligible;");
+      expect({ start, load: load > -1, gate: gate > load }).toEqual({ start, load: true, gate: true });
+    }
+    // PATCH gates BEFORE reserving a code attempt or granting.
+    const patch = code.slice(code.indexOf("export const PATCH"));
+    expect(patch.indexOf("checkClaimEligibility(lawyer)")).toBeLessThan(patch.indexOf("parseSelfServiceToken("));
+  });
+
+  test("/claim/[lawyerId] shows an ineligible notice instead of the claim form", () => {
+    const page = readFileSync(join(import.meta.dir, "../../src/pages/claim/[lawyerId].astro"), "utf8");
+    expect(page).toContain("isActive: lawyers.isActive");
+    expect(page).toContain("barStatus: lawyers.barStatus");
+    expect(page).toMatch(/\} else if \(!isListableLawyer\(lawyer\)\) \{\s*\/\/[^\n]*\n\s*state = "ineligible";/);
+    // Ineligible is decided before the anonymous / form branches and is not interactive.
+    expect(page.indexOf('state = "ineligible"')).toBeLessThan(page.indexOf('state = "anonymous"'));
+    expect(page).toContain('const interactive = state === "form" || state === "otp" || state === "review";');
+    expect(page).toContain("data-claim-ineligible");
   });
 });

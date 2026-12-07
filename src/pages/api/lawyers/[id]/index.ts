@@ -7,7 +7,7 @@
  */
 
 import type { APIContext, APIRoute } from "astro";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, type SQL } from "drizzle-orm";
 import { invalidate } from "@/lib/cache";
 import { updateLawyerProfileSchema, type UpdateLawyerProfileInput } from "@/lib/dashboard/profile-validation";
 import { db } from "@/lib/db";
@@ -34,6 +34,36 @@ export type LawyerUpdateSet = Partial<
   >
 > & { updatedAt: Date };
 
+/** Shown when an owner tries to rename a Bar-verified profile. */
+export const VERIFIED_NAME_LOCKED_ERROR =
+  "Your Bar-verified name cannot be changed here. Contact support@lawkita.com for official Bar record corrections.";
+
+/** Owner-scoped lookup result used to authorise and shape a PATCH. */
+export interface OwnedLawyerForUpdate {
+  id: string;
+  name: string;
+  isVerified: boolean;
+  caseAssociationOptOut: boolean;
+}
+
+/**
+ * Public GET lookup predicate: the id AND an active profile, matching
+ * `getLawyerBySlug`, so deactivated profiles 404 here too.
+ */
+export function publicLawyerLookupCondition(id: string): SQL {
+  return and(eq(lawyers.id, id), eq(lawyers.isActive, true)) as SQL;
+}
+
+/**
+ * A Bar-verified profile's name is locked to the Bar record. Returns true when
+ * the payload tries to CHANGE it; an omitted or unchanged name (the schema
+ * trims input, so compare against the trimmed stored value) is allowed.
+ */
+export function isVerifiedNameChange(owned: Pick<OwnedLawyerForUpdate, "isVerified" | "name">, name: string | undefined): boolean {
+  if (!owned.isVerified || name === undefined) return false;
+  return name !== owned.name && name !== owned.name.trim();
+}
+
 export interface PublicPracticeArea {
   id: string;
   name: string;
@@ -52,7 +82,7 @@ export interface LawyerRouteDeps {
   findUserFacingPracticeAreas(lawyerId: string): Promise<PublicPracticeArea[]>;
   lawyerExists(id: string): Promise<boolean>;
   /** Lookup scoped by id AND lawyerOwnerCondition(userId). */
-  findOwnedLawyer(id: string, userId: string): Promise<{ id: string; caseAssociationOptOut: boolean } | null>;
+  findOwnedLawyer(id: string, userId: string): Promise<OwnedLawyerForUpdate | null>;
   /** IDs among `ids` that exist and are user-facing. */
   findValidPracticeAreaIds(ids: string[]): Promise<string[]>;
   transaction<T>(work: (tx: LawyerProfileTx) => Promise<T>): Promise<T>;
@@ -137,6 +167,10 @@ export function createLawyerRouteHandlers(deps: LawyerRouteDeps) {
     const owned = await deps.findOwnedLawyer(id, user.id);
     if (!owned) return jsonError("You do not have permission to edit this profile", 403);
 
+    if (isVerifiedNameChange(owned, data.name)) return jsonError(VERIFIED_NAME_LOCKED_ERROR, 400);
+    // An unchanged name on a verified profile is a no-op: never rewrite the Bar-record value.
+    const writable: UpdateLawyerProfileInput = owned.isVerified ? { ...data, name: undefined } : data;
+
     if (data.practiceAreaIds !== undefined && data.practiceAreaIds.length > 0) {
       const valid = await deps.findValidPracticeAreaIds(data.practiceAreaIds);
       const validSet = new Set(valid.map((v) => v.toLowerCase()));
@@ -146,7 +180,7 @@ export function createLawyerRouteHandlers(deps: LawyerRouteDeps) {
     }
 
     const now = deps.now();
-    const updateSet = buildLawyerUpdateSet(data, owned, now);
+    const updateSet = buildLawyerUpdateSet(writable, owned, now);
 
     await deps.transaction(async (tx) => {
       await tx.updateOwnedLawyer(id, user.id, updateSet);
@@ -164,7 +198,7 @@ export function createLawyerRouteHandlers(deps: LawyerRouteDeps) {
 
 export const defaultLawyerRouteDeps: LawyerRouteDeps = {
   async findPublicLawyer(id) {
-    const rows = await db.select(PUBLIC_LAWYER_COLUMNS).from(lawyers).where(eq(lawyers.id, id)).limit(1);
+    const rows = await db.select(PUBLIC_LAWYER_COLUMNS).from(lawyers).where(publicLawyerLookupCondition(id)).limit(1);
     return rows[0] ?? null;
   },
   async findUserFacingPracticeAreas(lawyerId) {
@@ -180,7 +214,12 @@ export const defaultLawyerRouteDeps: LawyerRouteDeps = {
   },
   async findOwnedLawyer(id, userId) {
     const rows = await db
-      .select({ id: lawyers.id, caseAssociationOptOut: lawyers.caseAssociationOptOut })
+      .select({
+        id: lawyers.id,
+        name: lawyers.name,
+        isVerified: lawyers.isVerified,
+        caseAssociationOptOut: lawyers.caseAssociationOptOut,
+      })
       .from(lawyers)
       .where(and(eq(lawyers.id, id), lawyerOwnerCondition(userId)))
       .limit(1);

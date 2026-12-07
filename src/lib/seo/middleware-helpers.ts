@@ -23,6 +23,58 @@ export function canonicalRedirectCacheControl(pathname: string): string {
   return isPrivatePath(pathname) ? "private, no-store" : "public, max-age=3600, s-maxage=86400";
 }
 
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+/** Normalised `scheme://host[:port]` of a URL string, or null when unparsable / opaque. */
+function originOf(value: string): string | null {
+  try {
+    const origin = new URL(value).origin;
+    return origin && origin !== "null" ? origin.toLowerCase() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Defence in depth for JSON mutation routes (Astro's `checkOrigin` only covers
+ * form content types): returns true when a non-safe request under `/api/`
+ * carries an `Origin` that is neither the request's own origin nor the
+ * configured app origin. An absent `Origin` is allowed (same-origin fetches
+ * may omit it, and non-browser clients send none); `Origin: null` or a
+ * malformed value is rejected. `/api/auth` is excluded: better-auth enforces
+ * its own `trustedOrigins`.
+ */
+export function isForbiddenApiOrigin(input: {
+  method: string;
+  pathname: string;
+  origin: string | null;
+  requestUrl: string | URL;
+  appUrl: string;
+}): boolean {
+  if (SAFE_METHODS.has(input.method.toUpperCase())) return false;
+  const path = input.pathname.toLowerCase();
+  if (path !== "/api" && !path.startsWith("/api/")) return false;
+  if (path === "/api/auth" || path.startsWith("/api/auth/")) return false;
+  if (input.origin === null) return false;
+
+  const claimed = originOf(input.origin.trim());
+  if (!claimed) return true;
+  const allowed = [originOf(String(input.requestUrl)), originOf(input.appUrl)].filter((o): o is string => o !== null);
+  return !allowed.includes(claimed);
+}
+
+/** The 403 sent for a forbidden cross-origin API mutation (never cached). */
+export function forbiddenOriginResponse(): Response {
+  return new Response(JSON.stringify({ error: "Forbidden origin" }), {
+    status: 403,
+    headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
 /**
  * Extract the effective request hostname from forwarded/Host headers or URL,
  * lowercased and without port.

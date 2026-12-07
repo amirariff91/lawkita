@@ -17,7 +17,8 @@ import { db } from "@/lib/db";
 import { claims, lawyers } from "@/lib/db/schema";
 import { lawyerOwnerCondition } from "@/lib/db/visibility";
 import { isUuid, json, jsonError, readJson } from "@/lib/http";
-import { rateLimit } from "@/lib/security/rate-limit";
+import { isListableLawyer } from "@/lib/lawyers/listable";
+import { clientIp, rateLimit, rateLimitAll } from "@/lib/security/rate-limit";
 import {
   sendAdminNotification,
   sendClaimSubmittedNotification,
@@ -53,7 +54,18 @@ import { resolveSelfServiceContact } from "@/lib/claims/self-service-contact";
 // Pure helpers (exported for unit tests)
 // ---------------------------------------------------------------------------
 
-export const CLAIM_POST_LIMIT = { bucket: "claim-post", limit: 10, windowSeconds: 600 } as const;
+/**
+ * POST buckets, applied atomically per request: per account, per target lawyer
+ * (so throwaway signups cannot flood one lawyer's on-record email with codes),
+ * and per client IP.
+ */
+export const CLAIM_POST_LIMITS = {
+  user: { bucket: "claim-post-user", limit: 10, windowSeconds: 600 },
+  lawyer: { bucket: "claim-post-lawyer", limit: 5, windowSeconds: 600 },
+  ip: { bucket: "claim-post-ip", limit: 15, windowSeconds: 600 },
+} as const;
+/** Per-account POST bucket (kept for existing importers). */
+export const CLAIM_POST_LIMIT = CLAIM_POST_LIMITS.user;
 export const CLAIM_PATCH_LIMIT = { bucket: "claim-patch", limit: 15, windowSeconds: 600 } as const;
 /** Manual-review window for a pending claim. */
 export const CLAIM_REVIEW_WINDOW_DAYS = 30;
@@ -164,6 +176,17 @@ export function isStoredBarNumberMismatch(
   return normalizedStored !== null && normalizedStored !== normalizeBarMembershipNumber(submitted);
 }
 
+export const CLAIM_INELIGIBLE_ERROR =
+  "This profile can't be claimed because the listing is inactive or the lawyer is not in good standing with the Malaysian Bar. Contact support@lawkita.com if this is wrong.";
+
+/**
+ * Only listable profiles (active row, Bar status active) can be claimed or
+ * redeemed. Returns the 400 to send, or null when the profile is eligible.
+ */
+export function checkClaimEligibility(lawyer: { isActive: boolean; barStatus: string | null }): Response | null {
+  return isListableLawyer(lawyer) ? null : jsonError(CLAIM_INELIGIBLE_ERROR, 400, { ineligible: true });
+}
+
 // ---------------------------------------------------------------------------
 // DB helpers
 // ---------------------------------------------------------------------------
@@ -204,6 +227,8 @@ type ClaimLawyer = {
   id: string;
   name: string;
   isClaimed: boolean;
+  isActive: boolean;
+  barStatus: string | null;
   barMembershipNumber: string | null;
   email: string | null;
 };
@@ -214,6 +239,8 @@ async function findClaimLawyer(lawyerId: string): Promise<ClaimLawyer | null> {
       id: lawyers.id,
       name: lawyers.name,
       isClaimed: lawyers.isClaimed,
+      isActive: lawyers.isActive,
+      barStatus: lawyers.barStatus,
       barMembershipNumber: lawyers.barMembershipNumber,
       email: lawyers.email,
     })
@@ -430,14 +457,25 @@ export const GET: APIRoute = async ({ params, locals }) => {
   }
 };
 
-export const POST: APIRoute = async ({ params, request, locals }) => {
+export const POST: APIRoute = async ({ params, request, locals, clientAddress }) => {
   const user = locals.user;
   if (!user) return jsonError("You must be signed in to claim a profile", 401);
   const lawyerId = params.id;
   if (!isUuid(lawyerId)) return jsonError("Invalid lawyer id", 400);
 
-  const limited = rateLimit(CLAIM_POST_LIMIT.bucket, user.id, CLAIM_POST_LIMIT.limit, CLAIM_POST_LIMIT.windowSeconds);
-  if (!limited.ok) return rateLimited("Too many claim requests. Please try again later.", limited.retryAfterSeconds);
+  const limited = rateLimitAll([
+    { ...CLAIM_POST_LIMITS.user, key: user.id },
+    { ...CLAIM_POST_LIMITS.lawyer, key: lawyerId },
+    { ...CLAIM_POST_LIMITS.ip, key: clientIp(request, clientAddress) },
+  ]);
+  if (!limited.ok) {
+    return rateLimited(
+      limited.bucket === CLAIM_POST_LIMITS.lawyer.bucket
+        ? "This profile has received too many claim requests. Please try again later."
+        : "Too many claim requests. Please try again later.",
+      limited.retryAfterSeconds
+    );
+  }
 
   const body = await readJson(request);
   if (body === null) return jsonError("Invalid JSON body", 400);
@@ -451,6 +489,8 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
     const ownedLawyerId = await findOwnedLawyerId(user.id);
     if (ownedLawyerId) return ownedProfileConflict(ownedLawyerId, lawyerId);
     if (lawyer.isClaimed) return jsonError("This profile has already been claimed", 409, { alreadyClaimed: true });
+    const ineligible = checkClaimEligibility(lawyer);
+    if (ineligible) return ineligible;
 
     if (parsed.kind === "resend") {
       const pending = await findPendingClaim(lawyerId, user.id);
@@ -608,6 +648,10 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
 
     const lawyer = await findClaimLawyer(lawyerId);
     if (!lawyer) return jsonError("Lawyer not found", 404);
+    // Re-checked at redemption: a profile deactivated or struck off after the
+    // code was issued must not be granted.
+    const ineligible = checkClaimEligibility(lawyer);
+    if (ineligible) return ineligible;
 
     const barNumberVerified = isStoredBarNumberMatch(lawyer.barMembershipNumber, claim.barMembershipNumber);
 

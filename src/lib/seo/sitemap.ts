@@ -19,6 +19,7 @@ import { CREDENTIAL_HUBS } from "@/lib/constants/credentials";
 import { getAllStates } from "@/lib/constants/locations";
 import { flattenPracticeAreas, getMainPracticeAreas } from "@/lib/constants/practice-areas";
 import { db } from "@/lib/db";
+import { indexableFirmCondition } from "@/lib/db/visibility";
 import { cases, firms, lawyerPracticeAreas, lawyers, practiceAreas } from "@/lib/db/schema";
 import { getCredentialHubCountsByPlace } from "@/lib/db/queries/credential-hubs";
 import { getAreaPlaceCounts } from "@/lib/db/queries/practice-area-locations";
@@ -45,17 +46,8 @@ export const SITEMAP_CACHE_CONTROL =
   "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400";
 export const MIN_BANK_PANEL_FIRMS = 5;
 
-/**
- * Indexable firm filter: keep firms with >= 1 listed lawyer OR both an address
- * and a phone number; exclude truly empty 0-lawyer stubs from the sitemap.
- */
-export const indexableFirmCondition: SQL = sql`(
-  coalesce(${firms.lawyerCount}, 0) >= 1
-  OR (
-    nullif(trim(${firms.address}), '') IS NOT NULL
-    AND nullif(trim(${firms.phone}), '') IS NOT NULL
-  )
-)`;
+/** Re-exported from `@/lib/db/visibility` (single SQL source of truth). */
+export { indexableFirmCondition };
 
 export function isFirmIndexable(firm: {
   lawyerCount?: number | null;
@@ -63,7 +55,7 @@ export function isFirmIndexable(firm: {
   phone?: string | null;
 }): boolean {
   if ((firm.lawyerCount ?? 0) >= 1) return true;
-  return Boolean(firm.address?.trim() && firm.phone?.trim());
+  return Boolean(firm.address?.trim() || firm.phone?.trim());
 }
 
 export interface SitemapAlternate {

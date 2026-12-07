@@ -105,7 +105,7 @@ describe("thin-firm indexability guard", () => {
     expect(isFirmIndexable({ lawyerCount: 5, address: "", phone: "" })).toBe(true);
   });
 
-  test("indexes 0-lawyer firm when both address and phone are present", () => {
+  test("indexes 0-lawyer firm when an address OR a phone is present", () => {
     expect(
       isFirmIndexable({
         lawyerCount: 0,
@@ -113,13 +113,18 @@ describe("thin-firm indexability guard", () => {
         phone: "03-2070 1234",
       })
     ).toBe(true);
+    // Address-only firms (e.g. /firms/faizul-hilmy-chew-johor-bahru) must stay indexable.
+    expect(isFirmIndexable({ lawyerCount: 0, address: "KL", phone: null })).toBe(true);
+    expect(isFirmIndexable({ lawyerCount: 0, address: "12 Jalan Ampang", phone: "  " })).toBe(true);
+    expect(isFirmIndexable({ lawyerCount: 0, address: "   ", phone: "03-12345678" })).toBe(true);
+    expect(isFirmIndexable({ lawyerCount: 0, address: null, phone: "03-12345678" })).toBe(true);
   });
 
-  test("marks 0-lawyer firm noindex when address or phone is missing", () => {
+  test("marks only truly empty 0-lawyer stubs (neither address nor phone) noindex", () => {
     expect(isFirmIndexable({ lawyerCount: 0, address: null, phone: null })).toBe(false);
-    expect(isFirmIndexable({ lawyerCount: 0, address: "KL", phone: null })).toBe(false);
-    expect(isFirmIndexable({ lawyerCount: 0, address: "   ", phone: "03-12345678" })).toBe(false);
-    expect(isFirmIndexable({ lawyerCount: 0, address: "12 Jalan Ampang", phone: "  " })).toBe(false);
+    expect(isFirmIndexable({ lawyerCount: 0, address: "", phone: "" })).toBe(false);
+    expect(isFirmIndexable({ lawyerCount: 0, address: "   ", phone: "\t" })).toBe(false);
+    expect(isFirmIndexable({ lawyerCount: Number.NaN, address: null, phone: null })).toBe(false);
   });
 });
 

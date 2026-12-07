@@ -1,8 +1,11 @@
 import { defineMiddleware } from "astro:middleware";
 import { auth, hasSessionCookie } from "@/lib/auth";
+import { getAppUrl } from "@/lib/env";
 import {
   canonicalRedirectCacheControl,
+  forbiddenOriginResponse,
   isEmbedPath,
+  isForbiddenApiOrigin,
   isPrivatePath,
   resolveCanonicalRedirect,
 } from "@/lib/seo/middleware-helpers";
@@ -37,6 +40,19 @@ export const onRequest = defineMiddleware(async (context, next) => {
         "Strict-Transport-Security": SECURITY_HEADERS["Strict-Transport-Security"],
       },
     });
+  }
+
+  // Cross-origin JSON mutations are rejected before any session/DB work.
+  if (
+    isForbiddenApiOrigin({
+      method: request.method,
+      pathname: url.pathname,
+      origin: request.headers.get("origin"),
+      requestUrl: url,
+      appUrl: getAppUrl(),
+    })
+  ) {
+    return forbiddenOriginResponse();
   }
 
   context.locals.user = null;

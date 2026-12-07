@@ -40,6 +40,8 @@ const BAR_STATUS_LABELS: Record<string, string> = {
   struck_off: "Struck off",
 };
 
+/** Bar-verified names are locked to the Bar record (the API rejects renames with 400). */
+const nameLocked = lawyer?.isVerified === true;
 const maxPracticeAreas = PROFILE_FIELD_LIMITS.practiceAreaIds;
 const sectionClass = `${card} scroll-mt-24 p-6`;
 const fieldHint = "mt-1.5 text-xs text-muted-foreground";
@@ -68,19 +70,41 @@ const fieldHint = "mt-1.5 text-xs text-muted-foreground";
             <div class="mt-5 grid gap-5 sm:grid-cols-2">
               <div class="sm:col-span-2">
                 <label for="name" class={label}>
-                  Full name <span class="text-destructive" aria-hidden="true">*</span>
+                  Full name{" "}
+                  {nameLocked ? (
+                    <span class="ml-1 inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                      <Icon name="Lock" class="size-3.5" />
+                      Locked to Bar record
+                    </span>
+                  ) : (
+                    <span class="text-destructive" aria-hidden="true">*</span>
+                  )}
                 </label>
                 <input
                   id="name"
                   name="name"
                   type="text"
-                  required
-                  aria-required="true"
+                  required={!nameLocked}
+                  aria-required={nameLocked ? undefined : "true"}
+                  readonly={nameLocked}
+                  aria-readonly={nameLocked ? "true" : undefined}
+                  aria-describedby={nameLocked ? "name-locked-note" : undefined}
+                  data-locked={nameLocked ? "true" : undefined}
                   maxlength={PROFILE_FIELD_LIMITS.name}
                   autocomplete="name"
                   value={lawyer.name}
-                  class={`${input} mt-2`}
+                  class={`${input} mt-2${nameLocked ? " cursor-not-allowed bg-muted text-muted-foreground" : ""}`}
                 />
+                {nameLocked && (
+                  <p id="name-locked-note" class={fieldHint}>
+                    Locked to Bar record: your name matches your verified Malaysian Bar record and can't be edited
+                    here. For official Bar record corrections,{" "}
+                    <a href="/contact" class="font-medium text-primary underline-offset-4 hover:underline">
+                      contact us
+                    </a>
+                    .
+                  </p>
+                )}
               </div>
               <div>
                 <label for="designation" class={label}>Designation</label>
@@ -417,7 +441,11 @@ const fieldHint = "mt-1.5 text-xs text-muted-foreground";
     const collect = (): Payload => {
       const fd = new FormData(form);
       const payload: Payload = {};
-      for (const field of TEXT_FIELDS) payload[field] = String(fd.get(field) ?? "");
+      for (const field of TEXT_FIELDS) {
+        // Read-only fields (a Bar-verified name) are never sent: the API locks them.
+        if (form.querySelector<HTMLInputElement>(`[name="${field}"]`)?.readOnly) continue;
+        payload[field] = String(fd.get(field) ?? "");
+      }
       payload.languages = fd.getAll("languages").map(String);
       payload.practiceAreaIds = fd.getAll("practiceAreaIds").map(String);
       return payload;
@@ -518,7 +546,7 @@ const fieldHint = "mt-1.5 text-xs text-muted-foreground";
       errorEl?.replaceChildren();
 
       const current = collect();
-      if (!String(current.name).trim()) {
+      if ("name" in current && !String(current.name).trim()) {
         showError("Full name is required.");
         form.querySelector<HTMLInputElement>("#name")?.focus();
         return;

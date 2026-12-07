@@ -112,8 +112,19 @@ function bodyOf(code: string, name: string): string {
   const re = new RegExp(`(?:async\\s+(?:function\\s+)?|function\\s+|const\\s+)${name}\\b\\s*(?:<[^>]*>)?(?:\\(|:|=)`, "g");
   for (const m of code.matchAll(re)) {
     const start = m.index ?? 0;
-    const open = code.indexOf("{", start + m[0].length);
-    const semi = code.indexOf(";", start + m[0].length);
+    // For `name(`, skip the whole parameter list: destructured or typed params
+    // (`({ a, b })`, `(x: { y: T })`) contain braces that are not the body.
+    let from = start + m[0].length;
+    if (m[0].endsWith("(")) {
+      let parens = 1;
+      while (from < code.length && parens > 0) {
+        if (code[from] === "(") parens++;
+        else if (code[from] === ")") parens--;
+        from++;
+      }
+    }
+    const open = code.indexOf("{", from);
+    const semi = code.indexOf(";", from);
     if (open === -1 || (semi !== -1 && semi < open)) continue;
     let depth = 0;
     for (let i = open; i < code.length; i++) {
@@ -814,4 +825,52 @@ describe("email wiring", () => {
     expect(post).toContain("if (!claimLeftPending) {\n      try {\n        await sendAdminNotification({");
   });
 
+});
+
+// ---------------------------------------------------------------------------
+// Bar-verified name lock & claim eligibility (cross-track: dashboard <-> API <-> claim)
+// ---------------------------------------------------------------------------
+
+describe("Bar-verified name lock", () => {
+  test("PATCH rejects verified renames before any write, from an owner lookup that projects name + isVerified", () => {
+    const code = readCode("src/pages/api/lawyers/[id]/index.ts");
+    const owned = bodyOf(code, "findOwnedLawyer");
+    expect(owned).toContain("name: lawyers.name");
+    expect(owned).toContain("isVerified: lawyers.isVerified");
+    expect(owned).toMatch(/lawyerOwnerCondition\(userId\)/);
+
+    const handler = bodyOf(code, "PATCH");
+    const guard = handler.indexOf("if (isVerifiedNameChange(owned, data.name)) return jsonError(VERIFIED_NAME_LOCKED_ERROR, 400);");
+    expect(guard).toBeGreaterThan(handler.indexOf("const owned = await deps.findOwnedLawyer(id, user.id);"));
+    expect(guard).toBeLessThan(handler.indexOf("deps.transaction("));
+    // The update set is built from the name-stripped payload for verified profiles.
+    expect(handler).toContain("buildLawyerUpdateSet(writable, owned, now)");
+  });
+
+  test("dashboard profile form renders the verified name read-only with a Bar-record note and never sends it", () => {
+    const file = join(PAGES, "dashboard", "profile.astro");
+    expect(stripComments(serverCode(file))).toContain("const nameLocked = lawyer?.isVerified === true;");
+    const template = astroTemplate(file);
+    const [nameInput] = openingTags(template, "input").filter((tag) => /\sid="name"/.test(tag));
+    expect(nameInput).toBeDefined();
+    expect(nameInput).toContain("readonly={nameLocked}");
+    expect(nameInput).toContain("required={!nameLocked}");
+    expect(nameInput).toContain("value={lawyer.name}"); // raw stored value, so an unchanged save is a no-op
+    expect(template).toContain("Locked to Bar record");
+    expect(template).toMatch(/\{nameLocked && \([\s\S]*?href="\/contact"[\s\S]*?\)\}/);
+    // Client payload skips read-only fields and only requires a name when it is editable.
+    expect(template).toContain('if (form.querySelector<HTMLInputElement>(`[name="${field}"]`)?.readOnly) continue;');
+    expect(template).toContain('if ("name" in current && !String(current.name).trim()) {');
+  });
+});
+
+describe("claim eligibility", () => {
+  test("claim API and /claim/[lawyerId] reject non-listable profiles with the shared listable rule", () => {
+    const api = readCode("src/pages/api/lawyers/[id]/claim.ts");
+    expect(bodyOf(api, "checkClaimEligibility")).toContain("isListableLawyer(lawyer)");
+    expect(api.match(/const ineligible = checkClaimEligibility\(lawyer\);/g)?.length).toBe(2); // POST + PATCH
+    const page = readCode("src/pages/claim/[lawyerId].astro");
+    expect(page).toContain("} else if (!isListableLawyer(lawyer)) {");
+    expect(page).toContain('state = "ineligible";');
+  });
 });

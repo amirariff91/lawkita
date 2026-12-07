@@ -5,6 +5,8 @@
  * Server states:
  *   owned        signed-in user already owns THIS profile
  *   claimed      profile claimed by someone else
+ *   ineligible   unclaimed but not listable (inactive row or Bar status not
+ *                active): the claim API rejects it, so no form is offered
  *   owns_other   signed-in user already manages a different profile (1 per account)
  *   anonymous    sign in / create account (callbackUrl preserved)
  *   review       pending claim awaiting manual review
@@ -21,6 +23,7 @@ import { db } from "@/lib/db";
 import { claims, lawyers } from "@/lib/db/schema";
 import { lawyerOwnerCondition } from "@/lib/db/visibility";
 import { isUuid, notFound } from "@/lib/http";
+import { isListableLawyer } from "@/lib/lawyers/listable";
 import { badge, button, card, initials, input, label } from "@/lib/ui";
 import { resolveSelfServiceContact } from "@/lib/claims/self-service-contact";
 import { destinationTag, maskEmail } from "@/lib/claims/self-service-eligibility";
@@ -47,6 +50,8 @@ const [lawyer] = await db
     state: lawyers.state,
     designation: lawyers.designation,
     isClaimed: lawyers.isClaimed,
+    isActive: lawyers.isActive,
+    barStatus: lawyers.barStatus,
   })
   .from(lawyers)
   .where(eq(lawyers.id, lawyerId))
@@ -59,7 +64,7 @@ const signInHref = authLinkWithCallback("/auth/signin", claimPath);
 const signUpHref = authLinkWithCallback("/auth/signup", claimPath);
 const profileHref = `/lawyers/${lawyer.slug}`;
 
-type ViewState = "owned" | "claimed" | "owns_other" | "anonymous" | "review" | "otp" | "form";
+type ViewState = "owned" | "claimed" | "ineligible" | "owns_other" | "anonymous" | "review" | "otp" | "form";
 let state: ViewState;
 let otpDestinationHint: string | null = null;
 let otpAttemptsRemaining: number | null = null;
@@ -75,6 +80,9 @@ if (lawyer.isClaimed) {
         .limit(1)
     : [];
   state = owned.length > 0 ? "owned" : "claimed";
+} else if (!isListableLawyer(lawyer)) {
+  // Mirrors checkClaimEligibility in the claim API: never offer a form it would reject.
+  state = "ineligible";
 } else if (!user) {
   state = "anonymous";
 } else {
@@ -152,7 +160,13 @@ const stepLabels = ["Your details", "Verify", "Manage profile"];
       </a>
 
       <h1 class="text-h1 mt-4 text-foreground">
-        {state === "owned" ? "This is your profile" : state === "claimed" ? "Profile already claimed" : "Claim this profile"}
+        {state === "owned"
+          ? "This is your profile"
+          : state === "claimed"
+            ? "Profile already claimed"
+            : state === "ineligible"
+              ? "This profile can't be claimed"
+              : "Claim this profile"}
       </h1>
 
       <!-- Lawyer preview -->
@@ -214,6 +228,30 @@ const stepLabels = ["Your details", "Verify", "Manage profile"];
                 <p class="mt-1 text-sm text-muted-foreground">
                   If you are {lawyer.name} and did not claim this profile, contact our support team and we will
                   investigate.
+                </p>
+              </div>
+            </div>
+            <div class="mt-5 flex flex-wrap gap-3">
+              <a href={profileHref} class={button({ variant: "outline" })}>
+                <Icon name="ArrowLeft" class="size-4" /> Back to profile
+              </a>
+              <a href="/contact" class={button()}>Contact support</a>
+            </div>
+          </section>
+        )
+      }
+
+      {
+        state === "ineligible" && (
+          <section class={`${card} mt-6 p-6`} role="status" data-claim-ineligible>
+            <div class="flex gap-3">
+              <Icon name="ShieldAlert" class="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+              <div>
+                <p class="font-medium text-foreground">This profile isn't eligible to be claimed.</p>
+                <p class="mt-1 text-sm text-muted-foreground">
+                  Only active listings for lawyers in good standing with the Malaysian Bar can be claimed. This
+                  listing is inactive, or the lawyer's Bar status is not currently active. If you are {lawyer.name}
+                  and believe this is wrong, contact our support team with your Bar membership details.
                 </p>
               </div>
             </div>

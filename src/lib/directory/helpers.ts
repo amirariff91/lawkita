@@ -72,8 +72,10 @@ export function mergeRingNeighbors<T extends { id: string }>(
 
 /**
  * Thin-firm indexability guard:
- * All firm URLs stay live (200 OK). Only truly empty 0-lawyer stubs lacking an
- * address or phone number receive `noindex, follow`.
+ * All firm URLs stay live (200 OK). A firm is indexable when it lists at least
+ * one lawyer OR has an address OR a phone number; only truly empty 0-lawyer
+ * stubs with neither receive `noindex, follow`. Must stay in lockstep with
+ * `isFirmIndexable` / `indexableFirmCondition` in `@/lib/seo/sitemap`.
  */
 export function isFirmIndexable(firm: {
   lawyerCount: number;
@@ -82,7 +84,7 @@ export function isFirmIndexable(firm: {
 }): boolean {
   const count = Number.isFinite(firm.lawyerCount) ? firm.lawyerCount : 0;
   if (count > 0) return true;
-  return Boolean(firm.address?.trim() && firm.phone?.trim());
+  return Boolean(firm.address?.trim() || firm.phone?.trim());
 }
 
 /** Build a crawlable pagination href, omitting `?page=1` and preserving active params. */

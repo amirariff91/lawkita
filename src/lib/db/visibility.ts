@@ -119,3 +119,16 @@ export function lawyerOwnerCondition(userId: string): SQL {
 export function subscriptionTierOrderDesc(): SQL {
   return sql`CASE ${lawyers.subscriptionTier} WHEN 'featured' THEN 3 WHEN 'premium' THEN 2 ELSE 1 END DESC`;
 }
+
+/**
+ * Indexable firm filter (single SQL source of truth for the sitemap, llms.txt
+ * and nearby-firm internal links): keep firms with >= 1 listed lawyer OR an
+ * address OR a phone number; only truly empty 0-lawyer stubs (neither) are
+ * excluded. Mirrors `isFirmIndexable` in `@/lib/directory/helpers` and
+ * `@/lib/seo/sitemap`.
+ */
+export const indexableFirmCondition: SQL = sql`(
+  coalesce(${firms.lawyerCount}, 0) >= 1
+  OR nullif(trim(${firms.address}), '') IS NOT NULL
+  OR nullif(trim(${firms.phone}), '') IS NOT NULL
+)`;
