@@ -1,0 +1,286 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Breadcrumbs from "@/components/Breadcrumbs.astro";
+import Icon from "@/components/Icon.astro";
+import JsonLd from "@/components/JsonLd.astro";
+import HubFirmCard from "@/components/hubs/HubFirmCard.astro";
+import HubLawyerCard from "@/components/hubs/HubLawyerCard.astro";
+import HubLinkList, { type HubLinkItem } from "@/components/hubs/HubLinkList.astro";
+import HubPagination from "@/components/hubs/HubPagination.astro";
+import StateCourtCard from "@/components/hubs/StateCourtCard.astro";
+import { CREDENTIAL_HUBS } from "@/lib/constants/credentials";
+import {
+  getCitiesForState,
+  getCityBySlug,
+  getCityMatchNames,
+  getStateBySlug,
+} from "@/lib/constants/locations";
+import { getStateCourtInfo } from "@/lib/constants/state-courts";
+import {
+  getCanonicalCityCountsForState,
+  getCredentialCountsForPlaceCached,
+  getLocationHubStats,
+  getLocationLawyersPage,
+  getPlacePracticeAreaCounts,
+  type LocationHubStats,
+  type PaginatedLawyers,
+} from "@/lib/db/queries/hubs";
+import { parseStrictPage, resolvePaginationState } from "@/lib/search/search-params";
+import { card, container } from "@/lib/ui";
+import { credentialHubPath } from "@/lib/utils/credential-hub-seo";
+import {
+  buildBilingualHreflang,
+  buildCityHubDescription,
+  buildCityHubTitle,
+  buildHubCollectionSchema,
+  isLocationHubIndexable,
+} from "@/lib/utils/hub-seo";
+import { formatPersonName } from "@/lib/utils/name-format";
+import { areaPlaceLabel, practiceAreaLocationPath } from "@/lib/utils/practice-area-location-seo";
+
+const PAGE_SIZE = 20;
+const stateSlug = Astro.params.state ?? "";
+const citySlug = Astro.params.city ?? "";
+const state = getStateBySlug(stateSlug);
+const city = state ? getCityBySlug(stateSlug, citySlug) : undefined;
+if (!state || !city) {
+  Astro.response.status = 404;
+  return Astro.rewrite("/404");
+}
+
+const cityMatchNames = getCityMatchNames(city);
+const rawPage = Astro.url.searchParams.get("page");
+const { page } = parseStrictPage(rawPage);
+const basePath = `/lawyers/location/${state.slug}/${city.slug}`;
+const placeText = areaPlaceLabel({ state, city });
+
+const emptyPage: PaginatedLawyers = { lawyers: [], total: 0, page, totalPages: 0 };
+const emptyStats: LocationHubStats = {
+  lawyerCount: 0,
+  firmCount: 0,
+  medianYearsAtBar: null,
+  newlyAdmittedCount: 0,
+  topPracticeAreas: [],
+  topLanguages: [],
+  topFirms: [],
+};
+
+const [result, stats, siblingCityCounts, areaCounts, serviceCounts] = await Promise.all([
+  getLocationLawyersPage({
+    stateName: state.name,
+    cityMatchNames,
+    page,
+    limit: PAGE_SIZE,
+  }).catch((err: unknown) => {
+    console.error(`location city ${state.slug}/${city.slug}: lawyers query failed`, err);
+    return emptyPage;
+  }),
+  getLocationHubStats(state.name, cityMatchNames).catch((err: unknown) => {
+    console.error(`location city ${state.slug}/${city.slug}: stats query failed`, err);
+    return emptyStats;
+  }),
+  getCanonicalCityCountsForState(state.name, state.slug).catch(() => new Map<string, number>()),
+  getPlacePracticeAreaCounts(state.name, cityMatchNames).catch(() => []),
+  getCredentialCountsForPlaceCached(state.name, cityMatchNames).catch(
+    () => ({} as Record<string, number>)
+  ),
+]);
+
+const pagination = resolvePaginationState(basePath, rawPage, result.totalPages);
+const indexable = isLocationHubIndexable(result.total) && !pagination.isOutOfRange;
+
+const siblingCities: HubLinkItem[] = getCitiesForState(state.slug)
+  .filter((c) => c.slug !== city.slug)
+  .map((c) => ({
+    href: `/lawyers/location/${state.slug}/${c.slug}`,
+    label: c.name,
+    count: siblingCityCounts.get(c.slug) ?? 0,
+  }))
+  .sort((a, b) => (b.count ?? 0) - (a.count ?? 0) || a.label.localeCompare(b.label));
+
+const areaLinks: HubLinkItem[] = areaCounts
+  .filter((a) => a.count > 0)
+  .slice(0, 20)
+  .map((a) => ({
+    href: practiceAreaLocationPath(a.slug, state.slug, city.slug),
+    label: a.name,
+    count: a.count,
+  }));
+
+const serviceLinks: HubLinkItem[] = CREDENTIAL_HUBS.flatMap((hub) => {
+  const count = serviceCounts[hub.slug] ?? 0;
+  return count > 0
+    ? [
+        {
+          href: credentialHubPath(hub.slug, state.slug, city.slug),
+          label: `${hub.name} (${hub.malayName})`,
+          count,
+        },
+      ]
+    : [];
+});
+
+const courtInfo = getStateCourtInfo(state.slug);
+const title = buildCityHubTitle(city.name, state.name, result.total, stats.firmCount, pagination.page);
+const description = buildCityHubDescription(city.name, state.name, result.total, stats.firmCount);
+
+const schema = buildHubCollectionSchema({
+  name: `Lawyers in ${placeText}`,
+  description,
+  path: pagination.canonicalPath,
+  totalItems: result.total,
+  startPosition: (result.page - 1) * PAGE_SIZE + 1,
+  items: result.lawyers.map((lawyer) => ({
+    name: formatPersonName(lawyer.name),
+    path: `/lawyers/${lawyer.slug}`,
+  })),
+});
+const hreflangAlternates = buildBilingualHreflang(
+  basePath,
+  `/ms/peguam/lokasi/${state.slug}/${city.slug}`,
+  pagination.page,
+  pagination.isOutOfRange
+);
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  canonical={pagination.canonicalPath}
+  noindex={!indexable}
+>
+  <Fragment slot="head">
+    {hreflangAlternates.map((alt) => <link rel="alternate" hreflang={alt.lang} href={alt.href} />)}
+    <JsonLd data={schema} />
+  </Fragment>
+
+  <div class={`${container} py-8`}>
+    <Breadcrumbs
+      items={[
+        { label: "Lawyers", href: "/lawyers" },
+        { label: "Locations", href: "/lawyers/location" },
+        { label: state.name, href: `/lawyers/location/${state.slug}` },
+        { label: city.name, href: basePath },
+      ]}
+    />
+
+    <header class="max-w-3xl">
+      <h1 class="text-3xl font-bold tracking-tight text-foreground">Lawyers in {placeText}</h1>
+      <p class="mt-3 text-base leading-relaxed text-muted-foreground">
+        {
+          result.total > 0
+            ? `LawKita lists ${result.total.toLocaleString("en-MY")} Bar-registered lawyers across ${stats.firmCount.toLocaleString("en-MY")} law firms in ${placeText}${stats.medianYearsAtBar !== null ? `, with a median of ${stats.medianYearsAtBar} years at the Bar` : ""}. Compare firm profiles, practice areas, and local legal appointments.`
+            : `Browse Bar-registered lawyers and law firms in ${placeText}, or explore all lawyers across ${state.name}.`
+        }
+      </p>
+    </header>
+
+    {
+      result.total > 0 && (
+        <section aria-label={`${city.name} directory snapshot`} class="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div class={`${card} p-4`}>
+            <p class="text-xs font-medium text-muted-foreground">Lawyers in {city.name}</p>
+            <p class="mt-1 text-2xl font-bold text-foreground tabular-nums">
+              {result.total.toLocaleString("en-MY")}
+            </p>
+          </div>
+          <div class={`${card} p-4`}>
+            <p class="text-xs font-medium text-muted-foreground">Local Law Firms</p>
+            <p class="mt-1 text-2xl font-bold text-foreground tabular-nums">
+              {stats.firmCount.toLocaleString("en-MY")}
+            </p>
+          </div>
+          <div class={`${card} p-4`}>
+            <p class="text-xs font-medium text-muted-foreground">Median Years at Bar</p>
+            <p class="mt-1 text-2xl font-bold text-foreground tabular-nums">
+              {stats.medianYearsAtBar !== null ? `${stats.medianYearsAtBar} yrs` : "—"}
+            </p>
+          </div>
+          <div class={`${card} p-4`}>
+            <p class="text-xs font-medium text-muted-foreground">Practice Areas</p>
+            <p class="mt-1 text-2xl font-bold text-foreground tabular-nums">
+              {areaLinks.length}
+            </p>
+          </div>
+        </section>
+      )
+    }
+
+    <div class="mt-8 space-y-10">
+      <section>
+        <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="text-lg font-semibold text-foreground">
+            Registered Lawyers in {city.name}
+          </h2>
+          <p class="text-sm text-muted-foreground tabular-nums">
+            {result.total.toLocaleString("en-MY")} {result.total === 1 ? "lawyer" : "lawyers"} listed
+            {result.totalPages > 1 ? ` · Page ${result.page} of ${result.totalPages}` : ""}
+          </p>
+        </div>
+
+        {
+          result.lawyers.length > 0 ? (
+            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {result.lawyers.map((lawyer) => (
+                <HubLawyerCard lawyer={lawyer} />
+              ))}
+            </div>
+          ) : (
+            <div class={`${card} p-8 text-center text-sm text-muted-foreground`}>
+              No lawyers are listed in {placeText} yet.{" "}
+              <a
+                href={`/lawyers/location/${state.slug}`}
+                class="font-medium text-primary hover:underline"
+              >
+                See all lawyers in {state.name}
+              </a>
+            </div>
+          )
+        }
+
+        <HubPagination
+          currentPage={result.page}
+          totalPages={result.totalPages}
+          basePath={basePath}
+        />
+      </section>
+
+      {
+        stats.topFirms.length > 0 && (
+          <section>
+            <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-lg font-semibold text-foreground">Law Firms in {city.name}</h2>
+              <a
+                href={`/firms?state=${encodeURIComponent(state.name)}`}
+                class="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+              >
+                All firms in {state.name}
+                <Icon name="ArrowRight" class="size-4" />
+              </a>
+            </div>
+            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {stats.topFirms.map((firm) => (
+                <HubFirmCard firm={firm} showBankPanels={firm.bankPanels.length > 0} />
+              ))}
+            </div>
+          </section>
+        )
+      }
+
+      <HubLinkList title={`Practice Areas in ${placeText}`} items={areaLinks} />
+      <HubLinkList title={`Legal Services in ${placeText}`} items={serviceLinks} />
+      <HubLinkList title={`Other Cities in ${state.name}`} items={siblingCities} />
+
+      {courtInfo && <StateCourtCard court={courtInfo} />}
+
+      <nav aria-label="Parent location" class="border-t pt-5 text-sm text-muted-foreground">
+        <a
+          href={`/lawyers/location/${state.slug}`}
+          class="font-medium text-primary hover:underline"
+        >
+          ← All lawyers in {state.name}
+        </a>
+      </nav>
+    </div>
+  </div>
+</BaseLayout>

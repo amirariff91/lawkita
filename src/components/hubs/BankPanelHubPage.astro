@@ -1,0 +1,251 @@
+---
+/**
+ * Shared Astro view for /firms/bank-panel/[bank] and /[bank]/[state].
+ * Uses `>= 5` fail-closed indexation gate, strict pagination, neutral
+ * self-declared attribution, and cross-links to conveyancing calculators & states.
+ */
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Breadcrumbs, { type BreadcrumbItem } from "@/components/Breadcrumbs.astro";
+import Icon from "@/components/Icon.astro";
+import JsonLd from "@/components/JsonLd.astro";
+import HubFirmCard from "@/components/hubs/HubFirmCard.astro";
+import HubLinkList, { type HubLinkItem } from "@/components/hubs/HubLinkList.astro";
+import HubPagination from "@/components/hubs/HubPagination.astro";
+import { getAllStates, type StateDefinition } from "@/lib/constants/locations";
+import {
+  getBankPanelStateCounts,
+  getBankPanelSummary,
+  listBankPanelFirms,
+  type BankPanelSummaryItem,
+  type PaginatedFirms,
+} from "@/lib/db/queries/hubs";
+import { parseStrictPage, resolvePaginationState } from "@/lib/search/search-params";
+import { card, container } from "@/lib/ui";
+import {
+  buildBankPanelDescription,
+  buildBankPanelTitle,
+  buildHubCollectionSchema,
+  isBankPanelHubIndexable,
+} from "@/lib/utils/hub-seo";
+import { formatFirmName } from "@/lib/utils/name-format";
+
+interface Props {
+  bank: BankPanelSummaryItem;
+  state?: StateDefinition;
+}
+
+const PAGE_SIZE = 20;
+const { bank, state } = Astro.props;
+
+const rawPage = Astro.url.searchParams.get("page");
+const { page } = parseStrictPage(rawPage);
+const basePath = state
+  ? `/firms/bank-panel/${bank.slug}/${state.slug}`
+  : `/firms/bank-panel/${bank.slug}`;
+
+const emptyPage: PaginatedFirms = { firms: [], total: 0, page, totalPages: 0 };
+
+const [result, stateCounts, allBanks] = await Promise.all([
+  listBankPanelFirms({
+    rawLowerValues: bank.rawLowerValues,
+    stateName: state?.name,
+    page,
+    limit: PAGE_SIZE,
+  }).catch((err: unknown) => {
+    console.error(`bank-panel ${bank.slug}: firms query failed`, err);
+    return emptyPage;
+  }),
+  getBankPanelStateCounts(bank.slug, bank.rawLowerValues).catch(() => new Map<string, number>()),
+  getBankPanelSummary().catch(() => [] as BankPanelSummaryItem[]),
+]);
+
+const pagination = resolvePaginationState(basePath, rawPage, result.totalPages);
+const indexable = isBankPanelHubIndexable(result.total) && !pagination.isOutOfRange;
+
+const where = state ? state.name : "Malaysia";
+const heading = `${bank.name} Panel Law Firms in ${where}`;
+const title = buildBankPanelTitle(bank.name, state?.name, result.total, pagination.page);
+const description = buildBankPanelDescription(bank.name, state?.name, result.total);
+
+const stateLinks: HubLinkItem[] = getAllStates().flatMap((st) => {
+  if (st.slug === state?.slug) return [];
+  const count = stateCounts.get(st.name) ?? 0;
+  return count > 0
+    ? [{ href: `/firms/bank-panel/${bank.slug}/${st.slug}`, label: st.name, count }]
+    : [];
+});
+
+const otherBankLinks: HubLinkItem[] = allBanks
+  .filter((other) => other.slug !== bank.slug && other.firmCount > 0)
+  .slice(0, 16)
+  .map((other) => ({
+    href: state
+      ? `/firms/bank-panel/${other.slug}/${state.slug}`
+      : `/firms/bank-panel/${other.slug}`,
+    label: other.name,
+    count: state ? undefined : other.firmCount,
+  }));
+
+const crumbs: BreadcrumbItem[] = [
+  { label: "Law Firms", href: "/firms" },
+  { label: "Bank Panels", href: "/firms/bank-panel" },
+  { label: bank.name, href: `/firms/bank-panel/${bank.slug}` },
+];
+if (state) {
+  crumbs.push({ label: state.name, href: basePath });
+}
+
+const schema = buildHubCollectionSchema({
+  name: heading,
+  description,
+  path: pagination.canonicalPath,
+  totalItems: result.total,
+  startPosition: (result.page - 1) * PAGE_SIZE + 1,
+  items: result.firms.map((firm) => ({
+    name: formatFirmName(firm.name),
+    path: `/firms/${firm.slug}`,
+  })),
+});
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  canonical={pagination.canonicalPath}
+  noindex={!indexable}
+>
+  <JsonLd slot="head" data={schema} />
+
+  <div class={`${container} py-8`}>
+    <Breadcrumbs items={crumbs} />
+
+    <header class="max-w-3xl space-y-3">
+      <h1 class="text-3xl font-bold tracking-tight text-foreground">{heading}</h1>
+      <p class="text-base leading-relaxed text-muted-foreground">
+        {
+          result.total > 0
+            ? `LawKita lists ${result.total.toLocaleString("en-MY")} ${result.total === 1 ? "law firm" : "law firms"} in ${where} self-declared on the ${bank.name} panel for residential and commercial loan documentation, Memorandum of Transfer (MOT), and charge registration. ${bank.description}`
+            : `${bank.description} Confirm current panel membership directly with the law firm and your financing officer before instruction.`
+        }
+      </p>
+      <p class="text-xs text-muted-foreground">
+        Note: Bank panel memberships are compiled from publicly declared firm information. Panels
+        are updated periodically by financial institutions—always confirm active panel status with
+        your banker and the firm.
+      </p>
+    </header>
+
+    <div class="mt-8 space-y-10">
+      <section>
+        <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="text-lg font-semibold text-foreground">
+            {bank.name} Panel Law Firms Listed in {where}
+          </h2>
+          <p class="text-sm text-muted-foreground tabular-nums">
+            {result.total.toLocaleString("en-MY")} {result.total === 1 ? "firm" : "firms"} listed
+            {result.totalPages > 1 ? ` · Page ${result.page} of ${result.totalPages}` : ""}
+          </p>
+        </div>
+
+        {
+          result.firms.length > 0 ? (
+            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {result.firms.map((firm) => (
+                <HubFirmCard firm={firm} showBankPanels={true} />
+              ))}
+            </div>
+          ) : (
+            <div class={`${card} p-8 text-center text-sm text-muted-foreground`}>
+              No {bank.name} panel firms in {where} are listed on this page.{" "}
+              <a
+                href={state ? `/firms/bank-panel/${bank.slug}` : "/firms/bank-panel"}
+                class="font-medium text-primary hover:underline"
+              >
+                {state ? `See ${bank.name} panel firms across Malaysia` : "Browse all bank panels"}
+              </a>
+            </div>
+          )
+        }
+
+        <HubPagination
+          currentPage={result.page}
+          totalPages={result.totalPages}
+          basePath={basePath}
+        />
+      </section>
+
+      <section class={`${card} p-5`}>
+        <h2 class="text-base font-semibold text-foreground">
+          Estimating Property Purchase &amp; Loan Legal Costs?
+        </h2>
+        <p class="mt-1 text-sm text-muted-foreground">
+          Calculate Malaysian Memorandum of Transfer (MOT) stamp duty, loan agreement stamp duty,
+          and Solicitors' Remuneration Order 2023 (SRO 2023) conveyancing legal fees before
+          instructing your panel firm.
+        </p>
+        <div class="mt-3 flex flex-wrap gap-3 text-sm">
+          <a
+            href="/tools/stamp-duty-calculator"
+            class="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+          >
+            Stamp Duty &amp; MOT Calculator
+            <Icon name="ArrowRight" class="size-3.5" />
+          </a>
+          <span class="text-muted-foreground">·</span>
+          <a
+            href="/tools/legal-fees-calculator"
+            class="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+          >
+            SRO 2023 Legal Fees Calculator
+            <Icon name="ArrowRight" class="size-3.5" />
+          </a>
+          <span class="text-muted-foreground">·</span>
+          <a
+            href={
+              state
+                ? `/lawyers/practice-area/conveyancing/${state.slug}`
+                : "/lawyers/practice-area/conveyancing"
+            }
+            class="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+          >
+            Conveyancing Lawyers in {where}
+            <Icon name="ArrowRight" class="size-3.5" />
+          </a>
+        </div>
+      </section>
+
+      <HubLinkList
+        title={state ? `${bank.name} Panel Firms in Other States` : `${bank.name} Panel Firms by State`}
+        items={stateLinks}
+      />
+
+      <HubLinkList
+        title={state ? `Other Bank Panel Firms in ${state.name}` : "Other Bank Panels in Malaysia"}
+        items={otherBankLinks}
+      />
+
+      <nav aria-label="Related links" class="flex flex-wrap gap-3 border-t pt-5 text-sm">
+        {
+          state && (
+            <>
+              <a
+                href={`/firms/bank-panel/${bank.slug}`}
+                class="font-medium text-primary hover:underline"
+              >
+                All {bank.name} panel firms in Malaysia
+              </a>
+              <span class="text-muted-foreground">·</span>
+            </>
+          )
+        }
+        <a href="/firms/bank-panel" class="font-medium text-primary hover:underline">
+          All Bank Panel Law Firms
+        </a>
+        <span class="text-muted-foreground">·</span>
+        <a href="/firms" class="font-medium text-primary hover:underline">
+          Browse All Law Firms
+        </a>
+      </nav>
+    </div>
+  </div>
+</BaseLayout>

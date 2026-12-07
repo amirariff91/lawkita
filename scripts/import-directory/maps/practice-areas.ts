@@ -22,19 +22,22 @@ export const PRACTICE_AREA_MAP: Readonly<Record<string, readonly string[] | null
   "Medical Negligence": ["personal-injury", "medical-negligence"],
   "Mediation": ["litigation-dispute-resolution", "mediation"],
   "Immigration Law": ["immigration"],
+  // Credentials (stored in lawyers.credentials rather than practice_areas)
   "Legal Aid (YBGK)": null,
   "Commissioner for Oaths": null,
   "Notary Public": null,
-  "Syariah Law": null,
-  "Bankruptcy & Insolvency": null,
-  "Projects & Energy": null,
-  "General Practice": null,
-  "Competition & Antitrust": null,
+  // Recovered mappings aligned with LawKita's canonical taxonomy
+  "Syariah Law": ["family-law", "syariah-family-law"],
+  "Bankruptcy & Insolvency": ["banking-finance", "loan-recovery"],
+  "Projects & Energy": ["corporate-commercial", "construction"],
+  "Competition & Antitrust": ["corporate-commercial", "corporate-governance"],
   "Defamation & Media": ["defamation"],
-  "Disciplinary & Regulatory": null,
+  "Disciplinary & Regulatory": ["administrative-law"],
+  "Consumer Protection": ["litigation-dispute-resolution", "civil-litigation"],
+  "Fraud & Asset Recovery": ["criminal-law", "white-collar-crime", "civil-litigation"],
+  // Deliberately unmapped (too generic or distinct non-taxonomy niche)
+  "General Practice": null,
   "Sports Law & Arbitration": null,
-  "Consumer Protection": null,
-  "Fraud & Asset Recovery": null,
   "Native Court Law": null,
 };
 

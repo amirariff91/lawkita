@@ -1,0 +1,107 @@
+---
+/**
+ * Crawlable, zero-JS pagination bar for programmatic hub pages.
+ */
+import Icon from "@/components/Icon.astro";
+import { button } from "@/lib/ui";
+
+interface Props {
+  currentPage: number;
+  totalPages: number;
+  basePath: string;
+}
+
+const { currentPage, totalPages, basePath } = Astro.props;
+
+function pageHref(page: number): string {
+  return page <= 1 ? basePath : `${basePath}?page=${page}`;
+}
+
+function buildWindow(current: number, total: number): (number | "ellipsis")[] {
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, i) => i + 1);
+  }
+  const items: (number | "ellipsis")[] = [1];
+  const start = Math.max(2, current - 1);
+  const end = Math.min(total - 1, current + 1);
+  if (start > 2) items.push("ellipsis");
+  for (let p = start; p <= end; p++) items.push(p);
+  if (end < total - 1) items.push("ellipsis");
+  items.push(total);
+  return items;
+}
+
+const pages = totalPages > 1 ? buildWindow(currentPage, totalPages) : [];
+---
+
+{
+  totalPages > 1 && (
+    <nav aria-label="Pagination" class="mt-8 flex flex-wrap items-center justify-center gap-1.5">
+      {currentPage > 1 ? (
+        <a
+          href={pageHref(currentPage - 1)}
+          rel="prev"
+          class={button({ variant: "outline", size: "sm" })}
+        >
+          <Icon name="ChevronLeft" class="size-4" />
+          Previous
+        </a>
+      ) : (
+        <span
+          aria-disabled="true"
+          class={`${button({ variant: "outline", size: "sm" })} pointer-events-none opacity-45`}
+        >
+          <Icon name="ChevronLeft" class="size-4" />
+          Previous
+        </span>
+      )}
+
+      <ul class="flex items-center gap-1">
+        {pages.map((entry) =>
+          entry === "ellipsis" ? (
+            <li aria-hidden="true" class="px-2 text-sm text-muted-foreground">
+              …
+            </li>
+          ) : entry === currentPage ? (
+            <li>
+              <span
+                aria-current="page"
+                class={button({ variant: "default", size: "sm", class: "min-w-8 tabular-nums" })}
+              >
+                {entry}
+              </span>
+            </li>
+          ) : (
+            <li>
+              <a
+                href={pageHref(entry)}
+                class={button({ variant: "outline", size: "sm", class: "min-w-8 tabular-nums" })}
+              >
+                {entry}
+              </a>
+            </li>
+          )
+        )}
+      </ul>
+
+      {currentPage < totalPages ? (
+        <a
+          href={pageHref(currentPage + 1)}
+          rel="next"
+          class={button({ variant: "outline", size: "sm" })}
+        >
+          Next
+          <Icon name="ChevronRight" class="size-4" />
+        </a>
+      ) : (
+        <span
+          aria-disabled="true"
+          class={`${button({ variant: "outline", size: "sm" })} pointer-events-none opacity-45`}
+        >
+          Next
+          <Icon name="ChevronRight" class="size-4" />
+        </span>
+      )}
+    </nav>
+  )
+}

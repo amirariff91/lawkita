@@ -1,0 +1,19 @@
+---
+import CredentialHubPage from "@/components/hubs/CredentialHubPage.astro";
+import { getCredentialHubBySlug } from "@/lib/constants/credentials";
+import { getCityBySlug, getStateBySlug } from "@/lib/constants/locations";
+
+const serviceSlug = Astro.params.service ?? "";
+const stateSlug = Astro.params.state ?? "";
+const citySlug = Astro.params.city ?? "";
+
+const hub = getCredentialHubBySlug(serviceSlug);
+const state = getStateBySlug(stateSlug);
+const city = state ? getCityBySlug(stateSlug, citySlug) : undefined;
+if (!hub || !state || !city) {
+  Astro.response.status = 404;
+  return Astro.rewrite("/404");
+}
+---
+
+<CredentialHubPage hub={hub} state={state} city={city} />

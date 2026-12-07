@@ -1,0 +1,154 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Breadcrumbs from "@/components/Breadcrumbs.astro";
+import Icon from "@/components/Icon.astro";
+import JsonLd from "@/components/JsonLd.astro";
+import { getUserFacingPracticeAreas } from "@/lib/constants/practice-areas";
+import { getAllPracticeAreaCountsCached } from "@/lib/db/queries/hubs";
+import { badge, cardInteractive, container } from "@/lib/ui";
+import { buildBilingualHreflang, buildHubCollectionSchema } from "@/lib/utils/hub-seo";
+
+const mainAreas = getUserFacingPracticeAreas();
+const countMap = await getAllPracticeAreaCountsCached().catch((err: unknown) => {
+  console.error("practice-area index: failed to load counts", err);
+  return new Map<string, number>();
+});
+
+const areasWithCounts = mainAreas
+  .map((area) => ({
+    ...area,
+    count: countMap.get(area.slug) ?? 0,
+    children: (area.children ?? []).map((child) => ({
+      ...child,
+      count: countMap.get(child.slug) ?? 0,
+    })),
+  }))
+  .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+
+const allUserFacingLinks = areasWithCounts.flatMap((area) => [
+  { name: `${area.name} Lawyers`, path: `/lawyers/practice-area/${area.slug}` },
+  ...area.children.map((child) => ({
+    name: `${child.name} Lawyers`,
+    path: `/lawyers/practice-area/${child.slug}`,
+  })),
+]);
+
+const title = "Lawyers in Malaysia by Practice Area";
+const description =
+  "Browse Bar-registered Malaysian lawyers across 55 legal practice areas and specialties, including family, conveyancing, criminal, employment, corporate, and probate law.";
+
+const schema = buildHubCollectionSchema({
+  name: title,
+  description,
+  path: "/lawyers/practice-area",
+  totalItems: allUserFacingLinks.length,
+  items: allUserFacingLinks,
+});
+const hreflangAlternates = buildBilingualHreflang("/lawyers/practice-area", "/ms/peguam/bidang");
+---
+
+<BaseLayout title={title} description={description} canonical="/lawyers/practice-area">
+  <Fragment slot="head">
+    {hreflangAlternates.map((alt) => <link rel="alternate" hreflang={alt.lang} href={alt.href} />)}
+    <JsonLd data={schema} />
+  </Fragment>
+
+  <div class={`${container} py-8`}>
+    <Breadcrumbs
+      items={[
+        { label: "Lawyers", href: "/lawyers" },
+        { label: "Practice Areas", href: "/lawyers/practice-area" },
+      ]}
+    />
+
+    <header class="max-w-3xl">
+      <h1 class="text-3xl font-bold tracking-tight text-foreground">{title}</h1>
+      <p class="mt-3 text-base leading-relaxed text-muted-foreground">
+        Find Malaysian Bar advocates and solicitors by legal specialty. Each practice area hub
+        includes registered lawyers across all 16 states, relevant Malaysian statutes, and practical
+        frequently asked questions.
+      </p>
+    </header>
+
+    <section class="mt-8" aria-label="Legal practice areas and specialties">
+      <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {
+          areasWithCounts.map((area) => (
+            <article class={`${cardInteractive} flex flex-col p-5`}>
+              <div class="flex items-start justify-between gap-2">
+                <h2 class="text-lg font-semibold leading-snug text-foreground">
+                  <a
+                    href={`/lawyers/practice-area/${area.slug}`}
+                    class="transition-colors hover:text-primary"
+                  >
+                    {area.name}
+                  </a>
+                </h2>
+                <a
+                  href={`/lawyers/practice-area/${area.slug}`}
+                  aria-label={`Browse ${area.name} lawyers`}
+                  class="shrink-0 text-muted-foreground transition-colors hover:text-primary"
+                >
+                  <Icon name="ArrowRight" class="size-4" />
+                </a>
+              </div>
+
+              <p class="mt-2 text-sm leading-relaxed text-muted-foreground">{area.description}</p>
+
+              <div class="mt-3">
+                <span class={`${badge("secondary")} tabular-nums`}>
+                  {area.count.toLocaleString("en-MY")}{" "}
+                  {area.count === 1 ? "lawyer" : "lawyers"}
+                </span>
+              </div>
+
+              {area.children.length > 0 && (
+                <div class="mt-4 border-t pt-3">
+                  <p class="text-xs font-medium text-muted-foreground">Specialties</p>
+                  <ul class="mt-2 flex flex-wrap gap-1.5">
+                    {area.children.map((child) => (
+                      <li>
+                        <a
+                          href={`/lawyers/practice-area/${child.slug}`}
+                          class="inline-flex items-center gap-1 rounded-md border bg-secondary/40 px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                        >
+                          <span>{child.name}</span>
+                          {child.count > 0 && (
+                            <span class="text-muted-foreground tabular-nums">
+                              ({child.count.toLocaleString("en-MY")})
+                            </span>
+                          )}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </article>
+          ))
+        }
+      </div>
+    </section>
+
+    <nav
+      aria-label="Related legal directories"
+      class="mt-10 flex flex-wrap gap-3 border-t pt-6 text-sm"
+    >
+      <a href="/lawyers/location" class="font-medium text-primary hover:underline">
+        Browse by State &amp; City
+      </a>
+      <span class="text-muted-foreground">·</span>
+      <a href="/lawyers/services" class="font-medium text-primary hover:underline">
+        Commissioner for Oaths, Notary &amp; Peguam Syarie
+      </a>
+      <span class="text-muted-foreground">·</span>
+      <a href="/lawyers/language" class="font-medium text-primary hover:underline">
+        Lawyers by Language Spoken
+      </a>
+      <span class="text-muted-foreground">·</span>
+      <a href="/firms/bank-panel" class="font-medium text-primary hover:underline">
+        Bank Panel Law Firms
+      </a>
+    </nav>
+  </div>
+</BaseLayout>

@@ -1,0 +1,164 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Breadcrumbs from "@/components/Breadcrumbs.astro";
+import Icon from "@/components/Icon.astro";
+import JsonLd from "@/components/JsonLd.astro";
+import { getAllStates } from "@/lib/constants/locations";
+import { getStateCourtInfo } from "@/lib/constants/state-courts";
+import { getAllStateDirectoryCounts } from "@/lib/db/queries/hubs";
+import { badge, cardInteractive, container } from "@/lib/ui";
+import { buildBilingualHreflang, buildHubCollectionSchema } from "@/lib/utils/hub-seo";
+
+const countsMap = await getAllStateDirectoryCounts().catch((error: unknown) => {
+  console.error("locations index: failed to load state counts", error);
+  return new Map<string, { lawyers: number; firms: number }>();
+});
+
+const states = getAllStates()
+  .map((state) => {
+    const counts = countsMap.get(state.name) ?? { lawyers: 0, firms: 0 };
+    const court = getStateCourtInfo(state.slug);
+    return {
+      ...state,
+      lawyerCount: counts.lawyers,
+      firmCount: counts.firms,
+      jurisdiction: court?.jurisdiction ?? "Malaysia",
+      barBodyName: court?.barBody.name ?? "Malaysian Bar",
+    };
+  })
+  .sort((a, b) => b.lawyerCount - a.lawyerCount || a.name.localeCompare(b.name));
+
+const totalLawyers = states.reduce((sum, s) => sum + s.lawyerCount, 0);
+const totalFirms = states.reduce((sum, s) => sum + s.firmCount, 0);
+
+const title = "Lawyers in Malaysia by State & City";
+const description =
+  totalLawyers > 0
+    ? `Browse ${totalLawyers.toLocaleString("en-MY")} Bar-registered lawyers across ${totalFirms.toLocaleString("en-MY")} law firms in all 16 Malaysian states and federal territories.`
+    : "Find Bar-registered lawyers and law firms in every Malaysian state and federal territory, from Kuala Lumpur and Selangor to Sabah and Sarawak.";
+
+const schema = buildHubCollectionSchema({
+  name: title,
+  description,
+  path: "/lawyers/location",
+  totalItems: states.length,
+  items: states.map((state) => ({
+    name: `Lawyers in ${state.name}`,
+    path: `/lawyers/location/${state.slug}`,
+  })),
+});
+const hreflangAlternates = buildBilingualHreflang("/lawyers/location", "/ms/peguam/lokasi");
+---
+
+<BaseLayout title={title} description={description} canonical="/lawyers/location">
+  <Fragment slot="head">
+    {hreflangAlternates.map((alt) => <link rel="alternate" hreflang={alt.lang} href={alt.href} />)}
+    <JsonLd data={schema} />
+  </Fragment>
+
+  <div class={`${container} py-8`}>
+    <Breadcrumbs
+      items={[
+        { label: "Lawyers", href: "/lawyers" },
+        { label: "Locations", href: "/lawyers/location" },
+      ]}
+    />
+
+    <header class="max-w-3xl">
+      <h1 class="text-3xl font-bold tracking-tight text-foreground">{title}</h1>
+      <p class="mt-3 text-base leading-relaxed text-muted-foreground">
+        {
+          totalLawyers > 0
+            ? `LawKita lists ${totalLawyers.toLocaleString("en-MY")} Bar-registered advocates and solicitors across ${totalFirms.toLocaleString("en-MY")} active law firms in all 16 Malaysian states and federal territories. Select a state or city to view local lawyers, law firms, courts, and governing Bar committees.`
+            : "Browse Bar-registered lawyers and law firms across all 16 Malaysian states and federal territories, including Peninsular Malaysia, Sabah, and Sarawak."
+        }
+      </p>
+    </header>
+
+    <section class="mt-8" aria-label="Malaysian states and federal territories">
+      <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {
+          states.map((state) => (
+            <li class={`${cardInteractive} flex flex-col p-5`}>
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <h2 class="text-lg font-semibold text-foreground">
+                    <a
+                      href={`/lawyers/location/${state.slug}`}
+                      class="transition-colors hover:text-primary"
+                    >
+                      Lawyers in {state.name}
+                    </a>
+                  </h2>
+                  <p class="mt-0.5 text-xs text-muted-foreground">{state.barBodyName}</p>
+                </div>
+                <span class={badge("outline")}>{state.code}</span>
+              </div>
+
+              <div class="mt-3 flex flex-wrap items-center gap-3 text-sm text-muted-foreground tabular-nums">
+                {state.lawyerCount > 0 && (
+                  <span class="font-medium text-foreground">
+                    {state.lawyerCount.toLocaleString("en-MY")} lawyers
+                  </span>
+                )}
+                {state.firmCount > 0 && (
+                  <span>{state.firmCount.toLocaleString("en-MY")} firms</span>
+                )}
+                <span>
+                  {state.cities.length} {state.cities.length === 1 ? "area" : "cities"}
+                </span>
+              </div>
+
+              {state.cities.length > 0 && (
+                <div class="mt-4 flex flex-wrap gap-1.5 border-t pt-3">
+                  {state.cities.slice(0, 4).map((city) => (
+                    <a
+                      href={`/lawyers/location/${state.slug}/${city.slug}`}
+                      class="rounded border bg-secondary/40 px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                    >
+                      {city.name}
+                    </a>
+                  ))}
+                  {state.cities.length > 4 && (
+                    <a
+                      href={`/lawyers/location/${state.slug}`}
+                      class="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-xs font-medium text-primary hover:underline"
+                    >
+                      All {state.cities.length}
+                      <Icon name="ArrowRight" class="size-3" />
+                    </a>
+                  )}
+                </div>
+              )}
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+
+    <nav
+      aria-label="Other lawyer directories"
+      class="mt-10 flex flex-wrap gap-3 border-t pt-6 text-sm"
+    >
+      <a href="/lawyers/practice-area" class="font-medium text-primary hover:underline">
+        Browse by Practice Area
+      </a>
+      <span class="text-muted-foreground">·</span>
+      <a href="/lawyers/services" class="font-medium text-primary hover:underline">
+        Pesuruhjaya Sumpah, Notary &amp; Syariah
+      </a>
+      <span class="text-muted-foreground">·</span>
+      <a href="/lawyers/language" class="font-medium text-primary hover:underline">
+        Browse by Language Spoken
+      </a>
+      <span class="text-muted-foreground">·</span>
+      <a href="/firms/bank-panel" class="font-medium text-primary hover:underline">
+        Bank Panel Law Firms
+      </a>
+      <span class="text-muted-foreground">·</span>
+      <a href="/firms/ranked" class="font-medium text-primary hover:underline">
+        Ranked &amp; Network Firms
+      </a>
+    </nav>
+  </div>
+</BaseLayout>

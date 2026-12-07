@@ -1,0 +1,188 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Breadcrumbs from "@/components/Breadcrumbs.astro";
+import JsonLd from "@/components/JsonLd.astro";
+import HubFirmCard from "@/components/hubs/HubFirmCard.astro";
+import HubPagination from "@/components/hubs/HubPagination.astro";
+import {
+  getRankedFirmsSummary,
+  listRankedFirms,
+  type PaginatedFirms,
+  type RankedFirmsSummary,
+} from "@/lib/db/queries/hubs";
+import { parseStrictPage, resolvePaginationState } from "@/lib/search/search-params";
+import { card, container } from "@/lib/ui";
+import { buildHubCollectionSchema, pickFittingTitle } from "@/lib/utils/hub-seo";
+import { formatFirmName } from "@/lib/utils/name-format";
+import { truncateForDescription } from "@/lib/utils/seo";
+
+const PAGE_SIZE = 20;
+const basePath = "/firms/ranked";
+const rawPage = Astro.url.searchParams.get("page");
+const { page } = parseStrictPage(rawPage);
+
+const emptyPage: PaginatedFirms = { firms: [], total: 0, page, totalPages: 0 };
+const emptySummary: RankedFirmsSummary = {
+  totalFirms: 0,
+  rankedCount: 0,
+  networkCount: 0,
+  topStates: [],
+};
+
+const [result, summary] = await Promise.all([
+  listRankedFirms({ page, limit: PAGE_SIZE }).catch((err: unknown) => {
+    console.error("firms/ranked: listing failed", err);
+    return emptyPage;
+  }),
+  getRankedFirmsSummary().catch((err: unknown) => {
+    console.error("firms/ranked: summary failed", err);
+    return emptySummary;
+  }),
+]);
+
+const pagination = resolvePaginationState(basePath, rawPage, result.totalPages);
+const indexable = result.total > 0 && !pagination.isOutOfRange;
+
+const title = pickFittingTitle(
+  [
+    "Ranked & International Network Law Firms Malaysia",
+    "Ranked & Network Law Firms in Malaysia",
+    "Ranked Law Firms in Malaysia",
+  ],
+  pagination.page
+);
+
+const description = truncateForDescription(
+  result.total > 0
+    ? `Browse ${result.total.toLocaleString("en-MY")} Malaysian law firms with recorded legal directory recognitions (Chambers, Legal 500, Asialaw) or international legal network affiliations.`
+    : "Malaysian law firms with publicly recorded international directory recognitions and cross-border legal network affiliations."
+);
+
+const schema = buildHubCollectionSchema({
+  name: "Ranked & International Network Law Firms in Malaysia",
+  description,
+  path: pagination.canonicalPath,
+  totalItems: result.total,
+  startPosition: (result.page - 1) * PAGE_SIZE + 1,
+  items: result.firms.map((firm) => ({
+    name: formatFirmName(firm.name),
+    path: `/firms/${firm.slug}`,
+  })),
+});
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  canonical={pagination.canonicalPath}
+  noindex={!indexable}
+>
+  <JsonLd slot="head" data={schema} />
+
+  <div class={`${container} py-8`}>
+    <Breadcrumbs
+      items={[
+        { label: "Law Firms", href: "/firms" },
+        { label: "Ranked & Legal Network Firms", href: basePath },
+      ]}
+    />
+
+    <header class="max-w-3xl space-y-3">
+      <h1 class="text-3xl font-bold tracking-tight text-foreground">
+        Ranked &amp; International Network Law Firms in Malaysia
+      </h1>
+      <p class="text-base leading-relaxed text-muted-foreground">
+        {
+          result.total > 0
+            ? `This directory compiles ${result.total.toLocaleString("en-MY")} Malaysian law firms with publicly recorded citations in independent international legal directories (such as Chambers & Partners, The Legal 500, and Asialaw) or memberships in cross-border legal networks.`
+            : "Malaysian law firms with publicly recorded international legal directory citations and cross-border legal network memberships."
+        }
+      </p>
+      <p class="text-xs text-muted-foreground">
+        Neutral attribution notice: Recognitions and network affiliations reflect third-party
+        directory records and firm disclosures. LawKita does not independently rank, score, or
+        endorse any law firm or lawyer.
+      </p>
+    </header>
+
+    {
+      summary.totalFirms > 0 && (
+        <section
+          aria-label="Ranked firms directory overview"
+          class="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3"
+        >
+          <div class={`${card} p-4`}>
+            <p class="text-xs font-medium text-muted-foreground">Total Firms Listed</p>
+            <p class="mt-1 text-2xl font-bold text-foreground tabular-nums">
+              {summary.totalFirms.toLocaleString("en-MY")}
+            </p>
+          </div>
+          <div class={`${card} p-4`}>
+            <p class="text-xs font-medium text-muted-foreground">With Directory Recognitions</p>
+            <p class="mt-1 text-2xl font-bold text-foreground tabular-nums">
+              {summary.rankedCount.toLocaleString("en-MY")}
+            </p>
+          </div>
+          <div class={`${card} p-4`}>
+            <p class="text-xs font-medium text-muted-foreground">In International Legal Networks</p>
+            <p class="mt-1 text-2xl font-bold text-foreground tabular-nums">
+              {summary.networkCount.toLocaleString("en-MY")}
+            </p>
+          </div>
+        </section>
+      )
+    }
+
+    <section class="mt-8">
+      <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 class="text-lg font-semibold text-foreground">Recognised &amp; Network Law Firms</h2>
+        <p class="text-sm text-muted-foreground tabular-nums">
+          {result.total.toLocaleString("en-MY")} {result.total === 1 ? "firm" : "firms"} listed
+          {result.totalPages > 1 ? ` · Page ${result.page} of ${result.totalPages}` : ""}
+        </p>
+      </div>
+
+      {
+        result.firms.length > 0 ? (
+          <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {result.firms.map((firm) => (
+              <HubFirmCard firm={firm} showRankings={true} />
+            ))}
+          </div>
+        ) : (
+          <div class={`${card} p-8 text-center text-sm text-muted-foreground`}>
+            No firms with recorded directory recognitions or network affiliations are listed on this
+            page.{" "}
+            <a href="/firms" class="font-medium text-primary hover:underline">
+              Browse all Malaysian law firms
+            </a>
+          </div>
+        )
+      }
+
+      <HubPagination
+        currentPage={result.page}
+        totalPages={result.totalPages}
+        basePath={basePath}
+      />
+    </section>
+
+    <nav aria-label="Related firm hubs" class="mt-10 flex flex-wrap gap-3 border-t pt-6 text-sm">
+      <a href="/firms" class="font-medium text-primary hover:underline">
+        All Malaysian Law Firms
+      </a>
+      <span class="text-muted-foreground">·</span>
+      <a href="/firms/bank-panel" class="font-medium text-primary hover:underline">
+        Bank Panel Law Firms
+      </a>
+      <span class="text-muted-foreground">·</span>
+      <a href="/lawyers/location" class="font-medium text-primary hover:underline">
+        Browse Lawyers by State
+      </a>
+      <span class="text-muted-foreground">·</span>
+      <a href="/lawyers/practice-area" class="font-medium text-primary hover:underline">
+        Browse by Practice Area
+      </a>
+    </nav>
+  </div>
+</BaseLayout>

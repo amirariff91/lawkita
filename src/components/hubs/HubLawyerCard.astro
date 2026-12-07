@@ -1,0 +1,159 @@
+---
+/**
+ * Self-contained lawyer card for programmatic SEO hubs.
+ * Zero client JS, zero ratings/reviews, safe image handling via safeImageUrl.
+ */
+import Icon from "@/components/Icon.astro";
+import type { HubLawyerItem } from "@/lib/db/queries/hubs";
+import { badge, cardInteractive, initials } from "@/lib/ui";
+import { safeImageUrl } from "@/lib/utils/json-ld";
+import { formatFirmName, formatPersonName } from "@/lib/utils/name-format";
+
+interface Props {
+  lawyer: HubLawyerItem;
+  showContact?: boolean;
+  showLanguages?: boolean;
+  highlightCredential?: boolean;
+}
+
+const {
+  lawyer,
+  showContact = false,
+  showLanguages = false,
+  highlightCredential = false,
+} = Astro.props;
+
+const displayName = formatPersonName(lawyer.name);
+const displayFirm = formatFirmName(lawyer.firmName);
+const photoUrl = safeImageUrl(lawyer.photo);
+const place =
+  lawyer.city && lawyer.state && lawyer.city.toLowerCase() !== lawyer.state.toLowerCase()
+    ? `${lawyer.city}, ${lawyer.state}`
+    : lawyer.city || lawyer.state || null;
+const topAreas = lawyer.practiceAreas.slice(0, 3);
+const extraAreas = Math.max(0, lawyer.practiceAreas.length - topAreas.length);
+---
+
+<article class={`${cardInteractive} flex h-full flex-col p-5`}>
+  <div class="flex items-start gap-3.5">
+    {
+      photoUrl ? (
+        <img
+          src={photoUrl}
+          alt={displayName}
+          width="48"
+          height="48"
+          loading="lazy"
+          decoding="async"
+          class="size-12 shrink-0 rounded-full border object-cover"
+        />
+      ) : (
+        <div
+          aria-hidden="true"
+          class="flex size-12 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-semibold text-secondary-foreground"
+        >
+          {initials(displayName)}
+        </div>
+      )
+    }
+
+    <div class="min-w-0 flex-1">
+      <div class="flex items-start justify-between gap-2">
+        <h3 class="text-base font-semibold leading-snug text-foreground">
+          <a
+            href={`/lawyers/${lawyer.slug}`}
+            class="transition-colors hover:text-primary focus-visible:underline"
+          >
+            {displayName}
+          </a>
+        </h3>
+        {
+          lawyer.isVerified && (
+            <span class={badge("success")} title="Verified Malaysian Bar profile">
+              <Icon name="BadgeCheck" class="size-3.5" />
+              Verified
+            </span>
+          )
+        }
+      </div>
+
+      {
+        displayFirm && (
+          <p class="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
+            <Icon name="Building2" class="size-3.5 shrink-0" />
+            <span class="truncate">{displayFirm}</span>
+          </p>
+        )
+      }
+
+      <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        {
+          place && (
+            <span class="inline-flex items-center gap-1">
+              <Icon name="MapPin" class="size-3.5 shrink-0" />
+              {place}
+            </span>
+          )
+        }
+        {
+          lawyer.yearsAtBar !== null && lawyer.yearsAtBar >= 0 && (
+            <span class="inline-flex items-center gap-1 tabular-nums">
+              <Icon name="Briefcase" class="size-3.5 shrink-0" />
+              {lawyer.yearsAtBar === 0
+                ? "Newly admitted"
+                : `${lawyer.yearsAtBar} ${lawyer.yearsAtBar === 1 ? "yr" : "yrs"} at Bar`}
+            </span>
+          )
+        }
+      </div>
+    </div>
+  </div>
+
+  {
+    showContact && (lawyer.address || lawyer.phone) && (
+      <div class="mt-3 space-y-1 border-t pt-3 text-xs text-muted-foreground">
+        {lawyer.address && (
+          <p class="line-clamp-2 leading-relaxed">{lawyer.address}</p>
+        )}
+        {lawyer.phone && (
+          <p class="inline-flex items-center gap-1.5 font-medium text-foreground tabular-nums">
+            <Icon name="Phone" class="size-3.5 text-muted-foreground" />
+            <a href={`tel:${lawyer.phone.replace(/[^+\d]/g, "")}`} class="hover:text-primary">
+              {lawyer.phone}
+            </a>
+          </p>
+        )}
+      </div>
+    )
+  }
+
+  {
+    highlightCredential && lawyer.credentials.length > 0 && (
+      <div class="mt-3 flex flex-wrap gap-1.5">
+        {lawyer.credentials.slice(0, 3).map((cred) => (
+          <span class={badge("outline")}>{cred}</span>
+        ))}
+      </div>
+    )
+  }
+
+  {
+    showLanguages && lawyer.languages.length > 0 && (
+      <div class="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+        <Icon name="Languages" class="size-3.5 shrink-0" />
+        <span>{lawyer.languages.slice(0, 5).join(", ")}</span>
+      </div>
+    )
+  }
+
+  {
+    topAreas.length > 0 && (
+      <div class="mt-auto flex flex-wrap gap-1.5 pt-3">
+        {topAreas.map((area) => (
+          <span class={badge("secondary")}>{area}</span>
+        ))}
+        {extraAreas > 0 && <span class={badge("outline")}>+{extraAreas} more</span>}
+      </div>
+    )
+  }
+</article>

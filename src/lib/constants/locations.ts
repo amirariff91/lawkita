@@ -10,6 +10,8 @@ export interface StateDefinition {
 export interface CityDefinition {
   name: string;
   slug: string;
+  /** Additional stored DB city names that belong to this canonical city hub (e.g. "Kuala Lumpur" -> "city-centre"). */
+  aliases?: readonly string[];
 }
 
 export const MALAYSIAN_STATES: StateDefinition[] = [
@@ -18,7 +20,11 @@ export const MALAYSIAN_STATES: StateDefinition[] = [
     slug: "kuala-lumpur",
     code: "KL",
     cities: [
-      { name: "Kuala Lumpur City Centre", slug: "city-centre" },
+      {
+        name: "Kuala Lumpur City Centre",
+        slug: "city-centre",
+        aliases: ["Kuala Lumpur", "KL", "KLCC", "KL City"],
+      },
       { name: "Bangsar", slug: "bangsar" },
       { name: "Mont Kiara", slug: "mont-kiara" },
       { name: "Bukit Bintang", slug: "bukit-bintang" },
@@ -67,7 +73,7 @@ export const MALAYSIAN_STATES: StateDefinition[] = [
     slug: "penang",
     code: "PNG",
     cities: [
-      { name: "George Town", slug: "george-town" },
+      { name: "George Town", slug: "george-town", aliases: ["Georgetown"] },
       { name: "Butterworth", slug: "butterworth" },
       { name: "Bayan Lepas", slug: "bayan-lepas" },
       { name: "Bukit Mertajam", slug: "bukit-mertajam" },
@@ -138,7 +144,7 @@ export const MALAYSIAN_STATES: StateDefinition[] = [
     slug: "melaka",
     code: "MLK",
     cities: [
-      { name: "Melaka City", slug: "melaka-city" },
+      { name: "Melaka City", slug: "melaka-city", aliases: ["Melaka", "Bandar Melaka"] },
       { name: "Alor Gajah", slug: "alor-gajah" },
       { name: "Jasin", slug: "jasin" },
       { name: "Ayer Keroh", slug: "ayer-keroh" },
@@ -289,4 +295,52 @@ export function getStateOptions(): { label: string; value: string }[] {
     label: state.name,
     value: state.slug,
   }));
+}
+
+/**
+ * All stored DB `city` values that should match a canonical city definition.
+ * Fixes Kuala Lumpur ("Kuala Lumpur" vs "Kuala Lumpur City Centre"), Melaka,
+ * and George Town without changing any existing URL slug.
+ */
+export function getCityMatchNames(city: CityDefinition): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const candidate of [city.name, ...(city.aliases ?? [])]) {
+    const trimmed = candidate.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(trimmed);
+  }
+  return out;
+}
+
+/** Stored DB `city` values for a (stateSlug, citySlug) pair. */
+export function getCityQueryNames(stateSlug: string, citySlug: string): string[] {
+  const city = getCityBySlug(stateSlug, citySlug);
+  return city ? getCityMatchNames(city) : [];
+}
+
+/**
+ * Resolves a stored DB city name (including aliases like "Kuala Lumpur" under
+ * state "kuala-lumpur") back to its canonical CityDefinition.
+ */
+export function resolveCanonicalCity(
+  stateSlugOrName: string,
+  rawCityName: string | null | undefined
+): CityDefinition | undefined {
+  if (!rawCityName) return undefined;
+  const needle = rawCityName.trim().toLowerCase();
+  if (!needle) return undefined;
+  const state =
+    getStateBySlug(stateSlugOrName) ??
+    MALAYSIAN_STATES.find((s) => s.name.toLowerCase() === stateSlugOrName.trim().toLowerCase());
+  if (!state) return undefined;
+  return state.cities.find(
+    (city) =>
+      city.name.toLowerCase() === needle ||
+      city.slug === needle ||
+      (city.aliases?.some((alias) => alias.toLowerCase() === needle) ?? false)
+  );
 }

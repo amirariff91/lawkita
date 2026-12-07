@@ -1,0 +1,139 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Breadcrumbs from "@/components/Breadcrumbs.astro";
+import Icon from "@/components/Icon.astro";
+import JsonLd from "@/components/JsonLd.astro";
+import {
+  BANK_PANEL_DEFINITIONS,
+  getBankPanelSummary,
+  type BankPanelSummaryItem,
+} from "@/lib/db/queries/hubs";
+import { badge, card, cardInteractive, container } from "@/lib/ui";
+import { buildHubCollectionSchema } from "@/lib/utils/hub-seo";
+
+const summary = await getBankPanelSummary().catch((err: unknown) => {
+  console.error("bank-panel index: summary failed", err);
+  return [] as BankPanelSummaryItem[];
+});
+
+const summaryBySlug = new Map(summary.map((item) => [item.slug, item]));
+
+// Show all DB-populated banks plus major curated Malaysian banks
+const banks: BankPanelSummaryItem[] = [
+  ...summary.filter((item) => item.firmCount > 0),
+  ...BANK_PANEL_DEFINITIONS.filter((def) => !summaryBySlug.has(def.slug)).map((def) => ({
+    slug: def.slug,
+    name: def.name,
+    description: def.description,
+    firmCount: 0,
+    rawLowerValues: def.aliases.map((a) => a.toLowerCase()),
+  })),
+];
+
+const hasAnyListed = summary.some((item) => item.firmCount > 0);
+const title = "Bank Panel Law Firms in Malaysia";
+const description =
+  "Find Malaysian law firms on Maybank, CIMB, Public Bank, RHB, Hong Leong, AmBank, Bank Islam, BSN, UOB, OCBC, HSBC and LPPSA conveyancing panels.";
+
+const schema = buildHubCollectionSchema({
+  name: title,
+  description,
+  path: "/firms/bank-panel",
+  totalItems: banks.length,
+  items: banks.slice(0, 50).map((bank) => ({
+    name: `${bank.name} Panel Law Firms`,
+    path: `/firms/bank-panel/${bank.slug}`,
+  })),
+});
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  canonical="/firms/bank-panel"
+  noindex={!hasAnyListed}
+>
+  <JsonLd slot="head" data={schema} />
+
+  <div class={`${container} py-8`}>
+    <Breadcrumbs
+      items={[
+        { label: "Law Firms", href: "/firms" },
+        { label: "Bank Panels", href: "/firms/bank-panel" },
+      ]}
+    />
+
+    <header class="max-w-3xl space-y-3">
+      <h1 class="text-3xl font-bold tracking-tight text-foreground">{title}</h1>
+      <p class="text-base leading-relaxed text-muted-foreground">
+        When financing a property purchase or refinancing in Malaysia, your lender normally requires
+        a law firm on its approved conveyancing panel to prepare the Facility Agreement, Charge, and
+        Memorandum of Transfer. Browse Malaysian law firms by bank panel and state below.
+      </p>
+      <p class="text-xs text-muted-foreground">
+        Bank panel listings reflect self-declared firm website records. Always confirm current panel
+        status directly with your bank officer and law firm.
+      </p>
+    </header>
+
+    <section class="mt-8" aria-label="Malaysian bank panels">
+      <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {
+          banks.map((bank) => (
+            <li>
+              <a
+                href={`/firms/bank-panel/${bank.slug}`}
+                class={`${cardInteractive} flex h-full flex-col justify-between p-5`}
+              >
+                <div>
+                  <div class="flex items-start justify-between gap-2">
+                    <h2 class="text-lg font-semibold text-foreground">{bank.name}</h2>
+                    <Icon name="ArrowRight" class="size-4 shrink-0 text-muted-foreground" />
+                  </div>
+                  <p class="mt-2 text-sm leading-relaxed text-muted-foreground">
+                    {bank.description}
+                  </p>
+                </div>
+
+                <div class="mt-4 pt-2">
+                  <span class={`${badge("secondary")} tabular-nums`}>
+                    {bank.firmCount.toLocaleString("en-MY")}{" "}
+                    {bank.firmCount === 1 ? "law firm" : "law firms"} listed
+                  </span>
+                </div>
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+
+    <section class={`${card} mt-10 p-6`}>
+      <h2 class="text-lg font-semibold text-foreground">Property Conveyancing Tools &amp; Guides</h2>
+      <p class="mt-1 text-sm text-muted-foreground">
+        Calculate your statutory stamp duty and conveyancing fees under the Solicitors' Remuneration
+        Order 2023 before engaging a bank panel firm.
+      </p>
+      <div class="mt-3 flex flex-wrap gap-3 text-sm">
+        <a href="/tools/stamp-duty-calculator" class="font-medium text-primary hover:underline">
+          Stamp Duty &amp; MOT Calculator
+        </a>
+        <span class="text-muted-foreground">·</span>
+        <a href="/tools/legal-fees-calculator" class="font-medium text-primary hover:underline">
+          SRO 2023 Legal Fees Calculator
+        </a>
+        <span class="text-muted-foreground">·</span>
+        <a
+          href="/lawyers/practice-area/conveyancing"
+          class="font-medium text-primary hover:underline"
+        >
+          Conveyancing Lawyers in Malaysia
+        </a>
+        <span class="text-muted-foreground">·</span>
+        <a href="/firms/ranked" class="font-medium text-primary hover:underline">
+          Ranked &amp; Network Law Firms
+        </a>
+      </div>
+    </section>
+  </div>
+</BaseLayout>
