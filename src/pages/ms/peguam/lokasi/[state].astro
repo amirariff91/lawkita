@@ -1,0 +1,271 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Icon from "@/components/Icon.astro";
+import { getLawyersByLocation } from "@/lib/db/queries/lawyers";
+import { searchFirms } from "@/lib/db/queries/firms";
+import {
+  MS_PRACTICE_AREAS,
+  MS_SERVICES,
+  MS_STATES,
+  MS_UI,
+  buildHreflangAlternates,
+  buildMsCollectionSchema,
+  buildMsStateDescription,
+  buildMsStateTitle,
+  formatMsNumber,
+  getMsCitiesForState,
+  getMsStateBySlug,
+  msNotFound,
+} from "@/lib/i18n/ms";
+import { resolvePaginationState } from "@/lib/search/search-params";
+import { badge, card, cardInteractive } from "@/lib/ui";
+import { formatPersonName } from "@/lib/utils/name-format";
+import { isHubPageIndexable } from "@/lib/utils/seo";
+import MsBreadcrumbs from "../../_components/MsBreadcrumbs.astro";
+import MsFaqSection from "../../_components/MsFaqSection.astro";
+import MsFirmCard from "../../_components/MsFirmCard.astro";
+import MsHead from "../../_components/MsHead.astro";
+import MsLawyerCard from "../../_components/MsLawyerCard.astro";
+import MsLocaleNav from "../../_components/MsLocaleNav.astro";
+import MsPagination from "../../_components/MsPagination.astro";
+
+const stateSlug = Astro.params.state ?? "";
+const state = getMsStateBySlug(stateSlug);
+if (!state) return msNotFound(Astro);
+
+const BASE_PATH = `/ms/peguam/lokasi/${state.slug}`;
+const EN_BASE_PATH = `/lawyers/location/${state.slug}`;
+const LIMIT = 20;
+
+const rawPage = Astro.url.searchParams.get("page");
+const prePage = resolvePaginationState(BASE_PATH, rawPage, 500);
+
+let lawyersResult = {
+  lawyers: [] as Awaited<ReturnType<typeof getLawyersByLocation>>["lawyers"],
+  total: 0,
+  page: prePage.page,
+  totalPages: 0,
+  hasMore: false,
+};
+let localFirms: Awaited<ReturnType<typeof searchFirms>>["firms"] = [];
+let totalFirms = 0;
+let queryFailed = false;
+
+try {
+  const [lRes, fRes] = await Promise.all([
+    getLawyersByLocation(state.dbName, undefined, LIMIT, prePage.page),
+    searchFirms({ state: state.dbName, sort: "lawyers", page: 1, limit: 6 }),
+  ]);
+  lawyersResult = lRes;
+  localFirms = fRes.firms;
+  totalFirms = fRes.total;
+} catch {
+  // Fail closed when count query errors
+  queryFailed = true;
+}
+
+const pagination = resolvePaginationState(BASE_PATH, rawPage, lawyersResult.totalPages);
+const indexable = !queryFailed && !pagination.isOutOfRange && isHubPageIndexable(lawyersResult.total);
+const canonicalPath = pagination.canonicalPath;
+const enCanonicalPath =
+  !pagination.isOutOfRange && pagination.page > 1
+    ? `${EN_BASE_PATH}?page=${pagination.page}`
+    : EN_BASE_PATH;
+
+const title = buildMsStateTitle(state, lawyersResult.total, pagination.page);
+const description = buildMsStateDescription(state, lawyersResult.total);
+const cities = getMsCitiesForState(state.slug);
+const otherStates = MS_STATES.filter((s) => s.slug !== state.slug);
+
+const collectionSchema = buildMsCollectionSchema({
+  name: `Peguam di ${state.msName}, Malaysia`,
+  description,
+  path: canonicalPath,
+  total: lawyersResult.total,
+  startPosition: (pagination.page - 1) * LIMIT + 1,
+  items: lawyersResult.lawyers.map((lawyer) => ({
+    name: formatPersonName(lawyer.name),
+    path: `/lawyers/${lawyer.slug}`,
+  })),
+});
+---
+
+<BaseLayout title={title} description={description} canonical={canonicalPath} noindex={!indexable}>
+  <Fragment slot="head">
+    <MsHead
+      enPath={enCanonicalPath}
+      msPath={canonicalPath}
+      alternates={buildHreflangAlternates(enCanonicalPath, canonicalPath)}
+      jsonLd={collectionSchema}
+    />
+  </Fragment>
+
+  <MsLocaleNav currentPath={BASE_PATH} enPath={EN_BASE_PATH} />
+
+  <div class="container mx-auto max-w-6xl px-4 py-8">
+    <MsBreadcrumbs
+      items={[
+        { label: "Peguam", href: "/ms/peguam" },
+        { label: "Lokasi", href: "/ms/peguam/lokasi" },
+        { label: state.msName, href: BASE_PATH },
+      ]}
+    />
+
+    <header class="max-w-3xl">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class={badge("secondary")}>{state.region}</span>
+        {lawyersResult.total > 0 && <span class={badge("outline")}>{MS_UI.lawyersCount(lawyersResult.total)}</span>}
+        {totalFirms > 0 && <span class={badge("outline")}>{MS_UI.firmsCount(totalFirms)}</span>}
+      </div>
+      <h1 class="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
+        Peguam &amp; Firma Guaman di {state.msName}
+      </h1>
+      <p class="mt-3 text-base leading-relaxed text-muted-foreground">{state.intro}</p>
+    </header>
+
+    <section class="mt-6 grid gap-4 md:grid-cols-2">
+      <div class={`${card} p-5`}>
+        <h2 class="flex items-center gap-2 text-sm font-semibold text-foreground">
+          <Icon name="Landmark" class="size-4 text-primary" />
+          Mahkamah &amp; Bidang Kuasa Tempatan
+        </h2>
+        <p class="mt-2 text-sm leading-relaxed text-muted-foreground">{state.courtSummary}</p>
+      </div>
+      <div class={`${card} p-5`}>
+        <h2 class="flex items-center gap-2 text-sm font-semibold text-foreground">
+          <Icon name="Scale" class="size-4 text-primary" />
+          Badan Profesional Guaman
+        </h2>
+        <p class="mt-2 text-sm font-medium text-foreground">{state.barCommittee}</p>
+        <p class="mt-1 text-xs text-muted-foreground">
+          Pastikan peguam yang dilantik memegang Sijil Amalan semasa yang sah bagi bidang kuasa negeri ini.
+        </p>
+      </div>
+    </section>
+
+    {
+      cities.length > 0 && (
+        <section class={`${card} mt-6 p-5`}>
+          <h2 class="text-base font-semibold">Bandar Utama di {state.msName}</h2>
+          <div class="mt-3 flex flex-wrap gap-2">
+            {cities.map((city) => (
+              <a
+                href={`/ms/peguam/lokasi/${state.slug}/${city.slug}`}
+                class="rounded-md border bg-background px-3 py-1.5 text-xs font-medium transition-colors hover:border-primary hover:text-primary"
+              >
+                Peguam di {city.msName}
+              </a>
+            ))}
+          </div>
+        </section>
+      )
+    }
+
+    <section class="mt-8" aria-labelledby="ms-state-lawyers-heading">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="ms-state-lawyers-heading" class="text-xl font-bold tracking-tight">
+          Senarai Peguam Berdaftar di {state.msName}
+        </h2>
+        <p class="text-sm text-muted-foreground">
+          {
+            lawyersResult.total > 0
+              ? `Jumlah ${formatMsNumber(lawyersResult.total)} peguam berdaftar`
+              : "Tiada rekod peguam ditemui buat masa ini."
+          }
+        </p>
+      </div>
+
+      {
+        lawyersResult.lawyers.length > 0 ? (
+          <div class="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {lawyersResult.lawyers.map((lawyer) => <MsLawyerCard lawyer={lawyer} />)}
+          </div>
+        ) : (
+          <div class={`${card} mt-4 p-8 text-center text-sm text-muted-foreground`}>
+            Tiada peguam aktif ditemui di {state.msName} buat masa ini. Cuba semak{" "}
+            <a href="/ms/peguam" class="font-medium text-primary hover:underline">direktori penuh peguam Malaysia</a>.
+          </div>
+        )
+      }
+
+      <MsPagination basePath={BASE_PATH} page={pagination.page} totalPages={lawyersResult.totalPages} />
+    </section>
+
+    {
+      localFirms.length > 0 && (
+        <section class="mt-12 border-t pt-8">
+          <div class="flex flex-wrap items-end justify-between gap-2">
+            <h2 class="text-xl font-bold tracking-tight">Firma Guaman di {state.msName}</h2>
+            <a href={`/ms/firma?state=${state.slug}`} class="text-sm font-medium text-primary hover:underline">
+              Lihat semua firma di {state.msName} &rarr;
+            </a>
+          </div>
+          <div class="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {localFirms.map((firm) => <MsFirmCard firm={firm} />)}
+          </div>
+        </section>
+      )
+    }
+
+    <section class="mt-12 grid gap-6 border-t pt-8 md:grid-cols-2">
+      <div class={`${card} p-5`}>
+        <h2 class="text-base font-semibold">Perkhidmatan Guaman Khas di {state.msName}</h2>
+        <ul class="mt-3 space-y-2 text-sm">
+          {
+            MS_SERVICES.map((svc) => (
+              <li>
+                <a
+                  href={`/ms/peguam/perkhidmatan/${svc.msSlug}/${state.slug}`}
+                  class="text-primary hover:underline"
+                >
+                  {svc.searchLead} di {state.msName}
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+
+      <div class={`${card} p-5`}>
+        <h2 class="text-base font-semibold">Bidang Undang-Undang Popular</h2>
+        <div class="mt-3 flex flex-wrap gap-2">
+          {
+            MS_PRACTICE_AREAS.slice(0, 10).map((area) => (
+              <a
+                href={`/ms/peguam/bidang/${area.msSlug}`}
+                class="rounded-md border px-2.5 py-1 text-xs font-medium hover:border-primary hover:text-primary"
+              >
+                {area.msName}
+              </a>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+
+    <section class="mt-12 max-w-3xl space-y-4 border-t pt-8">
+      <h2 class="text-2xl font-bold tracking-tight">Panduan Melantik Peguam di {state.msName}</h2>
+      {state.guideParagraphs.map((para) => <p class="text-sm leading-relaxed text-muted-foreground">{para}</p>)}
+    </section>
+
+    <MsFaqSection title={`Soalan Lazim Peguam di ${state.msName}`} faqs={state.faqs} />
+
+    <section class="mt-10 border-t pt-6">
+      <h2 class="text-sm font-semibold text-foreground">Negeri Lain di Malaysia</h2>
+      <div class="mt-3 flex flex-wrap gap-2">
+        {
+          otherStates.map((other) => (
+            <a
+              href={`/ms/peguam/lokasi/${other.slug}`}
+              class={`${cardInteractive} px-3 py-1.5 text-xs font-medium`}
+            >
+              {other.msName}
+            </a>
+          ))
+        }
+      </div>
+    </section>
+
+    <p class="mt-8 text-xs leading-relaxed text-muted-foreground">{MS_UI.neutralDisclaimer}</p>
+  </div>
+</BaseLayout>

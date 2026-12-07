@@ -1,0 +1,60 @@
+---
+import Icon from "@/components/Icon.astro";
+import { MS_UI } from "@/lib/i18n/ms";
+import { badge, cardInteractive } from "@/lib/ui";
+import { formatFirmName } from "@/lib/utils/name-format";
+import type { FirmCardData } from "@/lib/db/queries/firms";
+
+interface Props {
+  firm: FirmCardData;
+}
+
+const { firm } = Astro.props;
+const displayName = formatFirmName(firm.name);
+const place = [firm.city, firm.state].filter(Boolean).join(", ");
+const avgYears =
+  typeof firm.avgYearsExperience === "number" && Number.isFinite(firm.avgYearsExperience)
+    ? Math.round(firm.avgYearsExperience)
+    : null;
+---
+
+<article class={`${cardInteractive} flex flex-col justify-between p-5`}>
+  <div>
+    <div class="flex items-start justify-between gap-2">
+      <h3 class="text-base font-semibold leading-snug text-foreground">
+        <a href={`/firms/${firm.slug}`} class="hover:text-primary hover:underline">
+          {displayName}
+        </a>
+      </h3>
+      {firm.lawyerCount > 0 && <span class={badge("secondary")}>{MS_UI.lawyersCount(firm.lawyerCount)}</span>}
+    </div>
+
+    {
+      place && (
+        <p class="mt-2 inline-flex items-center gap-1 text-xs text-muted-foreground">
+          <Icon name="MapPin" class="size-3.5 shrink-0" />
+          {place}
+        </p>
+      )
+    }
+
+    {
+      firm.address && (
+        <p class="mt-2 line-clamp-2 text-xs text-muted-foreground">{firm.address}</p>
+      )
+    }
+  </div>
+
+  <div class="mt-4 flex items-center justify-between border-t pt-3">
+    <span class="text-xs text-muted-foreground">
+      {avgYears !== null && avgYears > 0 ? `Purata ${avgYears} tahun di Majlis Peguam` : "Firma Guaman Berdaftar"}
+    </span>
+    <a
+      href={`/firms/${firm.slug}`}
+      class="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+    >
+      {MS_UI.viewFirm}
+      <Icon name="ArrowRight" class="size-3.5" />
+    </a>
+  </div>
+</article>

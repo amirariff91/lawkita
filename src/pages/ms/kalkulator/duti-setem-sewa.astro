@@ -1,0 +1,260 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Icon from "@/components/Icon.astro";
+import {
+  MS_UI,
+  buildMsCalculatorSchema,
+  formatMsIsoDate,
+  formatMsTenancyTermLabel,
+  getMsCalculatorByMsSlug,
+} from "@/lib/i18n/ms";
+import { formatRM } from "@/lib/tools/format";
+import { MINIMUM_DUTY, TENANCY, VERIFIED_ON } from "@/lib/tools/rates";
+import { tenancyRateFor, tenancyStampDuty } from "@/lib/tools/stamp-duty";
+import { badge, card, input, label } from "@/lib/ui";
+import MsBreadcrumbs from "../_components/MsBreadcrumbs.astro";
+import MsFaqSection from "../_components/MsFaqSection.astro";
+import MsHead from "../_components/MsHead.astro";
+import MsLocaleNav from "../_components/MsLocaleNav.astro";
+
+const calc = getMsCalculatorByMsSlug("duti-setem-sewa")!;
+const defaultRent = 2_000;
+const defaultMonths = 24;
+const initial = tenancyStampDuty({ monthlyRent: defaultRent, termMonths: defaultMonths });
+const initialAnnualRent = defaultRent * 12;
+const initialUnits = Math.ceil(initialAnnualRent / TENANCY.unit);
+const initialRate = tenancyRateFor(defaultMonths);
+---
+
+<BaseLayout title={calc.metaTitle} description={calc.description} canonical={calc.msPath}>
+  <Fragment slot="head">
+    <MsHead enPath={calc.enPath} msPath={calc.msPath} jsonLd={buildMsCalculatorSchema(calc)} />
+  </Fragment>
+
+  <MsLocaleNav currentPath={calc.msPath} enPath={calc.enPath} />
+
+  <div class="container mx-auto max-w-5xl px-4 py-8">
+    <MsBreadcrumbs
+      items={[
+        { label: "Kalkulator", href: "/ms/kalkulator" },
+        { label: "Duti Setem Perjanjian Sewa", href: calc.msPath },
+      ]}
+    />
+
+    <header class="max-w-3xl">
+      <span class={badge("secondary")}>
+        Disahkan pada {formatMsIsoDate(VERIFIED_ON)} · Akta Kewangan 2024 (LHDN)
+      </span>
+      <h1 class="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">{calc.name}</h1>
+      <p class="mt-3 rounded-xl border bg-muted/40 p-4 text-sm leading-relaxed text-foreground">
+        {calc.directAnswer}
+      </p>
+    </header>
+
+    <section class="mt-8 grid gap-6 lg:grid-cols-12" aria-label="Kalkulator Duti Setem Sewa">
+      <div class={`${card} space-y-5 p-6 lg:col-span-5`}>
+        <div>
+          <label for="ms-tenancy-rent" class={label}>Sewa Bulanan (RM)</label>
+          <p class="mt-1 text-xs text-muted-foreground">
+            Sewa tetap bulanan seperti dinyatakan dalam perjanjian sewa.
+          </p>
+          <input
+            id="ms-tenancy-rent"
+            type="text"
+            inputmode="decimal"
+            value="2,000"
+            class={`${input} mt-2`}
+            autocomplete="off"
+          />
+        </div>
+
+        <div>
+          <label for="ms-tenancy-months" class={label}>Tempoh Sewaan (Bulan)</label>
+          <input
+            id="ms-tenancy-months"
+            type="number"
+            min="1"
+            max="360"
+            step="1"
+            value="24"
+            class={`${input} mt-2`}
+          />
+          <div class="mt-2 flex flex-wrap gap-1.5">
+            {
+              [
+                { months: 6, text: "6 bulan" },
+                { months: 12, text: "1 tahun" },
+                { months: 24, text: "2 tahun" },
+                { months: 36, text: "3 tahun" },
+                { months: 60, text: "5 tahun" },
+              ].map((preset) => (
+                <button
+                  type="button"
+                  data-term-preset={preset.months}
+                  class="rounded-md border bg-background px-2.5 py-1 text-xs font-medium hover:border-primary hover:text-primary"
+                >
+                  {preset.text}
+                </button>
+              ))
+            }
+          </div>
+        </div>
+
+        <p id="ms-tenancy-error" class="hidden rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive" role="alert"></p>
+      </div>
+
+      <div class={`${card} p-6 lg:col-span-7`} aria-live="polite">
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div class="rounded-lg border bg-muted/30 p-4">
+            <p class="text-xs text-muted-foreground">Sewa Tahunan (Disetahunkan)</p>
+            <p id="ms-tenancy-annual" class="mt-1 text-xl font-bold text-foreground">
+              {formatRM(initialAnnualRent)}
+            </p>
+          </div>
+          <div class="rounded-lg border border-primary/30 bg-primary/5 p-4">
+            <p class="text-xs font-medium text-primary">Anggaran Duti Setem (Salinan Asal)</p>
+            <p id="ms-tenancy-total" class="mt-1 text-2xl font-bold text-primary">
+              {formatRM(initial.total)}
+            </p>
+          </div>
+        </div>
+
+        <div class="mt-6 rounded-lg border bg-muted/20 p-4 text-xs leading-relaxed">
+          <p class="font-semibold text-foreground">Cara Pengiraan</p>
+          <p id="ms-tenancy-formula" class="mt-1.5 text-muted-foreground">
+            Sewa tahunan {formatRM(initialAnnualRent)} = {initialUnits} unit × RM250 (dibundarkan ke atas) × RM{initialRate} bagi tempoh {defaultMonths} bulan = {formatRM(initial.total)}.
+          </p>
+          <p id="ms-tenancy-min-note" class="mt-1.5 hidden text-muted-foreground">
+            Duti minimum berkanun sebanyak {formatRM(MINIMUM_DUTY.amount)} (Seksyen 36CB Akta Setem 1949) telah digunakan.
+          </p>
+          <p class="mt-2 text-muted-foreground">
+            Salinan pendua (duplicate copy) bagi pihak kedua biasanya dikenakan duti setem RM10 setiap salinan di LHDN.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="mt-10 grid gap-6 md:grid-cols-2">
+      <div class={`${card} p-5`}>
+        <h2 class="text-base font-semibold">Jadual Kadar Duti Setem Perjanjian Sewa (LHDN)</h2>
+        <p class="mt-1 text-xs text-muted-foreground">
+          {TENANCY.legalBasis} · Berkuat kuasa {formatMsIsoDate(TENANCY.effectiveFrom)}
+        </p>
+        <div class="mt-3 overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="border-b text-muted-foreground">
+              <tr>
+                <th class="py-2 pr-3 font-medium">Tempoh Sewaan</th>
+                <th class="py-2 text-right font-medium">Kadar bagi setiap RM250 sewa tahunan</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y">
+              {
+                TENANCY.terms.map((term, idx) => {
+                  const prev = idx === 0 ? 0 : (TENANCY.terms[idx - 1]?.maxMonths ?? 0);
+                  return (
+                    <tr>
+                      <td class="py-2 pr-3">{formatMsTenancyTermLabel(prev, term.maxMonths)}</td>
+                      <td class="py-2 text-right font-medium">RM{term.ratePerUnit}</td>
+                    </tr>
+                  );
+                })
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="mt-2.5 text-xs text-muted-foreground">
+          Pengecualian RM2,400 pertama telah dimansuhkan mulai 1 Januari 2025. Duti minimum: {formatRM(MINIMUM_DUTY.amount)}.
+        </p>
+      </div>
+
+      <div class={`${card} space-y-3 p-5`}>
+        <h2 class="text-base font-semibold">Langkah Penyeteman di Portal LHDN STAMPS</h2>
+        <ol class="list-decimal space-y-2 pl-4 text-xs leading-relaxed text-muted-foreground">
+          <li>Tandatangani perjanjian sewa yang lengkap dengan butiran tuan rumah, penyewa, deposit, dan tempoh.</li>
+          <li>Daftar atau log masuk ke portal rasmi <strong>STAMPS LHDN</strong> dalam tempoh 30 hari dari tarikh tandatangan.</li>
+          <li>Pilih permohonan taksiran bagi surat cara <em>Tenancy / Lease Agreement</em> dan muat naik salinan PDF.</li>
+          <li>Jelaskan bayaran duti setem secara dalam talian dan muat turun Sijil Setem untuk dilampirkan bersama perjanjian.</li>
+        </ol>
+        <p class="pt-1 text-xs text-muted-foreground">
+          Sumber:{" "}
+          <a href={TENANCY.source.url} target="_blank" rel="noopener noreferrer" class="text-primary hover:underline">
+            {TENANCY.source.label}
+          </a>
+        </p>
+      </div>
+    </section>
+
+    <section class={`${card} mt-10 flex flex-col justify-between gap-4 bg-muted/30 p-6 sm:flex-row sm:items-center`}>
+      <div>
+        <h2 class="text-base font-semibold">Ada Pertikaian Sewa atau Perlukan Semakan Perjanjian?</h2>
+        <p class="mt-1 text-sm text-muted-foreground">
+          Hubungi peguam hartanah dan undang-undang sewaan berdaftar di Malaysia melalui direktori LawKita.
+        </p>
+      </div>
+      <a
+        href="/ms/peguam/bidang/property-real-estate"
+        class="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+      >
+        Cari Peguam Hartanah
+        <Icon name="ArrowRight" class="size-4" />
+      </a>
+    </section>
+
+    <MsFaqSection title="Soalan Lazim Duti Setem Perjanjian Sewa" faqs={calc.faqs} emitSchema={false} />
+
+    <p class="mt-8 text-xs leading-relaxed text-muted-foreground">{MS_UI.calculatorDisclaimer}</p>
+  </div>
+</BaseLayout>
+
+<script>
+  import { formatRM, parseAmountInput } from "@/lib/tools/format";
+  import { TENANCY } from "@/lib/tools/rates";
+  import { tenancyRateFor, tenancyStampDuty } from "@/lib/tools/stamp-duty";
+
+  const rentInput = document.getElementById("ms-tenancy-rent") as HTMLInputElement | null;
+  const monthsInput = document.getElementById("ms-tenancy-months") as HTMLInputElement | null;
+  const errorBox = document.getElementById("ms-tenancy-error");
+  const annualEl = document.getElementById("ms-tenancy-annual");
+  const totalEl = document.getElementById("ms-tenancy-total");
+  const formulaEl = document.getElementById("ms-tenancy-formula");
+  const minNoteEl = document.getElementById("ms-tenancy-min-note");
+
+  function render() {
+    if (!rentInput || !monthsInput) return;
+    const monthlyRent = parseAmountInput(rentInput.value);
+    const termMonths = Number.parseInt(monthsInput.value, 10);
+
+    if (monthlyRent === null || !Number.isInteger(termMonths) || termMonths <= 0 || termMonths > 600) {
+      if (errorBox) {
+        errorBox.textContent = "Sila masukkan sewa bulanan dan tempoh sewaan (dalam bilangan bulan bulat) yang sah.";
+        errorBox.classList.remove("hidden");
+      }
+      return;
+    }
+
+    errorBox?.classList.add("hidden");
+    const res = tenancyStampDuty({ monthlyRent, termMonths });
+    const annualRent = Math.round(monthlyRent * 12 * 100) / 100;
+    const units = Math.ceil(annualRent / TENANCY.unit);
+    const rate = tenancyRateFor(termMonths);
+
+    if (annualEl) annualEl.textContent = formatRM(annualRent);
+    if (totalEl) totalEl.textContent = formatRM(res.total);
+    if (formulaEl) {
+      formulaEl.textContent = `Sewa tahunan ${formatRM(annualRent)} = ${units} unit × RM${TENANCY.unit} (dibundarkan ke atas) × RM${rate} bagi tempoh ${termMonths} bulan = ${formatRM(res.total)}.`;
+    }
+    minNoteEl?.classList.toggle("hidden", !res.minimumApplied);
+  }
+
+  rentInput?.addEventListener("input", render);
+  monthsInput?.addEventListener("input", render);
+
+  document.querySelectorAll<HTMLButtonElement>("[data-term-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (!monthsInput) return;
+      monthsInput.value = btn.dataset.termPreset ?? "12";
+      render();
+    });
+  });
+</script>

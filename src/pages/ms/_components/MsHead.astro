@@ -1,0 +1,28 @@
+---
+/**
+ * Emits Bahasa Malaysia (ms-MY) language signals, reciprocal hreflang tags,
+ * and optional structured data into BaseLayout's `head` slot.
+ *
+ * Integration note: BaseLayout.astro is owned by `seo-core`. Once BaseLayout
+ * supports `lang?: string` and `hreflang?: HreflangAlternate[]` props, these
+ * pages can pass `lang="ms-MY"` directly to BaseLayout as well.
+ */
+import JsonLd from "@/components/JsonLd.astro";
+import { MS_LOCALE, buildHreflangAlternates, type HreflangAlternate } from "@/lib/i18n/ms";
+
+interface Props {
+  enPath: string;
+  msPath: string;
+  alternates?: HreflangAlternate[];
+  jsonLd?: Record<string, unknown> | Record<string, unknown>[];
+}
+
+const { enPath, msPath, alternates, jsonLd } = Astro.props;
+const links = alternates ?? buildHreflangAlternates(enPath, msPath);
+const schemas = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
+---
+
+<meta http-equiv="content-language" content={MS_LOCALE} />
+<meta property="og:locale:alternate" content="ms_MY" />
+{links.map((alt) => <link rel="alternate" hreflang={alt.lang} href={alt.href} />)}
+{schemas.map((data) => <JsonLd data={data} />)}

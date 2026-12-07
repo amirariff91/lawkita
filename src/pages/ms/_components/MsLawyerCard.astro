@@ -1,0 +1,117 @@
+---
+import Icon from "@/components/Icon.astro";
+import { MS_UI, translatePracticeAreaName } from "@/lib/i18n/ms";
+import { badge, cardInteractive, initials } from "@/lib/ui";
+import { safeImageUrl } from "@/lib/utils/json-ld";
+import { formatFirmName, formatPersonName } from "@/lib/utils/name-format";
+import type { LawyerCardData } from "@/types/lawyer";
+
+interface Props {
+  lawyer: LawyerCardData & { address?: string | null; phone?: string | null };
+}
+
+const { lawyer } = Astro.props;
+const displayName = formatPersonName(lawyer.name);
+const displayFirm = lawyer.firmName ? formatFirmName(lawyer.firmName) : null;
+const photoUrl = safeImageUrl(lawyer.photo);
+const place = [lawyer.city, lawyer.state].filter(Boolean).join(", ");
+const areas = (lawyer.practiceAreas ?? []).slice(0, 3);
+---
+
+<article class={`${cardInteractive} flex flex-col justify-between p-5`}>
+  <div>
+    <div class="flex items-start gap-3.5">
+      {
+        photoUrl ? (
+          <img
+            src={photoUrl}
+            alt={`Foto profil ${displayName}`}
+            width="48"
+            height="48"
+            loading="lazy"
+            class="size-12 shrink-0 rounded-full border object-cover"
+          />
+        ) : (
+          <div
+            class="flex size-12 shrink-0 items-center justify-center rounded-full border bg-secondary text-sm font-semibold text-secondary-foreground"
+            aria-hidden="true"
+          >
+            {initials(displayName)}
+          </div>
+        )
+      }
+      <div class="min-w-0 flex-1">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <h3 class="text-base font-semibold leading-snug text-foreground">
+            <a href={`/lawyers/${lawyer.slug}`} class="hover:text-primary hover:underline">
+              {displayName}
+            </a>
+          </h3>
+          {
+            lawyer.isVerified && (
+              <span class={badge("success")}>
+                <Icon name="BadgeCheck" class="size-3.5" />
+                {MS_UI.verifiedBadge}
+              </span>
+            )
+          }
+        </div>
+        {displayFirm && <p class="mt-0.5 truncate text-sm text-muted-foreground">{displayFirm}</p>}
+      </div>
+    </div>
+
+    <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      {
+        place && (
+          <span class="inline-flex items-center gap-1">
+            <Icon name="MapPin" class="size-3.5 shrink-0" />
+            {place}
+          </span>
+        )
+      }
+      {
+        typeof lawyer.yearsAtBar === "number" && lawyer.yearsAtBar > 0 && (
+          <span class="inline-flex items-center gap-1">
+            <Icon name="Briefcase" class="size-3.5 shrink-0" />
+            {MS_UI.yearsAtBar(lawyer.yearsAtBar)}
+          </span>
+        )
+      }
+    </div>
+
+    {
+      lawyer.address && (
+        <p class="mt-2 line-clamp-2 text-xs text-muted-foreground">{lawyer.address}</p>
+      )
+    }
+    {
+      lawyer.phone && (
+        <p class="mt-1 inline-flex items-center gap-1 text-xs font-medium text-foreground">
+          <Icon name="Phone" class="size-3.5 text-muted-foreground" />
+          {lawyer.phone}
+        </p>
+      )
+    }
+
+    {
+      areas.length > 0 && (
+        <div class="mt-3 flex flex-wrap gap-1.5">
+          {areas.map((area) => (
+            <span class={badge("secondary")}>{translatePracticeAreaName(area)}</span>
+          ))}
+        </div>
+      )
+    }
+  </div>
+
+  <div class="mt-4 flex items-center justify-between border-t pt-3">
+    <span class="text-xs text-muted-foreground">{MS_UI.activeBarStatus}</span>
+    <a
+      href={`/lawyers/${lawyer.slug}`}
+      class="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+    >
+      {MS_UI.viewProfile}
+      <Icon name="ArrowRight" class="size-3.5" />
+    </a>
+  </div>
+</article>

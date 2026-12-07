@@ -1,0 +1,135 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Icon from "@/components/Icon.astro";
+import { cached } from "@/lib/cache";
+import { getCredentialHubCountsForPlace } from "@/lib/db/queries/credential-hubs";
+import {
+  MS_SERVICES,
+  MS_STATES,
+  MS_UI,
+  buildMsCollectionSchema,
+  fitMsDescription,
+  formatMsNumber,
+} from "@/lib/i18n/ms";
+import { badge, card, cardInteractive } from "@/lib/ui";
+import { isCredentialHubIndexable } from "@/lib/utils/credential-hub-seo";
+import MsBreadcrumbs from "../../_components/MsBreadcrumbs.astro";
+import MsHead from "../../_components/MsHead.astro";
+import MsLocaleNav from "../../_components/MsLocaleNav.astro";
+
+const BASE_PATH = "/ms/peguam/perkhidmatan";
+const EN_BASE_PATH = "/lawyers/services";
+
+let counts: Record<string, number> = {};
+let queryFailed = false;
+
+try {
+  counts = await cached("ms:services:national-counts", 900, () => getCredentialHubCountsForPlace());
+} catch {
+  queryFailed = true;
+}
+
+const nationalTotal = Object.values(counts).reduce((sum, n) => sum + n, 0);
+const indexable = !queryFailed && isCredentialHubIndexable("index", nationalTotal);
+
+const title = "Pesuruhjaya Sumpah, Notari Awam & Peguam Syarie";
+const description = fitMsDescription(
+  "Cari Pesuruhjaya Sumpah, Notari Awam, Peguam Syarie, Peguam Bantuan Guaman (YBGK) dan Pengantara bertauliah di seluruh Malaysia mengikut negeri."
+);
+
+const collectionSchema = buildMsCollectionSchema({
+  name: "Perkhidmatan Guaman & Lantikan Khas Malaysia",
+  description,
+  path: BASE_PATH,
+  total: MS_SERVICES.length,
+  items: MS_SERVICES.map((svc) => ({
+    name: svc.msName,
+    path: `/ms/peguam/perkhidmatan/${svc.msSlug}`,
+  })),
+});
+---
+
+<BaseLayout title={title} description={description} canonical={BASE_PATH} noindex={!indexable}>
+  <Fragment slot="head">
+    <MsHead enPath={EN_BASE_PATH} msPath={BASE_PATH} jsonLd={collectionSchema} />
+  </Fragment>
+
+  <MsLocaleNav currentPath={BASE_PATH} enPath={EN_BASE_PATH} />
+
+  <div class="container mx-auto max-w-6xl px-4 py-8">
+    <MsBreadcrumbs
+      items={[
+        { label: "Peguam", href: "/ms/peguam" },
+        { label: "Perkhidmatan Khas", href: BASE_PATH },
+      ]}
+    />
+
+    <header class="max-w-3xl">
+      <h1 class="text-3xl font-bold tracking-tight sm:text-4xl">
+        Pesuruhjaya Sumpah, Notari Awam, Peguam Syarie &amp; Bantuan Guaman
+      </h1>
+      <p class="mt-3 text-base leading-relaxed text-muted-foreground">
+        Cari peguam berdaftar di Malaysia yang memegang tauliah dan lantikan khas seperti Pesuruhjaya Sumpah,
+        Notari Awam, Peguam Syarie, panel Yayasan Bantuan Guaman Kebangsaan (YBGK), dan Pengantara bertauliah.
+      </p>
+    </header>
+
+    <div class="mt-8 grid gap-5 md:grid-cols-2">
+      {
+        MS_SERVICES.map((svc) => {
+          const svcCount = counts[svc.enSlug] ?? 0;
+          return (
+            <section class={`${card} flex flex-col justify-between p-6`}>
+              <div>
+                <div class="flex items-start justify-between gap-2">
+                  <h2 class="text-xl font-semibold">
+                    <a
+                      href={`/ms/peguam/perkhidmatan/${svc.msSlug}`}
+                      class="hover:text-primary hover:underline"
+                    >
+                      {svc.msName}
+                    </a>
+                  </h2>
+                  {svcCount > 0 && <span class={badge("secondary")}>{formatMsNumber(svcCount)} peguam</span>}
+                </div>
+                <p class="mt-2.5 text-sm leading-relaxed text-muted-foreground">{svc.summary}</p>
+                <div class="mt-4 flex flex-wrap gap-1.5">
+                  {MS_STATES.slice(0, 6).map((st) => (
+                    <a
+                      href={`/ms/peguam/perkhidmatan/${svc.msSlug}/${st.slug}`}
+                      class="rounded border px-2 py-0.5 text-xs text-muted-foreground hover:border-primary hover:text-primary"
+                    >
+                      {st.msName}
+                    </a>
+                  ))}
+                </div>
+              </div>
+
+              <div class="mt-5 border-t pt-3">
+                <a
+                  href={`/ms/peguam/perkhidmatan/${svc.msSlug}`}
+                  class="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+                >
+                  Lihat senarai {svc.searchLead}
+                  <Icon name="ArrowRight" class="size-4" />
+                </a>
+              </div>
+            </section>
+          );
+        })
+      }
+    </div>
+
+    <section class={`${cardInteractive} mt-10 bg-muted/30 p-6`}>
+      <h2 class="text-base font-semibold">Perlukan Anggaran Kos Guaman atau Duti Setem?</h2>
+      <p class="mt-1 text-sm text-muted-foreground">
+        Gunakan kalkulator percuma kami untuk mengira duti setem MOT, yuran guaman SRO 2023, dan duti setem perjanjian sewa.
+      </p>
+      <a href="/ms/kalkulator" class="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+        Buka Kalkulator LawKita <Icon name="ArrowRight" class="size-4" />
+      </a>
+    </section>
+
+    <p class="mt-8 text-xs leading-relaxed text-muted-foreground">{MS_UI.neutralDisclaimer}</p>
+  </div>
+</BaseLayout>
