@@ -1,8 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { PgDialect } from "drizzle-orm/pg-core";
+import { summariseCredentialHubCounts } from "@/lib/lawyers/credential-hubs";
 import {
+  buildBankPanelCountsSql,
+  buildHubsEntriesFromSnapshot,
+  buildLanguageCountsSql,
+  buildMsHubsEntriesFromSnapshot,
   buildSitemapIndexEntries,
+  buildStaticEntriesFromData,
   escapeXml,
   formatLastmod,
   isFirmIndexable,
@@ -11,6 +18,7 @@ import {
   renderUrlSetXml,
   SITEMAP_SHARD_SIZE,
   slugifyTaxonomyLabel,
+  type HubCountsSnapshot,
   type SitemapUrlEntry,
 } from "./sitemap";
 import { buildLlmsTxt, buildPricingMd, buildRobotsTxt } from "./discovery";
@@ -138,6 +146,97 @@ describe("sharded sitemap index & XML rendering", () => {
     expect(slugifyTaxonomyLabel("Hong Leong Bank")).toBe("hong-leong-bank");
     expect(slugifyTaxonomyLabel("Bahasa Melayu")).toBe("bahasa-melayu");
     expect(slugifyTaxonomyLabel("RHB & Co")).toBe("rhb-and-co");
+  });
+
+  test("bank-panel and language unnest SQL uses LATERAL unnest in FROM (valid PG 10+, never SRF in SELECT/GROUP BY)", () => {
+    const dialect = new PgDialect();
+    const bankSql = dialect.sqlToQuery(buildBankPanelCountsSql()).sql;
+    const langSql = dialect.sqlToQuery(buildLanguageCountsSql()).sql;
+
+    for (const query of [bankSql, langSql]) {
+      expect(query).toMatch(/CROSS JOIN LATERAL unnest\(/i);
+      const [selectPart] = query.split(/\bFROM\b/i);
+      expect(selectPart).not.toMatch(/unnest\(/i);
+      const groupByPart = query.split(/\bGROUP BY\b/i)[1] ?? "";
+      expect(groupByPart).not.toMatch(/unnest\(/i);
+      expect(groupByPart).not.toMatch(/\bGROUP BY\s+1\b/i);
+    }
+  });
+
+  test("xhtml:link hreflang alternates are 100% bidirectional between static+hubs and ms-hubs", () => {
+    const baseUrl = "https://lawkita.com";
+    const now = new Date("2026-11-20T00:00:00Z");
+    const snapshot: HubCountsSnapshot = {
+      stateCounts: new Map([
+        ["Selangor", { count: 250, maxUpdatedAt: now }],
+        ["Perlis", { count: 4, maxUpdatedAt: now }], // below threshold -> excluded from both
+      ]),
+      cityCounts: new Map([
+        ["Selangor|Petaling Jaya", { count: 120, maxUpdatedAt: now }],
+        ["Selangor|Rawang", { count: 5, maxUpdatedAt: now }], // below threshold
+      ]),
+      practiceAreaCounts: new Map([
+        ["family-law", { count: 80, maxUpdatedAt: now }], // L1 -> bilingual
+        ["divorce-separation", { count: 40, maxUpdatedAt: now }], // L2 -> English-only
+      ]),
+      credentialSummary: summariseCredentialHubCounts([
+        {
+          state: "Selangor",
+          city: "Petaling Jaya",
+          counts: { "commissioner-for-oaths": 25, "notary-public": 12 },
+        },
+      ]),
+      bankPanelCounts: [{ bank: "Maybank", state: "Selangor", count: 15, maxUpdatedAt: now }],
+      languageCounts: [{ language: "Mandarin", state: "Selangor", count: 40, maxUpdatedAt: now }],
+      listableMaxUpdatedAt: now,
+    };
+
+    const staticEntries = buildStaticEntriesFromData(baseUrl, [{ slug: "sample-case", updatedAt: now }]);
+    const hubsEntries = buildHubsEntriesFromSnapshot(baseUrl, snapshot);
+    const msEntries = buildMsHubsEntriesFromSnapshot(baseUrl, snapshot);
+
+    const enByLoc = new Map<string, SitemapUrlEntry>();
+    for (const entry of [...staticEntries, ...hubsEntries]) {
+      enByLoc.set(entry.loc, entry);
+    }
+    const msByLoc = new Map<string, SitemapUrlEntry>();
+    for (const entry of msEntries) {
+      msByLoc.set(entry.loc, entry);
+    }
+
+    // Every ms-hubs URL must have reciprocal alternates matching its English partner in static+hubs.
+    expect(msEntries.length).toBeGreaterThan(10);
+    for (const msEntry of msEntries) {
+      expect(msEntry.alternates?.length).toBe(3);
+      const enAlt = msEntry.alternates?.find((a) => a.lang === "en-MY");
+      const msAlt = msEntry.alternates?.find((a) => a.lang === "ms-MY");
+      const defAlt = msEntry.alternates?.find((a) => a.lang === "x-default");
+      expect(msAlt?.href).toBe(msEntry.loc);
+      expect(defAlt?.href).toBe(enAlt?.href);
+      expect(enAlt).toBeDefined();
+
+      const enPartner = enByLoc.get(enAlt!.href);
+      expect(enPartner, `Missing English sitemap partner for ${msEntry.loc} -> ${enAlt!.href}`).toBeDefined();
+      expect(enPartner?.alternates).toEqual(msEntry.alternates);
+    }
+
+    // Every English URL with alternates must point to an existing ms-hubs entry with identical alternates.
+    const enWithAlternates = [...staticEntries, ...hubsEntries].filter((e) => e.alternates?.length);
+    expect(enWithAlternates.length).toBe(msEntries.length);
+    for (const enEntry of enWithAlternates) {
+      const msAlt = enEntry.alternates?.find((a) => a.lang === "ms-MY");
+      const msPartner = msByLoc.get(msAlt!.href);
+      expect(msPartner, `Missing BM sitemap partner for ${enEntry.loc} -> ${msAlt!.href}`).toBeDefined();
+      expect(msPartner?.alternates).toEqual(enEntry.alternates);
+    }
+
+    // English-only hubs (L2 area, city credential, bank panel, language) must NOT emit broken ms-MY alternates.
+    expect(enByLoc.get("https://lawkita.com/lawyers/practice-area/divorce-separation")?.alternates).toBeUndefined();
+    expect(
+      enByLoc.get("https://lawkita.com/lawyers/services/commissioner-for-oaths/selangor/petaling-jaya")?.alternates
+    ).toBeUndefined();
+    expect(enByLoc.get("https://lawkita.com/firms/bank-panel/maybank")?.alternates).toBeUndefined();
+    expect(enByLoc.get("https://lawkita.com/lawyers/language/mandarin")?.alternates).toBeUndefined();
   });
 });
 

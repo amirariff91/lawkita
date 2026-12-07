@@ -250,6 +250,10 @@ const MS_STATIC_PAIRS: readonly MsStaticPair[] = [
   },
 ];
 
+const MS_STATIC_BY_EN_PATH = new Map<string, string>(
+  MS_STATIC_PAIRS.map((pair) => [pair.enPath, pair.msPath])
+);
+
 function buildBilingualAlternates(baseUrl: string, enPath: string, msPath: string): SitemapAlternate[] {
   const enHref = enPath === "/" ? `${baseUrl}/` : `${baseUrl}${enPath}`;
   const msHref = `${baseUrl}${msPath}`;
@@ -258,6 +262,22 @@ function buildBilingualAlternates(baseUrl: string, enPath: string, msPath: strin
     { lang: "ms-MY", href: msHref },
     { lang: "x-default", href: enHref },
   ];
+}
+
+function enCredentialPathToMsPath(enPath: string): string | null {
+  const match = /^\/lawyers\/services\/([^/]+)(?:\/([^/]+))?$/.exec(enPath);
+  if (!match) return null;
+  const [, serviceSlug, stateSlug] = match;
+  return stateSlug
+    ? `/ms/peguam/perkhidmatan/${serviceSlug}/${stateSlug}`
+    : `/ms/peguam/perkhidmatan/${serviceSlug}`;
+}
+
+function toDateOrNull(value: Date | string | null | undefined): Date | null {
+  if (!value) return null;
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
 // ============================================================================
@@ -372,28 +392,49 @@ export async function generateSitemapIndexXml(): Promise<string> {
   return renderSitemapIndexXml(buildSitemapIndexEntries(baseUrl, meta));
 }
 
-async function buildStaticShardEntries(baseUrl: string): Promise<SitemapUrlEntry[]> {
+export function buildStaticEntriesFromData(
+  baseUrl: string,
+  publishedCases: readonly { slug: string; updatedAt: Date | string | null }[] = []
+): SitemapUrlEntry[] {
+  const staticEntry = (
+    path: string,
+    opts: { changefreq: "daily" | "weekly" | "monthly" | "yearly"; priority: number; lastmod?: string }
+  ): SitemapUrlEntry => {
+    const msPath = MS_STATIC_BY_EN_PATH.get(path);
+    return {
+      loc: path === "/" ? `${baseUrl}/` : `${baseUrl}${path}`,
+      lastmod: opts.lastmod,
+      changefreq: opts.changefreq,
+      priority: opts.priority,
+      alternates: msPath ? buildBilingualAlternates(baseUrl, path, msPath) : undefined,
+    };
+  };
+
   const entries: SitemapUrlEntry[] = [
-    { loc: `${baseUrl}/`, changefreq: "daily", priority: 1.0 },
-    { loc: `${baseUrl}/lawyers`, changefreq: "daily", priority: 0.9 },
-    { loc: `${baseUrl}/lawyers/new`, changefreq: "weekly", priority: 0.7 },
-    { loc: `${baseUrl}/lawyers/practice-area`, changefreq: "weekly", priority: 0.8 },
-    { loc: `${baseUrl}/lawyers/location`, changefreq: "weekly", priority: 0.8 },
-    { loc: `${baseUrl}/lawyers/services`, changefreq: "weekly", priority: 0.8 },
-    { loc: `${baseUrl}/lawyers/language`, changefreq: "weekly", priority: 0.7 },
-    { loc: `${baseUrl}/firms`, changefreq: "weekly", priority: 0.8 },
-    { loc: `${baseUrl}/firms/bank-panel`, changefreq: "weekly", priority: 0.7 },
-    { loc: `${baseUrl}/firms/ranked`, changefreq: "weekly", priority: 0.7 },
-    { loc: `${baseUrl}/cases`, changefreq: "weekly", priority: 0.8 },
-    { loc: `${baseUrl}/tools`, lastmod: VERIFIED_ON, changefreq: "monthly", priority: 0.8 },
-    { loc: `${baseUrl}/guides`, lastmod: VERIFIED_ON, changefreq: "monthly", priority: 0.8 },
-    { loc: `${baseUrl}/statutes`, lastmod: VERIFIED_ON, changefreq: "monthly", priority: 0.8 },
-    { loc: `${baseUrl}/reports/malaysian-bar-2026`, lastmod: VERIFIED_ON, changefreq: "monthly", priority: 0.8 },
-    { loc: `${baseUrl}/about`, changefreq: "monthly", priority: 0.5 },
-    { loc: `${baseUrl}/contact`, changefreq: "monthly", priority: 0.5 },
-    { loc: `${baseUrl}/pricing`, changefreq: "monthly", priority: 0.6 },
-    { loc: `${baseUrl}/privacy`, changefreq: "yearly", priority: 0.3 },
-    { loc: `${baseUrl}/terms`, changefreq: "yearly", priority: 0.3 },
+    staticEntry("/", { changefreq: "daily", priority: 1.0 }),
+    staticEntry("/lawyers", { changefreq: "daily", priority: 0.9 }),
+    staticEntry("/lawyers/new", { changefreq: "weekly", priority: 0.7 }),
+    staticEntry("/lawyers/practice-area", { changefreq: "weekly", priority: 0.8 }),
+    staticEntry("/lawyers/location", { changefreq: "weekly", priority: 0.8 }),
+    staticEntry("/lawyers/services", { changefreq: "weekly", priority: 0.8 }),
+    staticEntry("/lawyers/language", { changefreq: "weekly", priority: 0.7 }),
+    staticEntry("/firms", { changefreq: "weekly", priority: 0.8 }),
+    staticEntry("/firms/bank-panel", { changefreq: "weekly", priority: 0.7 }),
+    staticEntry("/firms/ranked", { changefreq: "weekly", priority: 0.7 }),
+    staticEntry("/cases", { changefreq: "weekly", priority: 0.8 }),
+    staticEntry("/tools", { lastmod: VERIFIED_ON, changefreq: "monthly", priority: 0.8 }),
+    staticEntry("/guides", { lastmod: VERIFIED_ON, changefreq: "monthly", priority: 0.8 }),
+    staticEntry("/statutes", { lastmod: VERIFIED_ON, changefreq: "monthly", priority: 0.8 }),
+    staticEntry("/reports/malaysian-bar-2026", {
+      lastmod: VERIFIED_ON,
+      changefreq: "monthly",
+      priority: 0.8,
+    }),
+    staticEntry("/about", { changefreq: "monthly", priority: 0.5 }),
+    staticEntry("/contact", { changefreq: "monthly", priority: 0.5 }),
+    staticEntry("/pricing", { changefreq: "monthly", priority: 0.6 }),
+    staticEntry("/privacy", { changefreq: "yearly", priority: 0.3 }),
+    staticEntry("/terms", { changefreq: "yearly", priority: 0.3 }),
   ];
 
   const toolPaths = new Set<string>([
@@ -401,12 +442,7 @@ async function buildStaticShardEntries(baseUrl: string): Promise<SitemapUrlEntry
     ...EXTRA_TOOL_PATHS,
   ]);
   for (const path of toolPaths) {
-    entries.push({
-      loc: `${baseUrl}${path}`,
-      lastmod: VERIFIED_ON,
-      changefreq: "monthly",
-      priority: 0.8,
-    });
+    entries.push(staticEntry(path, { lastmod: VERIFIED_ON, changefreq: "monthly", priority: 0.8 }));
   }
 
   for (const slug of GUIDE_SLUGS) {
@@ -427,6 +463,19 @@ async function buildStaticShardEntries(baseUrl: string): Promise<SitemapUrlEntry
     });
   }
 
+  for (const item of publishedCases) {
+    entries.push({
+      loc: `${baseUrl}/cases/${item.slug}`,
+      lastmod: item.updatedAt,
+      changefreq: "weekly",
+      priority: 0.7,
+    });
+  }
+
+  return entries;
+}
+
+async function buildStaticShardEntries(baseUrl: string): Promise<SitemapUrlEntry[]> {
   const publishedCases = await safeQuery(
     () =>
       db
@@ -440,19 +489,10 @@ async function buildStaticShardEntries(baseUrl: string): Promise<SitemapUrlEntry
     [] as { slug: string; updatedAt: Date }[]
   );
 
-  for (const item of publishedCases) {
-    entries.push({
-      loc: `${baseUrl}/cases/${item.slug}`,
-      lastmod: item.updatedAt,
-      changefreq: "weekly",
-      priority: 0.7,
-    });
-  }
-
-  return entries;
+  return buildStaticEntriesFromData(baseUrl, publishedCases);
 }
 
-interface HubCountsSnapshot {
+export interface HubCountsSnapshot {
   stateCounts: Map<string, { count: number; maxUpdatedAt: Date | null }>;
   cityCounts: Map<string, { count: number; maxUpdatedAt: Date | null }>;
   practiceAreaCounts: Map<string, { count: number; maxUpdatedAt: Date | null }>;
@@ -460,6 +500,38 @@ interface HubCountsSnapshot {
   bankPanelCounts: { bank: string; state: string | null; count: number; maxUpdatedAt: Date | null }[];
   languageCounts: { language: string; state: string | null; count: number; maxUpdatedAt: Date | null }[];
   listableMaxUpdatedAt: Date | null;
+}
+
+/** Valid PostgreSQL 10+ LATERAL unnest query for firm bank-panel counts. */
+export function buildBankPanelCountsSql(): SQL {
+  return sql`
+    SELECT
+      bank,
+      ${firms.state} AS state,
+      count(*)::int AS total,
+      max(${firms.updatedAt}) AS max_updated_at
+    FROM ${firms}
+    CROSS JOIN LATERAL unnest(${firms.bankPanels}) AS bank
+    WHERE ${indexableFirmCondition}
+      AND ${firms.bankPanels} IS NOT NULL
+    GROUP BY bank, ${firms.state}
+  `;
+}
+
+/** Valid PostgreSQL 10+ LATERAL unnest query for listable lawyer language counts. */
+export function buildLanguageCountsSql(): SQL {
+  return sql`
+    SELECT
+      language,
+      ${lawyers.state} AS state,
+      count(*)::int AS total,
+      max(${lawyers.updatedAt}) AS max_updated_at
+    FROM ${lawyers}
+    CROSS JOIN LATERAL unnest(${lawyers.languages}) AS language
+    WHERE ${listableLawyer}
+      AND ${lawyers.languages} IS NOT NULL
+    GROUP BY language, ${lawyers.state}
+  `;
 }
 
 async function getHubCountsSnapshot(): Promise<HubCountsSnapshot> {
@@ -518,30 +590,22 @@ async function getHubCountsSnapshot(): Promise<HubCountsSnapshot> {
       safeQuery(() => getCredentialHubCountsByPlace(), null),
       safeQuery(
         () =>
-          db
-            .select({
-              bank: sql<string>`unnest(${firms.bankPanels})`,
-              state: firms.state,
-              total: count(),
-              maxUpdatedAt: max(firms.updatedAt),
-            })
-            .from(firms)
-            .where(and(indexableFirmCondition, isNotNull(firms.bankPanels)))
-            .groupBy(sql`1`, firms.state),
+          db.execute<{
+            bank: string;
+            state: string | null;
+            total: number;
+            max_updated_at: Date | string | null;
+          }>(buildBankPanelCountsSql()),
         null
       ),
       safeQuery(
         () =>
-          db
-            .select({
-              language: sql<string>`unnest(${lawyers.languages})`,
-              state: lawyers.state,
-              total: count(),
-              maxUpdatedAt: max(lawyers.updatedAt),
-            })
-            .from(lawyers)
-            .where(and(listableLawyer, isNotNull(lawyers.languages)))
-            .groupBy(sql`1`, lawyers.state),
+          db.execute<{
+            language: string;
+            state: string | null;
+            total: number;
+            max_updated_at: Date | string | null;
+          }>(buildLanguageCountsSql()),
         null
       ),
       safeQuery(
@@ -589,13 +653,13 @@ async function getHubCountsSnapshot(): Promise<HubCountsSnapshot> {
         bank: r.bank,
         state: r.state,
         count: Number(r.total),
-        maxUpdatedAt: r.maxUpdatedAt,
+        maxUpdatedAt: toDateOrNull(r.max_updated_at),
       })),
       languageCounts: (languageRows ?? []).map((r) => ({
         language: r.language,
         state: r.state,
         count: Number(r.total),
-        maxUpdatedAt: r.maxUpdatedAt,
+        maxUpdatedAt: toDateOrNull(r.max_updated_at),
       })),
       listableMaxUpdatedAt: listableStats[0]?.maxUpdatedAt ?? null,
     };
@@ -608,8 +672,10 @@ function maxDate(a: Date | null | undefined, b: Date | null | undefined): Date |
   return a.getTime() >= b.getTime() ? a : b;
 }
 
-async function buildHubsShardEntries(baseUrl: string): Promise<SitemapUrlEntry[]> {
-  const snapshot = await getHubCountsSnapshot();
+export function buildHubsEntriesFromSnapshot(
+  baseUrl: string,
+  snapshot: HubCountsSnapshot
+): SitemapUrlEntry[] {
   const entries: SitemapUrlEntry[] = [];
   const stateByName = new Map(getAllStates().map((s) => [s.name, s]));
 
@@ -617,21 +683,27 @@ async function buildHubsShardEntries(baseUrl: string): Promise<SitemapUrlEntry[]
   for (const state of getAllStates()) {
     const stateRow = snapshot.stateCounts.get(state.name);
     if (stateRow && isHubPageIndexable(stateRow.count)) {
+      const enPath = `/lawyers/location/${state.slug}`;
+      const msPath = `/ms/peguam/lokasi/${state.slug}`;
       entries.push({
-        loc: `${baseUrl}/lawyers/location/${state.slug}`,
+        loc: `${baseUrl}${enPath}`,
         lastmod: stateRow.maxUpdatedAt,
         changefreq: "weekly",
         priority: 0.7,
+        alternates: buildBilingualAlternates(baseUrl, enPath, msPath),
       });
     }
     for (const city of state.cities) {
       const cityRow = snapshot.cityCounts.get(`${state.name}|${city.name}`);
       if (cityRow && isHubPageIndexable(cityRow.count)) {
+        const enPath = `/lawyers/location/${state.slug}/${city.slug}`;
+        const msPath = `/ms/peguam/lokasi/${state.slug}/${city.slug}`;
         entries.push({
-          loc: `${baseUrl}/lawyers/location/${state.slug}/${city.slug}`,
+          loc: `${baseUrl}${enPath}`,
           lastmod: cityRow.maxUpdatedAt,
           changefreq: "weekly",
           priority: 0.6,
+          alternates: buildBilingualAlternates(baseUrl, enPath, msPath),
         });
       }
     }
@@ -642,11 +714,14 @@ async function buildHubsShardEntries(baseUrl: string): Promise<SitemapUrlEntry[]
     if (!area.isUserFacing) continue;
     const areaRow = snapshot.practiceAreaCounts.get(area.slug);
     if (areaRow && isHubPageIndexable(areaRow.count)) {
+      const enPath = `/lawyers/practice-area/${area.slug}`;
+      const msPath = area.level === 1 ? `/ms/peguam/bidang/${area.slug}` : null;
       entries.push({
-        loc: `${baseUrl}/lawyers/practice-area/${area.slug}`,
+        loc: `${baseUrl}${enPath}`,
         lastmod: areaRow.maxUpdatedAt,
         changefreq: "weekly",
         priority: area.level === 1 ? 0.7 : 0.6,
+        alternates: msPath ? buildBilingualAlternates(baseUrl, enPath, msPath) : undefined,
       });
     }
   }
@@ -654,11 +729,13 @@ async function buildHubsShardEntries(baseUrl: string): Promise<SitemapUrlEntry[]
   // 3. Credential Services (fail-closed via credentialHubSitemapPaths)
   for (const hubPath of credentialHubSitemapPaths(snapshot.credentialSummary)) {
     if (hubPath.path === "/lawyers/services") continue; // already in static.xml
+    const msPath = enCredentialPathToMsPath(hubPath.path);
     entries.push({
       loc: `${baseUrl}${hubPath.path}`,
       lastmod: snapshot.listableMaxUpdatedAt,
       changefreq: "weekly",
       priority: hubPath.priority,
+      alternates: msPath ? buildBilingualAlternates(baseUrl, hubPath.path, msPath) : undefined,
     });
   }
 
@@ -757,6 +834,11 @@ async function buildHubsShardEntries(baseUrl: string): Promise<SitemapUrlEntry[]
   return entries;
 }
 
+async function buildHubsShardEntries(baseUrl: string): Promise<SitemapUrlEntry[]> {
+  const snapshot = await getHubCountsSnapshot();
+  return buildHubsEntriesFromSnapshot(baseUrl, snapshot);
+}
+
 async function buildAreaPlaceShardEntries(baseUrl: string): Promise<SitemapUrlEntry[]> {
   const [counts, meta] = await Promise.all([
     safeQuery(() => getAreaPlaceCounts(), null),
@@ -772,8 +854,10 @@ async function buildAreaPlaceShardEntries(baseUrl: string): Promise<SitemapUrlEn
   }));
 }
 
-async function buildMsHubsShardEntries(baseUrl: string): Promise<SitemapUrlEntry[]> {
-  const snapshot = await getHubCountsSnapshot();
+export function buildMsHubsEntriesFromSnapshot(
+  baseUrl: string,
+  snapshot: HubCountsSnapshot
+): SitemapUrlEntry[] {
   const entries: SitemapUrlEntry[] = [];
 
   for (const pair of MS_STATIC_PAIRS) {
@@ -866,6 +950,11 @@ async function buildMsHubsShardEntries(baseUrl: string): Promise<SitemapUrlEntry
   }
 
   return entries;
+}
+
+async function buildMsHubsShardEntries(baseUrl: string): Promise<SitemapUrlEntry[]> {
+  const snapshot = await getHubCountsSnapshot();
+  return buildMsHubsEntriesFromSnapshot(baseUrl, snapshot);
 }
 
 async function buildFirmShardEntries(
