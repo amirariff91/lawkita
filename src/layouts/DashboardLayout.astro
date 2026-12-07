@@ -4,7 +4,7 @@
  * mobile <details> navigation, and claim/empty states.
  *
  * Auth: pages MUST redirect signed-out visitors in their own frontmatter
- * (`return Astro.redirect("/auth/signin?callbackUrl=...")`). Astro cannot send a
+ * (via `authLinkWithCallback` from `@/lib/auth-helpers`). Astro cannot send a
  * redirect Response from a nested layout once page rendering has started
  * (it throws ResponseSentError), so this layout only renders a defensive
  * sign-in prompt and never renders the <slot /> without a signed-in user.
@@ -16,6 +16,7 @@
  */
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import Icon from "@/components/Icon.astro";
+import { authLinkWithCallback } from "@/lib/auth-helpers";
 import {
   getOwnedDashboardLawyer,
   getUserPendingClaim,
@@ -40,7 +41,7 @@ interface Props {
 const { title, description = "Manage your LawKita lawyer profile and client enquiries.", activeNav } = Astro.props;
 
 const user = Astro.locals.user;
-const signInHref = `/auth/signin?callbackUrl=${encodeURIComponent(Astro.url.pathname)}`;
+const signInHref = authLinkWithCallback("/auth/signin", Astro.url.pathname);
 
 const lawyer: DashboardLawyer | null = user
   ? Astro.props.lawyer === undefined

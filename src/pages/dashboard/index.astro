@@ -1,5 +1,6 @@
 ---
 import DashboardLayout from "@/layouts/DashboardLayout.astro";
+import { authLinkWithCallback } from "@/lib/auth-helpers";
 import Icon from "@/components/Icon.astro";
 import { buildVerifiedBadgeEmbedHtml, isEligibleForVerifiedBadge } from "@/lib/badges";
 import { calculateProfileCompleteness } from "@/lib/dashboard/completeness";
@@ -10,7 +11,7 @@ import { formatPersonName } from "@/lib/utils/name-format";
 
 const user = Astro.locals.user;
 if (!user) {
-  return Astro.redirect(`/auth/signin?callbackUrl=${encodeURIComponent(Astro.url.pathname)}`, 302);
+  return Astro.redirect(authLinkWithCallback("/auth/signin", Astro.url.pathname), 302);
 }
 
 const lawyer = await getOwnedDashboardLawyer(user.id);

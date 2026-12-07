@@ -1,8 +1,11 @@
 import { defineMiddleware } from "astro:middleware";
 import { auth, hasSessionCookie } from "@/lib/auth";
-import { isEmbedPath, resolveCanonicalRedirect } from "@/lib/seo/middleware-helpers";
-
-const PRIVATE_PREFIXES = ["/dashboard", "/claim", "/auth", "/api"];
+import {
+  canonicalRedirectCacheControl,
+  isEmbedPath,
+  isPrivatePath,
+  resolveCanonicalRedirect,
+} from "@/lib/seo/middleware-helpers";
 
 const SECURITY_HEADERS: Record<string, string> = {
   "X-Frame-Options": "DENY",
@@ -14,10 +17,6 @@ const SECURITY_HEADERS: Record<string, string> = {
 
 /** Edge + browser policy for anonymous public pages: 1 min browser, 1 h edge, serve stale for a day. */
 export const PUBLIC_CACHE_CONTROL = "public, max-age=60, s-maxage=3600, stale-while-revalidate=86400";
-
-function isPrivatePath(pathname: string): boolean {
-  return PRIVATE_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
-}
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const { request, url } = context;
@@ -33,7 +32,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
       status: 301,
       headers: {
         Location: redirectTarget,
-        "Cache-Control": "public, max-age=3600, s-maxage=86400",
+        "Cache-Control": canonicalRedirectCacheControl(url.pathname),
         "X-Content-Type-Options": "nosniff",
         "Strict-Transport-Security": SECURITY_HEADERS["Strict-Transport-Security"],
       },

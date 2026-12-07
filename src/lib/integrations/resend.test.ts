@@ -177,6 +177,24 @@ describe("every template escapes every interpolated field", () => {
     expect(html).toContain(ESCAPED_PAYLOAD);
   });
 
+  test("claim-submitted (code sent) escapes every field and the claim link cannot be hijacked", () => {
+    for (const field of ["lawyerName", "userName", "claimId", "verificationMethod"] as const) {
+      const { html } = buildClaimSubmittedEmail({
+        ...claimSubmittedBase,
+        selfServiceCodeSent: true,
+        lawyerId: "11111111-1111-4111-8111-111111111111",
+        [field]: PAYLOAD,
+      });
+      expectNoInjection(html);
+      expect(html).toContain(ESCAPED_PAYLOAD);
+    }
+    const hostile = buildClaimSubmittedEmail({ ...claimSubmittedBase, selfServiceCodeSent: true, lawyerId: PAYLOAD });
+    expectNoInjection(hostile.html);
+    const href = hostile.html.match(/href="([^"]*)" class="button">Enter Verification Code/)?.[1] ?? "";
+    expect(href.startsWith("https://lawkita.com/claim/")).toBe(true);
+    expect(href).not.toMatch(/[<>"'\s]/);
+  });
+
   test("multi-line fields escape first, then convert newlines", () => {
     const multiline = "<script>\nalert(1)</script>";
     const expected = "&lt;script&gt;<br>alert(1)&lt;/script&gt;";
@@ -254,24 +272,59 @@ describe("template content invariants", () => {
 
   test("claim submitted copy has no WhatsApp / bar-certificate steps and explains verification", () => {
     for (const method of ["email", "document", "bar_lookup"]) {
-      const { html, text } = buildClaimSubmittedEmail({ ...claimSubmittedBase, verificationMethod: method });
-      for (const body of [html, text]) {
-        expect(body).not.toMatch(/whatsapp/i);
-        expect(body).not.toMatch(/bar certificate/i);
-        expect(body).not.toMatch(/phone call/i);
-        expect(body).toMatch(/email verification/i);
-        expect(body).toMatch(/team review/i);
-        expect(body).toContain("24–48 hours");
+      for (const selfServiceCodeSent of [undefined, true, false]) {
+        const { html, text } = buildClaimSubmittedEmail({ ...claimSubmittedBase, verificationMethod: method, selfServiceCodeSent });
+        for (const body of [html, text]) {
+          expect(body).not.toMatch(/whatsapp/i);
+          expect(body).not.toMatch(/bar certificate/i);
+          expect(body).not.toMatch(/phone call/i);
+          expect(body).not.toContain("24–48 hours");
+          if (selfServiceCodeSent === true) {
+            expect(body).toMatch(/verification code/i);
+            expect(body).toMatch(/email address on record/i);
+            expect(body).not.toMatch(/business days/i);
+          } else if (selfServiceCodeSent === false) {
+            expect(body).toContain("1–2 business days");
+            expect(body).not.toMatch(/emailed a 6-character/i);
+          } else {
+            expect(body).toMatch(/email verification/i);
+            expect(body).toMatch(/team review/i);
+            expect(body).toContain("1–2 business days");
+          }
+        }
       }
     }
   });
 
-  test("admin claim notification gives CLI instructions with the escaped id", () => {
+  test("claim submitted copy follows delivery outcome, not the chosen method", () => {
+    // Choosing "Firm email" does not mean a code goes to that address.
+    const manual = buildClaimSubmittedEmail({ ...claimSubmittedBase, verificationMethod: "email", selfServiceCodeSent: false });
+    expect(manual.html).toContain("Under manual review");
+    expect(manual.html).not.toContain("Email verification");
+    const sent = buildClaimSubmittedEmail({
+      ...claimSubmittedBase,
+      verificationMethod: "bar_lookup",
+      selfServiceCodeSent: true,
+      lawyerId: "11111111-1111-4111-8111-111111111111",
+    });
+    expect(sent.html).toContain("Malaysian Bar Directory");
+    expect(sent.html).toContain('href="https://lawkita.com/claim/11111111-1111-4111-8111-111111111111"');
+    expect(sent.text).toContain("https://lawkita.com/claim/11111111-1111-4111-8111-111111111111");
+  });
+
+  test("admin claim notification gives CLI instructions that match scripts/claims-cli.ts", () => {
     const { html, text } = buildAdminNotificationEmail({ ...adminBase, entityId: "abc-123" });
     expect(html).toContain("bun run claim:list");
-    expect(html).toContain("bun run claim:approve abc-123");
-    expect(html).toContain("bun run claim:reject abc-123");
-    expect(text).toContain("bun run claim:approve abc-123");
+    expect(html).toContain("bun run claim:approve abc-123 --dry-run");
+    expect(html).toContain("bun run claim:approve abc-123 --confirm-db &lt;host:port&gt;/&lt;dbname&gt;");
+    expect(html).toContain('bun run claim:reject abc-123 --reason "..." --confirm-db &lt;host:port&gt;/&lt;dbname&gt;');
+    expect(text).toContain("bun run claim:approve abc-123 --confirm-db <host:port>/<dbname>");
+    expect(text).toContain('bun run claim:reject abc-123 --reason "..." --confirm-db <host:port>/<dbname>');
+    // Every mutating command shown is one the CLI parser accepts.
+    for (const line of text.split("\n").filter((l) => /claim:(approve|reject)/.test(l))) {
+      expect(line).toMatch(/--dry-run|--confirm-db/);
+      if (line.includes("claim:reject")) expect(line).toContain("--reason");
+    }
   });
 
   test("dead review templates are removed", () => {

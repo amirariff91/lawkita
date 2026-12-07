@@ -12,7 +12,9 @@
 import type { APIContext, APIRoute } from "astro";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
+import { enquiryCaseTypeLabel } from "@/lib/enquiries/options";
 import { sendEnquiryReplyEmail, type EnquiryReplyEmailInput } from "@/lib/dashboard/enquiry-reply";
+import { DASHBOARD_ENQUIRY_COLUMNS } from "@/lib/dashboard/queries";
 import { db } from "@/lib/db";
 import { enquiries, lawyers, messages } from "@/lib/db/schema";
 import { lawyerOwnerCondition } from "@/lib/db/visibility";
@@ -43,6 +45,21 @@ export const enquiryActionSchema = z.discriminatedUnion("action", [
 export type EnquiryAction = z.output<typeof enquiryActionSchema>;
 export type EnquiryRow = typeof enquiries.$inferSelect;
 export type MessageRow = typeof messages.$inferSelect;
+
+/**
+ * Explicit projection for the thread (never a whole-row select). `satisfies`
+ * pins it to exactly the MessageRow keys, so tsc fails here if the schema
+ * grows or drops a column.
+ */
+export const ENQUIRY_MESSAGE_COLUMNS = {
+  id: messages.id,
+  enquiryId: messages.enquiryId,
+  senderId: messages.senderId,
+  senderType: messages.senderType,
+  content: messages.content,
+  isRead: messages.isRead,
+  createdAt: messages.createdAt,
+} as const satisfies Record<keyof MessageRow, unknown>;
 export type EnquiryUpdateSet = Partial<
   Pick<typeof enquiries.$inferInsert, "status" | "viewedAt" | "firstResponseAt" | "responseTimeHours">
 > & { updatedAt: Date };
@@ -203,7 +220,7 @@ export function createEnquiryRouteHandlers(deps: EnquiryRouteDeps) {
         lawyerName: formatPersonName(lawyer.name),
         lawyerEmail: lawyer.email,
         lawyerSlug: lawyer.slug,
-        caseType: enquiry.caseType,
+        caseType: enquiryCaseTypeLabel(enquiry.caseType),
         replyText: content,
       });
       emailSent = result.success;
@@ -228,7 +245,7 @@ async function updateScopedEnquiry(
     .update(enquiries)
     .set(set)
     .where(and(eq(enquiries.id, enquiryId), eq(enquiries.lawyerId, lawyerId)))
-    .returning();
+    .returning(DASHBOARD_ENQUIRY_COLUMNS);
   const row = rows[0];
   if (!row) throw new Error("Enquiry update affected no rows");
   return row;
@@ -251,14 +268,18 @@ export const defaultEnquiryRouteDeps: EnquiryRouteDeps = {
   },
   async findEnquiry(enquiryId, lawyerId) {
     const rows = await db
-      .select()
+      .select(DASHBOARD_ENQUIRY_COLUMNS)
       .from(enquiries)
       .where(and(eq(enquiries.id, enquiryId), eq(enquiries.lawyerId, lawyerId)))
       .limit(1);
     return rows[0] ?? null;
   },
   async listMessages(enquiryId) {
-    return db.select().from(messages).where(eq(messages.enquiryId, enquiryId)).orderBy(asc(messages.createdAt));
+    return db
+      .select(ENQUIRY_MESSAGE_COLUMNS)
+      .from(messages)
+      .where(eq(messages.enquiryId, enquiryId))
+      .orderBy(asc(messages.createdAt));
   },
   updateEnquiry: (enquiryId, lawyerId, set) => updateScopedEnquiry(db, enquiryId, lawyerId, set),
   async transaction(work) {
@@ -268,7 +289,7 @@ export const defaultEnquiryRouteDeps: EnquiryRouteDeps = {
           const rows = await tx
             .insert(messages)
             .values({ ...values, senderType: "lawyer" })
-            .returning();
+            .returning(ENQUIRY_MESSAGE_COLUMNS);
           return rows[0];
         },
         updateEnquiry: (enquiryId, lawyerId, set) => updateScopedEnquiry(tx, enquiryId, lawyerId, set),

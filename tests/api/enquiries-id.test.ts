@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { EnquiryReplyEmailInput } from "@/lib/dashboard/enquiry-reply";
+import { buildEnquiryReplyEmail, type EnquiryReplyEmailInput } from "@/lib/dashboard/enquiry-reply";
 import {
   MAX_REPLY_LENGTH,
   computeLawyerResponseMetrics,
@@ -372,6 +372,22 @@ describe("PATCH /api/enquiries/[id]", () => {
     });
     expect(state.inserted[0].senderId).toBe(uuidUser);
     expect(state.lawyerMetrics[0].userId).toBe(uuidUser);
+  });
+
+  test("respond sends the case-type LABEL (not the stored slug) to the reply email", async () => {
+    // EnquiryForm stores option values (e.g. "family"); the enquirer must see the label.
+    const { handlers, state } = makeDeps({ enquiry: makeEnquiry({ caseType: "family" }) });
+    await patch(handlers, { action: "respond", message: "Hi" });
+    expect(state.emails).toHaveLength(1);
+    const input = state.emails[0];
+    expect(input.caseType).toBe("Family law & divorce");
+
+    const built = buildEnquiryReplyEmail(input);
+    expect(built.subject).toBe("Tan Wei Ming replied to your Family law & divorce enquiry on LawKita");
+    expect(built.text).toContain("replied to your Family law & divorce enquiry");
+    expect(built.html.split("Family law &amp; divorce")).toHaveLength(2); // escaped exactly once, rendered once
+    expect(built.html).not.toContain("&amp;amp;");
+    expect(built.html).not.toMatch(/>\s*family\s*</);
   });
 
   test("respond still returns 200 with emailSent:false when email fails or throws", async () => {

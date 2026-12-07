@@ -17,6 +17,10 @@
  * connected target so it can be inspected first; --confirm-db is optional
  * with --dry-run but is still enforced whenever it is passed.
  * Notification emails are sent only AFTER the transaction commits.
+ *
+ * The `claim:*` package scripts run with `bun --no-env-file`, so a stray repo
+ * `.env` can never silently choose the database: export DATABASE_URL (and
+ * RESEND_API_KEY / APP_URL for notifications) in the shell first.
  */
 import { parseArgs } from "node:util";
 import { and, desc, eq, ne, sql } from "drizzle-orm";
@@ -250,6 +254,15 @@ async function verifyConnection(
   if (confirmDb !== null) assertConfirmDb(confirmDb, target, name);
 }
 
+/**
+ * Row-lock for real writes only. A --dry-run runs in a READ ONLY transaction,
+ * where PostgreSQL rejects SELECT ... FOR SHARE/UPDATE outright, so dry runs
+ * use a plain consistent read instead.
+ */
+export function lockForWrite<Q extends { for(strength: "update"): Q }>(query: Q, dryRun: boolean): Q {
+  return dryRun ? query : query.for("update");
+}
+
 async function loadClaimant(userId: string): Promise<{ email: string; name: string } | null> {
   const [row] = await db.select({ email: user.email, name: user.name }).from(user).where(eq(user.id, userId)).limit(1);
   return row ?? null;
@@ -299,32 +312,38 @@ async function approveClaim(
   const result = await db.transaction(async (tx) => {
     await verifyConnection(tx, cmd.confirmDb, target, cmd.dryRun);
 
-    const [claim] = await tx
-      .select({
-        id: claims.id,
-        status: claims.status,
-        userId: claims.userId,
-        lawyerId: claims.lawyerId,
-        barMembershipNumber: claims.barMembershipNumber,
-      })
-      .from(claims)
-      .where(eq(claims.id, cmd.claimId))
-      .for(cmd.dryRun ? "share" : "update")
-      .limit(1);
+    const [claim] = await lockForWrite(
+      tx
+        .select({
+          id: claims.id,
+          status: claims.status,
+          userId: claims.userId,
+          lawyerId: claims.lawyerId,
+          barMembershipNumber: claims.barMembershipNumber,
+        })
+        .from(claims)
+        .where(eq(claims.id, cmd.claimId))
+        .limit(1)
+        .$dynamic(),
+      cmd.dryRun
+    );
 
     const lawyerRows = claim
-      ? await tx
-          .select({
-            id: lawyers.id,
-            name: lawyers.name,
-            isClaimed: lawyers.isClaimed,
-            userId: lawyers.userId,
-            barMembershipNumber: lawyers.barMembershipNumber,
-          })
-          .from(lawyers)
-          .where(eq(lawyers.id, claim.lawyerId))
-          .for(cmd.dryRun ? "share" : "update")
-          .limit(1)
+      ? await lockForWrite(
+          tx
+            .select({
+              id: lawyers.id,
+              name: lawyers.name,
+              isClaimed: lawyers.isClaimed,
+              userId: lawyers.userId,
+              barMembershipNumber: lawyers.barMembershipNumber,
+            })
+            .from(lawyers)
+            .where(eq(lawyers.id, claim.lawyerId))
+            .limit(1)
+            .$dynamic(),
+          cmd.dryRun
+        )
       : [];
     const lawyer = lawyerRows[0] ?? null;
 
@@ -439,12 +458,15 @@ async function rejectClaim(
   const result = await db.transaction(async (tx) => {
     await verifyConnection(tx, cmd.confirmDb, target, cmd.dryRun);
 
-    const [claim] = await tx
-      .select({ id: claims.id, status: claims.status, userId: claims.userId, lawyerId: claims.lawyerId })
-      .from(claims)
-      .where(eq(claims.id, cmd.claimId))
-      .for(cmd.dryRun ? "share" : "update")
-      .limit(1);
+    const [claim] = await lockForWrite(
+      tx
+        .select({ id: claims.id, status: claims.status, userId: claims.userId, lawyerId: claims.lawyerId })
+        .from(claims)
+        .where(eq(claims.id, cmd.claimId))
+        .limit(1)
+        .$dynamic(),
+      cmd.dryRun
+    );
     const decision = evaluateRejection(claim ?? null);
     if (!decision.ok) throw new ReviewError(decision.error);
     const okClaim = claim!;

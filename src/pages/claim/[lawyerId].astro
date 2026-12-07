@@ -16,6 +16,7 @@
 import { and, desc, eq } from "drizzle-orm";
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import Icon from "@/components/Icon.astro";
+import { authLinkWithCallback } from "@/lib/auth-helpers";
 import { db } from "@/lib/db";
 import { claims, lawyers } from "@/lib/db/schema";
 import { lawyerOwnerCondition } from "@/lib/db/visibility";
@@ -54,9 +55,8 @@ if (!lawyer) return notFoundPage();
 
 const user = Astro.locals.user;
 const claimPath = `/claim/${lawyer.id}`;
-const callback = encodeURIComponent(claimPath);
-const signInHref = `/auth/signin?callbackUrl=${callback}`;
-const signUpHref = `/auth/signup?callbackUrl=${callback}`;
+const signInHref = authLinkWithCallback("/auth/signin", claimPath);
+const signUpHref = authLinkWithCallback("/auth/signup", claimPath);
 const profileHref = `/lawyers/${lawyer.slug}`;
 
 type ViewState = "owned" | "claimed" | "owns_other" | "anonymous" | "review" | "otp" | "form";

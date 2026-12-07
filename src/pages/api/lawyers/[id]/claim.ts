@@ -506,7 +506,44 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
       return rateLimited("A claim for this profile is already being processed. Please try again shortly.", 5);
     }
 
-    if (user.email) {
+    let verificationSent = false;
+    /** undefined = outcome unknown (token write failed); drives neutral receipt copy. */
+    let receiptCodeSent: boolean | undefined = false;
+    /** The claim was approved/rejected between insert and token write: suppress stale "pending" emails. */
+    let claimLeftPending = false;
+    if (contact) {
+      const code = generateVerificationCode();
+      const delivered = await deliverCode(contact, lawyer.name, code, claimId);
+      // Store a usable token only after delivery succeeds, and report a sent
+      // code only if it was persisted (the claim may have left "pending").
+      if (delivered) {
+        try {
+          const now = new Date();
+          const rows = await db
+            .update(claims)
+            .set({
+              emailVerificationToken: formatSelfServiceToken(code, 0, destinationTag(contact)),
+              emailVerificationExpires: new Date(now.getTime() + SELF_SERVICE_CODE_TTL_MS),
+              updatedAt: now,
+            })
+            .where(and(eq(claims.id, claimId), eq(claims.status, "pending")))
+            .returning({ id: claims.id });
+          verificationSent = rows.length > 0;
+          claimLeftPending = rows.length === 0;
+          receiptCodeSent = verificationSent;
+        } catch (error) {
+          // The claim row is already committed: never turn this into a 500 (a
+          // retry would take the existing-claim branch and skip the receipt).
+          // The claim page offers "send a new code" for a pending claim.
+          console.error("Error storing claim verification token:", error);
+          receiptCodeSent = undefined;
+        }
+      }
+    }
+
+    // Sent AFTER delivery so the copy reflects what actually happened (a code
+    // to the on-record email vs manual review), not the method the user picked.
+    if (user.email && !claimLeftPending) {
       try {
         await sendClaimSubmittedNotification({
           lawyerName: lawyer.name,
@@ -514,43 +551,26 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
           userName: user.name || "there",
           claimId,
           verificationMethod: data.verificationMethod,
+          selfServiceCodeSent: receiptCodeSent,
+          lawyerId: lawyer.id,
         });
       } catch (error) {
         console.error("Error sending claim submitted notification:", error);
       }
     }
 
-    let verificationSent = false;
-    if (contact) {
-      const code = generateVerificationCode();
-      const delivered = await deliverCode(contact, lawyer.name, code, claimId);
-      // Store a usable token only after delivery succeeds, and report a sent
-      // code only if it was persisted (the claim may have left "pending").
-      if (delivered) {
-        const now = new Date();
-        const rows = await db
-          .update(claims)
-          .set({
-            emailVerificationToken: formatSelfServiceToken(code, 0, destinationTag(contact)),
-            emailVerificationExpires: new Date(now.getTime() + SELF_SERVICE_CODE_TTL_MS),
-            updatedAt: now,
-          })
-          .where(and(eq(claims.id, claimId), eq(claims.status, "pending")))
-          .returning({ id: claims.id });
-        verificationSent = rows.length > 0;
+    if (!claimLeftPending) {
+      try {
+        await sendAdminNotification({
+          type: "claim",
+          entityId: claimId,
+          summary:
+            `New claim for ${lawyer.name} by user ${user.id}. Method: ${data.verificationMethod}. ` +
+            (verificationSent ? "Self-service code sent to on-record email." : "Requires manual review."),
+        });
+      } catch (error) {
+        console.error("Error sending admin claim notification:", error);
       }
-    }
-
-    try {
-      await sendAdminNotification({
-        type: "claim",
-        entityId: claimId,
-        summary:
-          `New claim for ${lawyer.name} by user ${user.id}. Method: ${data.verificationMethod}. ` +
-          (verificationSent ? "Self-service code sent to on-record email." : "Requires manual review."),
-      });
-    } catch (error) {
-      console.error("Error sending admin claim notification:", error);
     }
 
     return contact && verificationSent

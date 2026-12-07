@@ -3,7 +3,7 @@
  * Enquiry form island for a claimed lawyer's profile.
  * Contract: POST /api/lawyers/{lawyerId}/enquiry (JSON) -> 201 { ok: true, enquiryId } |
  * 4xx { error, fieldErrors?, showAlternatives?, retryAfterSeconds? }.
- * Options and limits come from the endpoint module (server-only import).
+ * Options and limits come from @/lib/enquiries/options (shared with the endpoint).
  */
 import Icon from "@/components/Icon.astro";
 import {
@@ -13,7 +13,7 @@ import {
   ENQUIRY_CASE_TYPES,
   ENQUIRY_TIMELINES,
   ENQUIRY_URGENCY_LEVELS,
-} from "@/pages/api/lawyers/[id]/enquiry";
+} from "@/lib/enquiries/options";
 import { button, card, input, label, select, textarea } from "@/lib/ui";
 
 interface Props {

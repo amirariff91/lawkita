@@ -1,5 +1,6 @@
 ---
 import DashboardLayout from "@/layouts/DashboardLayout.astro";
+import { authLinkWithCallback } from "@/lib/auth-helpers";
 import Icon from "@/components/Icon.astro";
 import { getLawyerCaseAssociations, getOwnedDashboardLawyer } from "@/lib/dashboard/queries";
 import { badge, button, card } from "@/lib/ui";
@@ -7,7 +8,7 @@ import { formatMalaysiaDate } from "@/lib/utils/date";
 
 const user = Astro.locals.user;
 if (!user) {
-  return Astro.redirect(`/auth/signin?callbackUrl=${encodeURIComponent(Astro.url.pathname)}`, 302);
+  return Astro.redirect(authLinkWithCallback("/auth/signin", Astro.url.pathname), 302);
 }
 
 const lawyer = await getOwnedDashboardLawyer(user.id);

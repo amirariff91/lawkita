@@ -16,9 +16,9 @@
     "db:studio": "drizzle-kit studio",
     "import:directory": "bun --no-env-file run scripts/import-directory/index.ts",
     "sync:taxonomy": "bun run scripts/sync-taxonomy.ts",
-    "claim:list": "bun run scripts/claims-cli.ts list",
-    "claim:approve": "bun run scripts/claims-cli.ts approve",
-    "claim:reject": "bun run scripts/claims-cli.ts reject"
+    "claim:list": "bun --no-env-file run scripts/claims-cli.ts list",
+    "claim:approve": "bun --no-env-file run scripts/claims-cli.ts approve",
+    "claim:reject": "bun --no-env-file run scripts/claims-cli.ts reject"
   },
   "dependencies": {
     "@astrojs/node": "^11.1.15",

@@ -79,8 +79,42 @@ describe("sanitizeCallbackUrl", () => {
     expect(sanitizeCallbackUrl(`/${"a".repeat(3000)}`)).toBe("/dashboard");
   });
 
+  test("rejects dot-segment paths that normalise into protocol-relative URLs", () => {
+    // URL parsing removes "." / ".." segments AFTER the leading-"//" check, so
+    // these used to come back as "//evil.com" (an off-origin Location header).
+    for (const input of [
+      "/.//evil.com",
+      "/a/..//evil.com",
+      "/%2e//evil.com",
+      "/%2E%2E//evil.com",
+      "/a/b/../..//evil.com",
+      "/.//evil.com/path?x=1#h",
+      "/./%2f/evil.com",
+    ]) {
+      expect(sanitizeCallbackUrl(input)).toBe("/dashboard");
+    }
+  });
+
+  test("still accepts harmless dot segments that stay same-origin", () => {
+    expect(sanitizeCallbackUrl("/./dashboard/profile")).toBe("/dashboard/profile");
+    expect(sanitizeCallbackUrl("/claim/../dashboard")).toBe("/dashboard");
+    expect(sanitizeCallbackUrl("/a/../claim/11111111-1111-4111-8111-111111111111")).toBe(
+      "/claim/11111111-1111-4111-8111-111111111111"
+    );
+  });
+
   test("never returns something a browser would treat as off-origin", () => {
-    const inputs = ["/x", "//y", "/\\z", "https://a", "/\t/evil", "/ /evil"];
+    const inputs = [
+      "/x",
+      "//y",
+      "/\\z",
+      "https://a",
+      "/\t/evil",
+      "/ /evil",
+      "/.//evil.com",
+      "/a/..//evil.com",
+      "/%2e//evil.com",
+    ];
     for (const input of inputs) {
       const out = sanitizeCallbackUrl(input);
       expect(new URL(out, "https://lawkita.com").origin).toBe("https://lawkita.com");

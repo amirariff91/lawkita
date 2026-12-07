@@ -55,7 +55,13 @@ export function sanitizeCallbackUrl(raw: string | null | undefined, fallback = D
   }
   if (isAuthPath(url.pathname) || isAuthPath(decodedPath)) return fallback;
 
-  return `${url.pathname}${url.search}${url.hash}`;
+  // Dot-segment removal can MANUFACTURE a protocol-relative path after the
+  // checks above ("/.//evil.com" and "/a/..//evil.com" normalise to
+  // "//evil.com"), so re-validate the exact string that becomes `Location`.
+  const result = `${url.pathname}${url.search}${url.hash}`;
+  if (result[0] !== "/" || result[1] === "/" || result.includes("\\")) return fallback;
+  if (decodedPath.startsWith("//") || decodedPath.includes("\\")) return fallback;
+  return result;
 }
 
 /**

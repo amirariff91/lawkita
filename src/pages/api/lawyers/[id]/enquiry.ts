@@ -7,56 +7,28 @@ import { isUuid, json, jsonError, readJson, tooManyRequests } from "@/lib/http";
 import { sendEnquiryNotification, type EmailResult } from "@/lib/integrations/resend";
 import { isListableLawyer } from "@/lib/lawyers/listable";
 import { clientIp, rateLimit } from "@/lib/security/rate-limit";
+import {
+  DESCRIPTION_MAX,
+  DESCRIPTION_MIN,
+  ENQUIRY_BUDGET_RANGES,
+  ENQUIRY_CASE_TYPES,
+  ENQUIRY_TIMELINES,
+  ENQUIRY_URGENCY_LEVELS,
+  optionLabel,
+  values,
+} from "@/lib/enquiries/options";
 
-// ============================================================================
-// Options (single source of truth for EnquiryForm.astro and validation)
-// ============================================================================
+// Re-exported for existing importers; the options live in @/lib/enquiries/options.
+export {
+  DESCRIPTION_MAX,
+  DESCRIPTION_MIN,
+  ENQUIRY_BUDGET_RANGES,
+  ENQUIRY_CASE_TYPES,
+  ENQUIRY_TIMELINES,
+  ENQUIRY_URGENCY_LEVELS,
+  optionLabel,
+};
 
-export const ENQUIRY_CASE_TYPES = [
-  { value: "criminal", label: "Criminal law" },
-  { value: "family", label: "Family law & divorce" },
-  { value: "syariah", label: "Syariah law" },
-  { value: "property", label: "Property & conveyancing" },
-  { value: "corporate", label: "Corporate / commercial" },
-  { value: "employment", label: "Employment law" },
-  { value: "civil", label: "Civil litigation" },
-  { value: "wills_probate", label: "Wills, probate & estates" },
-  { value: "ip", label: "Intellectual property" },
-  { value: "other", label: "Other" },
-] as const;
-
-export const ENQUIRY_URGENCY_LEVELS = [
-  { value: "low", label: "Low", hint: "No immediate deadline" },
-  { value: "medium", label: "Medium", hint: "Within a few weeks" },
-  { value: "high", label: "High", hint: "Within a week" },
-  { value: "urgent", label: "Urgent", hint: "Needs immediate attention" },
-] as const;
-
-export const ENQUIRY_BUDGET_RANGES = [
-  { value: "under_5k", label: "Under RM5,000" },
-  { value: "5k_to_20k", label: "RM5,000 – RM20,000" },
-  { value: "above_20k", label: "Above RM20,000" },
-  { value: "not_specified", label: "Prefer not to say" },
-] as const;
-
-export const ENQUIRY_TIMELINES = [
-  { value: "court_date_soon", label: "I have a court date soon" },
-  { value: "ready_to_hire", label: "Ready to hire a lawyer" },
-  { value: "just_researching", label: "Just researching options" },
-  { value: "not_specified", label: "Not sure yet" },
-] as const;
-
-type Values<T extends readonly { value: string }[]> = T[number]["value"];
-const values = <T extends readonly { value: string }[]>(options: T) =>
-  options.map((o) => o.value) as [Values<T>, ...Values<T>[]];
-
-export function optionLabel(options: readonly { value: string; label: string }[], value: string | null | undefined): string | null {
-  if (!value) return null;
-  return options.find((o) => o.value === value)?.label ?? value;
-}
-
-export const DESCRIPTION_MIN = 10;
-export const DESCRIPTION_MAX = 5000;
 export const ENQUIRY_RATE_LIMIT = { limit: 5, windowSeconds: 600 } as const;
 
 /** Treat "" / whitespace from optional form controls as "not provided". */
