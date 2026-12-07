@@ -1,10 +1,231 @@
 ---
 /**
  * Contact form island. Contract: POST /api/contact (JSON
- * { name, email, subject, message, website? }) -> 200 { ok: true } | 4xx { error }.
+ * { name, email, subject, message, website? }) -> 200 { ok: true } | 4xx/5xx { error, fieldErrors? }.
+ * Subjects and length limits come from the endpoint module (server-only import).
  */
+import Icon from "@/components/Icon.astro";
+import { CONTACT_MESSAGE_MAX, CONTACT_MESSAGE_MIN, CONTACT_SUBJECTS } from "@/pages/api/contact";
+import { button, input, label, select, textarea } from "@/lib/ui";
+
+const invalid = "aria-[invalid=true]:border-destructive aria-[invalid=true]:ring-destructive/20";
 ---
 
-<div data-contact-form>
-  <!-- implemented by the auth/claim/API port -->
+<div data-contact-form class="relative">
+  <form
+    id="contact-form"
+    class="space-y-5"
+    novalidate
+    data-min={CONTACT_MESSAGE_MIN}
+    data-max={CONTACT_MESSAGE_MAX}
+  >
+    <div
+      data-form-alert
+      role="alert"
+      hidden
+      class="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+    >
+      <Icon name="CircleAlert" class="mt-0.5 size-4 shrink-0" />
+      <p data-alert-text></p>
+    </div>
+
+    <div class="grid gap-5 sm:grid-cols-2">
+      <div class="space-y-2">
+        <label for="contact-name" class={label}>Name</label>
+        <input
+          id="contact-name"
+          name="name"
+          type="text"
+          autocomplete="name"
+          required
+          maxlength="100"
+          class={`${input} ${invalid}`}
+        />
+        <p id="contact-name-error" class="text-sm text-destructive" hidden></p>
+      </div>
+
+      <div class="space-y-2">
+        <label for="contact-email" class={label}>Email</label>
+        <input
+          id="contact-email"
+          name="email"
+          type="email"
+          autocomplete="email"
+          inputmode="email"
+          autocapitalize="none"
+          spellcheck="false"
+          required
+          maxlength="254"
+          placeholder="you@example.com"
+          class={`${input} ${invalid}`}
+        />
+        <p id="contact-email-error" class="text-sm text-destructive" hidden></p>
+      </div>
+    </div>
+
+    <div class="space-y-2">
+      <label for="contact-subject" class={label}>Subject</label>
+      <select id="contact-subject" name="subject" required class={`${select} ${invalid}`}>
+        <option value="" disabled selected>Choose a subject</option>
+        {CONTACT_SUBJECTS.map((s) => <option value={s.value}>{s.label}</option>)}
+      </select>
+      <p id="contact-subject-error" class="text-sm text-destructive" hidden></p>
+    </div>
+
+    <div class="space-y-2">
+      <div class="flex items-baseline justify-between gap-2">
+        <label for="contact-message" class={label}>Message</label>
+        <span data-char-count class="text-xs tabular-nums text-muted-foreground" aria-hidden="true">
+          0 / {CONTACT_MESSAGE_MAX.toLocaleString("en-MY")}
+        </span>
+      </div>
+      <textarea
+        id="contact-message"
+        name="message"
+        rows="6"
+        required
+        minlength={CONTACT_MESSAGE_MIN}
+        maxlength={CONTACT_MESSAGE_MAX}
+        aria-describedby="contact-message-hint"
+        placeholder="How can we help? For profile corrections, include the lawyer or firm name and the page link."
+        class={`${textarea} ${invalid}`}></textarea>
+      <p id="contact-message-hint" class="text-xs text-muted-foreground">
+        Between {CONTACT_MESSAGE_MIN} and {CONTACT_MESSAGE_MAX.toLocaleString("en-MY")} characters.
+      </p>
+      <p id="contact-message-error" class="text-sm text-destructive" hidden></p>
+    </div>
+
+    <!-- Honeypot: invisible to people and assistive tech; bots tend to fill it. -->
+    <div class="absolute -left-[9999px] top-auto h-px w-px overflow-hidden" aria-hidden="true">
+      <label for="contact-website">Website</label>
+      <input id="contact-website" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" />
+    </div>
+
+    <div class="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <p class="text-xs text-muted-foreground">
+        We use your details only to reply. See our <a href="/privacy" class="underline underline-offset-2 hover:text-foreground">Privacy Policy</a>.
+      </p>
+      <button type="submit" class={button({ size: "lg", class: "w-full sm:w-auto" })}>
+        <span data-spinner hidden><Icon name="LoaderCircle" class="size-4 animate-spin" /></span>
+        <span data-label>Send message</span>
+      </button>
+    </div>
+  </form>
+
+  <div id="contact-success" role="status" aria-live="polite" tabindex="-1" hidden class="space-y-4 outline-none">
+    <div class="flex items-start gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-5 text-emerald-900">
+      <Icon name="CircleCheck" class="mt-0.5 size-5 shrink-0" />
+      <div class="space-y-1">
+        <p class="font-medium">Message sent</p>
+        <p class="text-sm">
+          Thanks for getting in touch. We've emailed you a confirmation and typically reply within 1–2 Malaysian
+          business days.
+        </p>
+      </div>
+    </div>
+    <button type="button" data-send-another class={button({ variant: "outline" })}>Send another message</button>
+  </div>
 </div>
+
+<script>
+  import {
+    apiErrorMessage,
+    clearFieldError,
+    fieldErrorsFrom,
+    postJson,
+    pushDataLayerEvent,
+    setAlert,
+    setBusy,
+    setFieldError,
+    validateEmail,
+    wireFormValidation,
+  } from "@/lib/auth-helpers";
+
+  const form = document.querySelector<HTMLFormElement>("#contact-form");
+  const success = document.querySelector<HTMLElement>("#contact-success");
+
+  if (form && success) {
+    const min = Number(form.dataset.min) || 10;
+    const max = Number(form.dataset.max) || 5000;
+    const alert = form.querySelector<HTMLElement>("[data-form-alert]");
+    const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+    const message = form.elements.namedItem("message") as HTMLTextAreaElement;
+    const counter = form.querySelector<HTMLElement>("[data-char-count]");
+    const fieldIds: Record<string, string> = {
+      name: "contact-name",
+      email: "contact-email",
+      subject: "contact-subject",
+      message: "contact-message",
+    };
+
+    const { validateAll } = wireFormValidation(form, {
+      name: (v) => (!v.trim() ? "Enter your name." : v.trim().length > 100 ? "Name must be 100 characters or fewer." : null),
+      email: (v) => validateEmail(v),
+      subject: (v) => (v ? null : "Choose a subject."),
+      message: (v) => {
+        const length = v.trim().length;
+        if (!length) return "Enter a message.";
+        if (length < min) return `Message must be at least ${min} characters.`;
+        if (length > max) return `Message must be ${max.toLocaleString("en-MY")} characters or fewer.`;
+        return null;
+      },
+    });
+
+    const updateCounter = () => {
+      if (!counter) return;
+      const length = message.value.length;
+      counter.textContent = `${length.toLocaleString("en-MY")} / ${max.toLocaleString("en-MY")}`;
+      counter.classList.toggle("text-destructive", length > max * 0.95);
+    };
+    message.addEventListener("input", updateCounter);
+    updateCounter();
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      setAlert(alert, null);
+      if (!validateAll()) return;
+
+      const data = new FormData(form);
+      const subject = String(data.get("subject") ?? "");
+      setBusy(form, submit, true, "Sending…");
+      const result = await postJson("/api/contact", {
+        name: String(data.get("name") ?? "").trim(),
+        email: String(data.get("email") ?? "").trim(),
+        subject,
+        message: String(data.get("message") ?? "").trim(),
+        website: String(data.get("website") ?? ""),
+      });
+      setBusy(form, submit, false);
+
+      if (result.ok) {
+        pushDataLayerEvent({ event: "contact_submitted", subject });
+        form.hidden = true;
+        success.hidden = false;
+        success.focus();
+        return;
+      }
+
+      const fieldErrors = fieldErrorsFrom(result.data);
+      for (const [name, msg] of Object.entries(fieldErrors)) {
+        const field = document.getElementById(fieldIds[name] ?? "") as HTMLInputElement | null;
+        if (field) setFieldError(field, msg);
+      }
+      setAlert(alert, apiErrorMessage(result.data, result.status, "We couldn't send your message. Please try again."));
+    });
+
+    success.querySelector<HTMLButtonElement>("[data-send-another]")?.addEventListener("click", () => {
+      form.reset();
+      for (const id of Object.values(fieldIds)) {
+        const field = document.getElementById(id) as HTMLInputElement | null;
+        if (field) {
+          clearFieldError(field);
+          delete field.dataset.touched;
+        }
+      }
+      updateCounter();
+      success.hidden = true;
+      form.hidden = false;
+      (form.elements.namedItem("name") as HTMLInputElement).focus();
+    });
+  }
+</script>
