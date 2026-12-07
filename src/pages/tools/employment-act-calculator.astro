@@ -1,0 +1,110 @@
+---
+import EmploymentActWidget from "@/components/tools/EmploymentActWidget.astro";
+import ToolShell from "@/components/tools/ToolShell.astro";
+import { EA_METADATA } from "@/lib/tools/employment-act";
+import { formatIsoDate } from "@/lib/tools/format";
+import { getTool } from "@/lib/tools/registry";
+import type { FaqEntry } from "@/lib/tools/schema";
+
+const tool = getTool("employment-act-calculator");
+
+const directAnswer =
+  "Under Malaysia's Employment Act 1955 (amended 2023), a monthly employee's Ordinary Rate of Pay (ORP) is monthly wages divided by 26, and Hourly Rate of Pay (HRP) is ORP divided by normal daily hours (up to 8). Statutory overtime is 1.5× HRP on normal days, 2.0× on rest days, and 3.0× on public holidays; minimum notice is 4–8 weeks (s.12) and termination benefits are 10–20 days per year of service.";
+
+const faqs: FaqEntry[] = [
+  {
+    question: "Who qualifies for statutory overtime and termination benefits under the Employment Act 1955?",
+    answer:
+      "Following the Employment (Amendment) Act 2022 (effective 1 January 2023), the Employment Act 1955 covers all employees in Peninsular Malaysia and Labuan regardless of salary, EXCEPT statutory overtime pay, rest-day/public-holiday work rates, shift allowance, and 1980 termination benefits automatically apply only to employees earning RM4,000/month or less, or employees engaged in manual labour regardless of salary.",
+  },
+  {
+    question: "Why is monthly salary divided by 26 for Ordinary Rate of Pay (ORP)?",
+    answer:
+      "Section 60I(1)(a) of the Employment Act 1955 mandates dividing monthly wages by 26 days to calculate a monthly-rated employee's ORP, reflecting 26 standard working days per month (excluding weekly rest days). HRP is then ORP divided by normal daily hours of work.",
+  },
+  {
+    question: "How is statutory termination or retrenchment benefit calculated in Malaysia?",
+    answer:
+      "Under Regulation 6 of the Employment (Termination and Lay-Off Benefits) Regulations 1980, employees with at least 12 months of continuous service receive 10 days' wages per year of service (<2 years), 15 days/year (2 to <5 years), or 20 days/year (5+ years). Regulation 6(2) calculates one day's wages as total wages over the preceding 12 months divided by 365.",
+  },
+  {
+    question: "Can an employer give a shorter notice period than Employment Act s.12?",
+    answer:
+      "Under Section 12(2) of the Employment Act 1955, where an employment contract does not specify a notice period, statutory minimums apply: 4 weeks (<2 years), 6 weeks (2 to <5 years), or 8 weeks (5+ years). Where a contract specifies notice, it must be equal in length for both employer and employee (s.12(1)).",
+  },
+  {
+    question: "Does this calculator apply in Sabah and Sarawak?",
+    answer:
+      "The Employment Act 1955 applies in Peninsular Malaysia and the Federal Territory of Labuan. Sabah and Sarawak are governed by the Labour Ordinance (Sabah Cap. 67) and Labour Ordinance (Sarawak Cap. 76), which share similar structures but have separate gazetted amendments and thresholds.",
+  },
+];
+---
+
+<ToolShell
+  tool={tool}
+  directAnswer={directAnswer}
+  faqs={faqs}
+  ctaHeading="Facing unpaid overtime, retrenchment, or unfair dismissal?"
+  ctaDescription="Speak with a Malaysian Bar-registered employment lawyer about Industrial Relations Act s.20 unfair dismissal claims (60-day filing deadline) or Labour Court disputes."
+  embedHeight={620}
+  relatedGuides={[
+    { label: "Employment Act 1955 (Act 265) Complete Statute Reference", href: "/statutes/employment-act-1955" },
+    { label: "Contracts Act 1950 Reference", href: "/statutes/contracts-act-1950" },
+    { label: "Letter of Demand & Small Claims Court Guide Malaysia", href: "/guides/letter-of-demand-small-claims-court-malaysia" },
+  ]}
+>
+  <EmploymentActWidget slot="calculator" />
+
+  <Fragment slot="howItWorks">
+    <div class="grid gap-4 md:grid-cols-2">
+      <div class="overflow-x-auto rounded-md border">
+        <table class="w-full text-sm">
+          <thead class="bg-muted/50">
+            <tr class="text-left">
+              <th class="px-3 py-2 font-medium">Overtime category</th>
+              <th class="px-3 py-2 font-medium">Statutory rate</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="border-t"><td class="px-3 py-2">Normal working day (s.60A(3))</td><td class="px-3 py-2 tabular-nums">1.5× HRP</td></tr>
+            <tr class="border-t"><td class="px-3 py-2">Rest day beyond normal hours (s.60(3)(c))</td><td class="px-3 py-2 tabular-nums">2.0× HRP</td></tr>
+            <tr class="border-t"><td class="px-3 py-2">Public holiday beyond normal hours (s.60D(3)(aa))</td><td class="px-3 py-2 tabular-nums">3.0× HRP</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="overflow-x-auto rounded-md border">
+        <table class="w-full text-sm">
+          <thead class="bg-muted/50">
+            <tr class="text-left">
+              <th class="px-3 py-2 font-medium">Length of service</th>
+              <th class="px-3 py-2 font-medium">Notice (s.12)</th>
+              <th class="px-3 py-2 font-medium">Termination (Reg. 6)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="border-t"><td class="px-3 py-2">Under 12 months</td><td class="px-3 py-2">4 weeks</td><td class="px-3 py-2">Not eligible</td></tr>
+            <tr class="border-t"><td class="px-3 py-2">1 to under 2 years</td><td class="px-3 py-2">4 weeks</td><td class="px-3 py-2">10 days / year</td></tr>
+            <tr class="border-t"><td class="px-3 py-2">2 to under 5 years</td><td class="px-3 py-2">6 weeks</td><td class="px-3 py-2">15 days / year</td></tr>
+            <tr class="border-t"><td class="px-3 py-2">5 years and above</td><td class="px-3 py-2">8 weeks</td><td class="px-3 py-2">20 days / year</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <p class="text-xs text-muted-foreground">
+      Statutory basis: {EA_METADATA.legalBasis}. Last verified {formatIsoDate(EA_METADATA.verifiedOn)} against{" "}
+      {
+        EA_METADATA.sources.map((src, i) => (
+          <>
+            {i > 0 && " and "}
+            <a href={src.url} target="_blank" rel="noopener noreferrer" class="underline underline-offset-2">
+              {src.label}
+            </a>
+          </>
+        ))
+      }
+      .
+    </p>
+  </Fragment>
+</ToolShell>

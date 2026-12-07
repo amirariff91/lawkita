@@ -1,0 +1,99 @@
+---
+import RpgtWidget from "@/components/tools/RpgtWidget.astro";
+import ToolShell from "@/components/tools/ToolShell.astro";
+import { formatIsoDate } from "@/lib/tools/format";
+import { RPGT_METADATA, RPGT_SCHEDULE_5_RATES } from "@/lib/tools/rpgt";
+import { getTool } from "@/lib/tools/registry";
+import type { FaqEntry } from "@/lib/tools/schema";
+
+const tool = getTool("rpgt-calculator");
+
+const directAnswer =
+  "Malaysia's Real Property Gains Tax (RPGT) under Schedule 5 of the RPGT Act 1976 taxes net property disposal gains at 30% (Years 1–3), 20% (Year 4), 15% (Year 5), and 0% from Year 6 onwards for Malaysian citizens and PRs (10% for companies and foreigners from Year 6+). Individual sellers also receive a Schedule 4 exemption of RM10,000 or 10% of the chargeable gain, whichever is higher.";
+
+const faqs: FaqEntry[] = [
+  {
+    question: "Do Malaysian citizens pay RPGT if selling a property after 5 years?",
+    answer:
+      "No. Under Finance Act 2021 (effective 1 January 2022), Malaysian citizens and permanent residents pay 0% RPGT on disposals in the 6th year and subsequent years. However, sellers must still file the CKHT 1A and CKHT 3 forms with LHDN within 60 days of the disposal date.",
+  },
+  {
+    question: "How does the Schedule 4 RM10,000 or 10% exemption work?",
+    answer:
+      "Under Schedule 4 of the RPGT Act 1976, individual disposers (citizens, permanent residents, and foreign individuals — not companies) may deduct RM10,000 or 10% of the chargeable gain, whichever is higher, before applying the Schedule 5 tax rate.",
+  },
+  {
+    question: "What expenses can be deducted from RPGT chargeable gain?",
+    answer:
+      "Under Schedule 2 paragraphs 4 and 5 of the RPGT Act 1976, permitted deductions include capital enhancement costs (such as structural renovations with receipts), legal fees, stamp duty paid on acquisition, valuation fees, real estate agency commissions, and advertising costs incurred to sell the property.",
+  },
+  {
+    question: "What is the Section 21B retention sum deducted by the buyer's lawyer?",
+    answer:
+      "Under Section 21B, the purchaser's conveyancing solicitor must retain a statutory percentage of the purchase price (3% for citizens/PRs/companies in Years 4+, 5% for companies in Years 1–3, or 7% for non-citizens/foreign companies) and remit it to LHDN within 60 days as security for RPGT. No retention is required if the seller submits CKHT 3 for an exempt disposal (such as Year 6+ citizen disposal or s.8 private residence exemption).",
+  },
+  {
+    question: "When must RPGT forms (CKHT 1A / 2A / 3) be filed with LHDN?",
+    answer:
+      "Both seller (CKHT 1A, plus CKHT 3 if claiming exemption) and purchaser (CKHT 2A) must file within 60 days from the date of the SPA (or the date all conditions precedent are fulfilled for conditional contracts) via LHDN MyTax e-CKHT.",
+  },
+];
+---
+
+<ToolShell
+  tool={tool}
+  directAnswer={directAnswer}
+  faqs={faqs}
+  ctaHeading="Selling a property and need CKHT 1A / CKHT 3 RPGT filing?"
+  ctaDescription="Conveyancing lawyers prepare your SPA, calculate allowable Schedule 2 deductions, and file e-CKHT returns with LHDN within the 60-day statutory window."
+  embedHeight={620}
+  relatedGuides={[
+    { label: "Buying Property in Malaysia: SPA, MOT & Bank Panel Guide", href: "/guides/buying-property-spa-mot-bank-panel-malaysia" },
+    { label: "How Much Does a Lawyer Cost in Malaysia? (SRO 2023)", href: "/guides/lawyer-fees-costs-malaysia-sro-2023" },
+    { label: "Solicitors' Remuneration Order 2023 Reference", href: "/statutes/solicitors-remuneration-order-2023" },
+  ]}
+>
+  <RpgtWidget slot="calculator" />
+
+  <Fragment slot="howItWorks">
+    <div class="overflow-x-auto rounded-md border">
+      <table class="w-full text-sm">
+        <thead class="bg-muted/50">
+          <tr class="text-left">
+            <th class="px-3 py-2 font-medium">Disposal period</th>
+            <th class="px-3 py-2 text-right font-medium">Citizen / PR</th>
+            <th class="px-3 py-2 text-right font-medium">Malaysian Company</th>
+            <th class="px-3 py-2 text-right font-medium">Foreigner / Foreign Co.</th>
+          </tr>
+        </thead>
+        <tbody>
+          {
+            RPGT_SCHEDULE_5_RATES.map((row) => (
+              <tr class="border-t">
+                <td class="px-3 py-2">{row.label}</td>
+                <td class="px-3 py-2 text-right tabular-nums">{row.citizenPr}%</td>
+                <td class="px-3 py-2 text-right tabular-nums">{row.company}%</td>
+                <td class="px-3 py-2 text-right tabular-nums">{row.foreigner}%</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+    <p class="text-xs text-muted-foreground">
+      Statutory basis: {RPGT_METADATA.legalBasis}. Effective {formatIsoDate(RPGT_METADATA.effectiveFrom)}. Last
+      verified {formatIsoDate(RPGT_METADATA.verifiedOn)} against{" "}
+      {
+        RPGT_METADATA.sources.map((src, i) => (
+          <>
+            {i > 0 && " and "}
+            <a href={src.url} target="_blank" rel="noopener noreferrer" class="underline underline-offset-2">
+              {src.label}
+            </a>
+          </>
+        ))
+      }
+      .
+    </p>
+  </Fragment>
+</ToolShell>

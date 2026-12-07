@@ -4,6 +4,7 @@ import {
   computeAdValorem,
   loanStampDuty,
   motStampDuty,
+  stampDutyWithExemption,
   tenancyRateFor,
   tenancyStampDuty,
 } from "./stamp-duty";
@@ -164,5 +165,43 @@ describe("tenancyStampDuty: item 49(a), from 1 Jan 2025", () => {
 describe("unverified tables", () => {
   test("refuse to compute", () => {
     expect(() => computeAdValorem({ ...MOT_TIERED, unverified: true }, 500_000)).toThrow(UnverifiedRateError);
+  });
+});
+
+describe("first-time homebuyer exemption toggle", () => {
+  test("exempts 100% of MOT and loan duty for local buyer up to RM500,000", () => {
+    const res = stampDutyWithExemption({
+      price: 500_000,
+      loanAmount: 450_000,
+      buyer: "local",
+      firstTimeBuyer: true,
+    });
+    expect(res.exemptionApplied).toBe(true);
+    expect(res.totalStandard).toBe(11_250); // 9,000 MOT + 2,250 loan
+    expect(res.totalSaved).toBe(11_250);
+    expect(res.totalPayable).toBe(0);
+    expect(res.motPayable).toBe(0);
+    expect(res.loanPayable).toBe(0);
+  });
+
+  test("does not apply above RM500,000 or for foreign buyers", () => {
+    const overCap = stampDutyWithExemption({
+      price: 500_001,
+      loanAmount: 450_000,
+      buyer: "local",
+      firstTimeBuyer: true,
+    });
+    expect(overCap.exemptionApplied).toBe(false);
+    expect(overCap.totalSaved).toBe(0);
+    expect(overCap.totalPayable).toBe(overCap.totalStandard);
+
+    const foreign = stampDutyWithExemption({
+      price: 450_000,
+      loanAmount: 300_000,
+      buyer: "foreign-residential",
+      firstTimeBuyer: true,
+    });
+    expect(foreign.exemptionApplied).toBe(false);
+    expect(foreign.totalPayable).toBe(foreign.totalStandard);
   });
 });

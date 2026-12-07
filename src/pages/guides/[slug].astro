@@ -1,0 +1,214 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Breadcrumbs from "@/components/Breadcrumbs.astro";
+import JsonLd from "@/components/JsonLd.astro";
+import DirectoryFunnelCta from "@/components/tools/DirectoryFunnelCta.astro";
+import { getGuideBySlug, LEGAL_GUIDES } from "@/lib/content/guides";
+import { formatIsoDate } from "@/lib/tools/format";
+import { buildEditorialArticleSchema, buildFaqPageSchema } from "@/lib/tools/schema";
+import { badge, card } from "@/lib/ui";
+
+const slug = Astro.params.slug ?? "";
+const guide = getGuideBySlug(slug);
+
+if (!guide) {
+  Astro.response.status = 404;
+  return Astro.rewrite("/404");
+}
+
+const canonicalPath = `/guides/${guide.slug}`;
+const articleSchema = buildEditorialArticleSchema({
+  headline: guide.title,
+  description: guide.description,
+  path: canonicalPath,
+  datePublished: guide.datePublished,
+  dateModified: guide.lastVerified,
+  keywords: guide.keywords,
+});
+const faqSchema = buildFaqPageSchema(guide.faqs);
+const otherGuides = LEGAL_GUIDES.filter((g) => g.slug !== guide.slug).slice(0, 4);
+---
+
+<BaseLayout title={guide.metaTitle} description={guide.description} canonical={canonicalPath} ogType="article">
+  <Fragment slot="head">
+    <JsonLd data={articleSchema} />
+    <JsonLd data={faqSchema} />
+  </Fragment>
+
+  <article class="container mx-auto max-w-4xl px-4 py-6 md:py-10">
+    <Breadcrumbs
+      items={[
+        { label: "Legal Guides", href: "/guides" },
+        { label: guide.metaTitle, href: canonicalPath },
+      ]}
+    />
+
+    <header class="mb-8 space-y-3">
+      <div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <span class={badge("secondary")}>{guide.category}</span>
+        <span>·</span>
+        <span>Last verified: <time datetime={guide.lastVerified}>{formatIsoDate(guide.lastVerified)}</time></span>
+        <span>·</span>
+        <span>Malaysia</span>
+      </div>
+      <h1 class="text-h1 tracking-tight">{guide.title}</h1>
+      <div class="rounded-lg border-l-4 border-primary bg-secondary/40 p-4 text-sm leading-relaxed text-foreground">
+        <p>{guide.directAnswer}</p>
+      </div>
+    </header>
+
+    <nav aria-label="In this guide" class={`${card} mb-8 p-4`}>
+      <p class="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">In this guide</p>
+      <ul class="flex flex-wrap gap-x-4 gap-y-1.5 text-sm">
+        {
+          guide.sections.map((section) => (
+            <li>
+              <a href={`#${section.id}`} class="text-primary underline-offset-2 hover:underline">
+                {section.heading}
+              </a>
+            </li>
+          ))
+        }
+        <li>
+          <a href="#faqs" class="text-primary underline-offset-2 hover:underline">Frequently asked questions</a>
+        </li>
+      </ul>
+    </nav>
+
+    <div class="space-y-10">
+      {
+        guide.sections.map((section) => (
+          <section id={section.id} class="space-y-3">
+            <h2 class="text-h2 tracking-tight">{section.heading}</h2>
+            {section.paragraphs.map((p) => (
+              <p class="text-base leading-relaxed text-muted-foreground">{p}</p>
+            ))}
+            {section.bullets && (
+              <ul class="list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted-foreground">
+                {section.bullets.map((item) => (
+                  <li>{item}</li>
+                ))}
+              </ul>
+            )}
+            {section.table && (
+              <figure class="my-4">
+                <figcaption class="mb-2 text-sm font-medium text-foreground">{section.table.caption}</figcaption>
+                <div class="overflow-x-auto rounded-md border">
+                  <table class="w-full text-sm">
+                    <thead class="bg-muted/50">
+                      <tr class="text-left">
+                        {section.table.headers.map((h) => (
+                          <th scope="col" class="px-3 py-2 font-medium text-foreground">
+                            {h}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {section.table.rows.map((row) => (
+                        <tr class="border-t align-top">
+                          {row.map((cell, idx) => (
+                            <td class={`px-3 py-2 ${idx === 0 ? "font-medium text-foreground" : "text-muted-foreground"}`}>
+                              {cell}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </figure>
+            )}
+          </section>
+        ))
+      }
+    </div>
+
+    <DirectoryFunnelCta
+      heading={`Need a Malaysian Bar-registered ${guide.practiceAreaLabel.toLowerCase().replace(/s$/, "")}?`}
+      description="Compare active Malaysian lawyers and law firms verified against Malaysian Bar records by state, city, practice area, and languages spoken."
+      practiceAreaSlug={guide.practiceAreaSlug}
+      practiceAreaLabel={guide.practiceAreaLabel}
+      showBankPanelCta={guide.practiceAreaSlug === "conveyancing"}
+    />
+
+    <section id="faqs" aria-labelledby="faq-heading" class="mt-10">
+      <h2 id="faq-heading" class="text-h2 tracking-tight">Frequently asked questions</h2>
+      <dl class="mt-4 divide-y rounded-xl border bg-card">
+        {
+          guide.faqs.map((faq) => (
+            <div class="p-4 sm:p-5">
+              <dt class="font-medium text-foreground">{faq.question}</dt>
+              <dd class="mt-1.5 text-sm leading-relaxed text-muted-foreground">{faq.answer}</dd>
+            </div>
+          ))
+        }
+      </dl>
+    </section>
+
+    <section aria-labelledby="sources-heading" class="mt-8 rounded-xl border bg-card p-5">
+      <h2 id="sources-heading" class="text-sm font-semibold">Official sources &amp; statutory references</h2>
+      <ul class="mt-2.5 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+        {
+          guide.sources.map((src) => (
+            <li>
+              <a href={src.url} target="_blank" rel="noopener noreferrer" class="underline underline-offset-2 hover:text-foreground">
+                {src.label}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+
+    <div class="mt-10 grid gap-6 border-t pt-8 md:grid-cols-2">
+      {
+        guide.relatedCalculators.length > 0 && (
+          <nav aria-label="Related calculators">
+            <h2 class="text-base font-semibold">Related free calculators</h2>
+            <ul class="mt-3 space-y-2">
+              {guide.relatedCalculators.map((c) => (
+                <li>
+                  <a href={c.href} class="text-sm text-primary underline-offset-2 hover:underline">
+                    {c.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )
+      }
+
+      <nav aria-label="Further reading">
+        <h2 class="text-base font-semibold">Related guides &amp; hubs</h2>
+        <ul class="mt-3 space-y-2">
+          {
+            guide.relatedLinks.map((link) => (
+              <li>
+                <a href={link.href} class="text-sm text-primary underline-offset-2 hover:underline">
+                  {link.label}
+                </a>
+              </li>
+            ))
+          }
+          {
+            otherGuides.slice(0, 2).map((g) => (
+              <li>
+                <a href={`/guides/${g.slug}`} class="text-sm text-primary underline-offset-2 hover:underline">
+                  {g.title}
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </nav>
+    </div>
+
+    <aside class="mt-8 rounded-lg border bg-muted/40 p-4 text-xs leading-relaxed text-muted-foreground">
+      <strong>General legal information only:</strong> This guide summarises Malaysian statutes and legal procedures
+      for general informational purposes as of {formatIsoDate(guide.lastVerified)}. It is not legal advice and does not
+      create a solicitor-client relationship. Consult a Malaysian Bar-registered advocate and solicitor for advice on
+      your specific facts.
+    </aside>
+  </article>
+</BaseLayout>

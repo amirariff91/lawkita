@@ -1,0 +1,61 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import EmploymentActWidget from "@/components/tools/EmploymentActWidget.astro";
+import EstateDistributionWidget from "@/components/tools/EstateDistributionWidget.astro";
+import LadWidget from "@/components/tools/LadWidget.astro";
+import LegalFeesWidget from "@/components/tools/LegalFeesWidget.astro";
+import RpgtWidget from "@/components/tools/RpgtWidget.astro";
+import StampDutyWidget from "@/components/tools/StampDutyWidget.astro";
+import TenancyStampDutyWidget from "@/components/tools/TenancyStampDutyWidget.astro";
+import { absoluteUrl } from "@/lib/env";
+import { formatIsoDate } from "@/lib/tools/format";
+import { VERIFIED_ON } from "@/lib/tools/rates";
+import { getToolByEmbedSlug } from "@/lib/tools/registry";
+
+const slug = Astro.params.tool ?? "";
+const tool = getToolByEmbedSlug(slug);
+
+if (!tool) {
+  Astro.response.status = 404;
+  return Astro.rewrite("/404");
+}
+
+const canonicalToolUrl = absoluteUrl(tool.path);
+---
+
+<BaseLayout
+  title={`${tool.shortName} Widget`}
+  description={tool.description}
+  canonical={tool.path}
+  noindex={true}
+  bare={true}
+>
+  <div class="mx-auto max-w-3xl p-4 sm:p-5">
+    <header class="mb-4 flex flex-wrap items-baseline justify-between gap-2 border-b pb-3">
+      <h1 class="text-lg font-semibold tracking-tight text-foreground">{tool.name}</h1>
+      <span class="text-xs text-muted-foreground">
+        Rates verified {formatIsoDate(VERIFIED_ON)}
+      </span>
+    </header>
+
+    {tool.embedSlug === "stamp-duty" && <StampDutyWidget />}
+    {tool.embedSlug === "legal-fees" && <LegalFeesWidget />}
+    {tool.embedSlug === "tenancy-stamp-duty" && <TenancyStampDutyWidget />}
+    {tool.embedSlug === "employment-act" && <EmploymentActWidget />}
+    {tool.embedSlug === "lad" && <LadWidget />}
+    {tool.embedSlug === "rpgt" && <RpgtWidget />}
+    {tool.embedSlug === "estate-distribution" && <EstateDistributionWidget />}
+
+    <footer class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs text-muted-foreground">
+      <span>General statutory estimate only — not legal or tax advice.</span>
+      <a
+        href={canonicalToolUrl}
+        target="_blank"
+        rel="noopener"
+        class="font-medium text-primary underline-offset-2 hover:underline"
+      >
+        Powered by LawKita · Full {tool.shortName} →
+      </a>
+    </footer>
+  </div>
+</BaseLayout>

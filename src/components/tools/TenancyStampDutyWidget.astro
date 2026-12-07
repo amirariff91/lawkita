@@ -1,0 +1,212 @@
+---
+import { formatRM } from "@/lib/tools/format";
+import { tenancyStampDuty } from "@/lib/tools/stamp-duty";
+import { button, card, input as inputClass, label as labelClass } from "@/lib/ui";
+
+const initial = tenancyStampDuty({ monthlyRent: 2_000, termMonths: 24 });
+const presets = [
+  { months: 6, label: "6 months" },
+  { months: 12, label: "1 year" },
+  { months: 24, label: "2 years" },
+  { months: 36, label: "3 years" },
+  { months: 60, label: "5 years" },
+];
+---
+
+<div class="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" data-widget="tenancy-stamp-duty">
+  <div class={`${card} p-5`}>
+    <h2 class="text-lg font-semibold mb-4">Tenancy details</h2>
+    <form class="space-y-4" aria-label="Tenancy stamp duty inputs">
+      <div class="space-y-1.5">
+        <label for="td-rent" class={labelClass}>Monthly rent (RM)</label>
+        <input
+          id="td-rent"
+          type="text"
+          inputmode="decimal"
+          autocomplete="off"
+          value="2,000"
+          placeholder="2,000"
+          class={`${inputClass} tabular-nums`}
+        />
+        <p class="text-xs text-muted-foreground">If rent escalates during the term, enter the average monthly rent.</p>
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="td-months" class={labelClass}>Tenancy length (months)</label>
+        <input
+          id="td-months"
+          type="number"
+          min="1"
+          max="1200"
+          step="1"
+          value="24"
+          class={`${inputClass} tabular-nums`}
+        />
+        <div class="flex flex-wrap gap-1.5 pt-1" role="group" aria-label="Common tenancy lengths">
+          {
+            presets.map((p) => (
+              <button
+                type="button"
+                data-term-preset={String(p.months)}
+                class={button({ variant: p.months === 24 ? "default" : "outline", size: "sm" })}
+              >
+                {p.label}
+              </button>
+            ))
+          }
+        </div>
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="td-copies" class={labelClass}>Extra stamped copies (RM10 each)</label>
+        <input id="td-copies" type="number" min="0" max="10" step="1" value="1" class={`${inputClass} tabular-nums`} />
+        <p class="text-xs text-muted-foreground">
+          Usually 1 extra copy for the landlord (RM10 duplicate duty under Stamp Act First Schedule Item 38).
+        </p>
+      </div>
+    </form>
+  </div>
+
+  <div class={`${card} p-5 space-y-4`} aria-live="polite" data-output="tenancy-stamp-duty">
+    <div class="border-b pb-4">
+      <p class="text-xs uppercase tracking-wide text-muted-foreground">Estimated LHDN stamp duty (original)</p>
+      <p class="mt-1 text-3xl font-bold tabular-nums text-foreground" data-field="total">
+        {formatRM(initial.total)}
+      </p>
+      <p class="mt-1 text-sm text-muted-foreground" data-field="with-copies">
+        With 1 stamped duplicate copy (+RM10): <strong class="text-foreground tabular-nums">{formatRM(initial.total + 10)}</strong>
+      </p>
+    </div>
+
+    <div class="overflow-x-auto rounded-md border">
+      <table class="w-full text-xs">
+        <thead class="bg-muted/50">
+          <tr class="text-left">
+            <th class="px-2.5 py-1.5 font-medium">Calculation</th>
+            <th class="px-2.5 py-1.5 font-medium">Rate</th>
+            <th class="px-2.5 py-1.5 text-right font-medium">Duty</th>
+          </tr>
+        </thead>
+        <tbody data-field="rows">
+          {
+            initial.lines.map((line) => (
+              <tr class="border-t">
+                <td class="px-2.5 py-1.5">{line.label}</td>
+                <td class="px-2.5 py-1.5 text-muted-foreground">{line.rateLabel}</td>
+                <td class="px-2.5 py-1.5 text-right tabular-nums font-medium">{formatRM(line.amount)}</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <p class="text-xs text-muted-foreground" data-field="note">
+      Under Finance Act 2024 (effective 1 January 2025), the former RM2,400 annual-rent exemption no longer applies and
+      the minimum stamp duty per instrument is RM10. Submit via LHDN e-Duti Setem / STAMPS within 30 days of signing.
+    </p>
+  </div>
+</div>
+
+<script>
+  import { formatRM, parseAmountInput } from "@/lib/tools/format";
+  import { tenancyStampDuty } from "@/lib/tools/stamp-duty";
+
+  document.querySelectorAll<HTMLElement>('[data-widget="tenancy-stamp-duty"]').forEach((root) => {
+    const rentInput = root.querySelector<HTMLInputElement>("#td-rent");
+    const monthsInput = root.querySelector<HTMLInputElement>("#td-months");
+    const copiesInput = root.querySelector<HTMLInputElement>("#td-copies");
+    const totalEl = root.querySelector<HTMLElement>('[data-field="total"]');
+    const withCopiesEl = root.querySelector<HTMLElement>('[data-field="with-copies"]');
+    const rowsEl = root.querySelector<HTMLTableSectionElement>('[data-field="rows"]');
+    const noteEl = root.querySelector<HTMLElement>('[data-field="note"]');
+    const presetButtons = root.querySelectorAll<HTMLButtonElement>("[data-term-preset]");
+    const form = root.querySelector<HTMLFormElement>("form");
+
+    if (!rentInput || !monthsInput || !copiesInput || !totalEl || !withCopiesEl || !rowsEl || !noteEl) return;
+    form?.addEventListener("submit", (e) => e.preventDefault());
+
+    const update = () => {
+      const rent = parseAmountInput(rentInput.value);
+      const months = Number(monthsInput.value.trim());
+      const copies = Math.max(0, Math.min(10, Math.floor(Number(copiesInput.value) || 0)));
+
+      presetButtons.forEach((btn) => {
+        const isActive = Number(btn.dataset.termPreset) === months;
+        btn.classList.toggle("bg-primary", isActive);
+        btn.classList.toggle("text-primary-foreground", isActive);
+        btn.classList.toggle("border", !isActive);
+        btn.classList.toggle("bg-background", !isActive);
+      });
+
+      rowsEl.innerHTML = "";
+      if (rent === null || !Number.isInteger(months) || months <= 0 || months > 1200) {
+        totalEl.textContent = "—";
+        withCopiesEl.textContent = "Enter a valid monthly rent and whole number of months (1–1200).";
+        return;
+      }
+
+      const res = tenancyStampDuty({ monthlyRent: rent, termMonths: months });
+      const copiesDuty = copies * 10;
+      totalEl.textContent = formatRM(res.total);
+      withCopiesEl.textContent =
+        copies > 0
+          ? `With ${copies} extra stamped ${copies === 1 ? "copy" : "copies"} (+${formatRM(copiesDuty)}): ${formatRM(res.total + copiesDuty)}`
+          : "Original stamped agreement only (no duplicate copies selected).";
+
+      for (const line of res.lines) {
+        const tr = document.createElement("tr");
+        tr.className = "border-t";
+        const td1 = document.createElement("td");
+        td1.className = "px-2.5 py-1.5";
+        td1.textContent = line.label;
+        const td2 = document.createElement("td");
+        td2.className = "px-2.5 py-1.5 text-muted-foreground";
+        td2.textContent = line.rateLabel;
+        const td3 = document.createElement("td");
+        td3.className = "px-2.5 py-1.5 text-right tabular-nums font-medium";
+        td3.textContent = formatRM(line.amount);
+        tr.append(td1, td2, td3);
+        rowsEl.appendChild(tr);
+      }
+
+      if (res.minimumApplied) {
+        const tr = document.createElement("tr");
+        tr.className = "border-t bg-muted/30";
+        const td1 = document.createElement("td");
+        td1.colSpan = 2;
+        td1.className = "px-2.5 py-1.5 text-muted-foreground";
+        td1.textContent = "Minimum statutory stamp duty (s.36CB) applied";
+        const td2 = document.createElement("td");
+        td2.className = "px-2.5 py-1.5 text-right tabular-nums font-medium";
+        td2.textContent = formatRM(res.total);
+        tr.append(td1, td2);
+        rowsEl.appendChild(tr);
+      }
+
+      if (months < 12) {
+        noteEl.textContent =
+          "For tenancies shorter than 12 months, LHDN charges on the annualised rent (monthly rent × 12) at the RM1 per RM250 rate.";
+      } else if (months > 36) {
+        noteEl.textContent =
+          "Leases exceeding 3 years must also be registered at the Land Office (Form 15A) under the National Land Code (RM10 additional duty on Form 15A once stamped).";
+      } else {
+        noteEl.textContent =
+          "Under Finance Act 2024 (effective 1 January 2025), the former RM2,400 exemption no longer applies and the minimum duty is RM10. Submit on LHDN e-Duti Setem / STAMPS within 30 days of signing.";
+      }
+    };
+
+    presetButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (btn.dataset.termPreset) {
+          monthsInput.value = btn.dataset.termPreset;
+          update();
+        }
+      });
+    });
+
+    rentInput.addEventListener("input", update);
+    monthsInput.addEventListener("input", update);
+    copiesInput.addEventListener("input", update);
+  });
+</script>
