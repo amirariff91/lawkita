@@ -19,6 +19,9 @@ const columns = [
       { name: "Free Legal Calculators", href: "/tools" },
       { name: "Stamp Duty Calculator", href: "/tools/stamp-duty-calculator" },
       { name: "Legal Fees Calculator", href: "/tools/legal-fees-calculator" },
+      { name: "Tenancy Stamp Duty Calculator", href: "/tools/tenancy-stamp-duty-calculator" },
+      { name: "Legal Guides", href: "/guides" },
+      { name: "Malaysian Bar 2026 Report", href: "/reports/malaysian-bar-2026" },
       { name: "Famous Cases", href: "/cases" },
     ],
   },
@@ -27,7 +30,6 @@ const columns = [
     links: [
       { name: "Claim Your Profile", href: "/claim" },
       { name: "Plans", href: "/pricing" },
-      { name: "Dashboard", href: "/dashboard" },
     ],
   },
   {
@@ -37,6 +39,7 @@ const columns = [
       { name: "Contact", href: "/contact" },
       { name: "Privacy Policy", href: "/privacy" },
       { name: "Terms of Service", href: "/terms" },
+      { name: "Bahasa Malaysia", href: "/ms" },
     ],
   },
 ];
@@ -52,7 +55,7 @@ const year = new Date().getFullYear();
           <span class="text-xl font-bold">LawKita</span>
         </a>
         <p class="mt-4 text-sm text-muted-foreground">
-          Malaysia's lawyer and law firm directory, with free legal calculators.
+          Malaysia's lawyer and law firm directory, with free legal calculators and guides.
         </p>
       </div>
       {
@@ -72,7 +75,7 @@ const year = new Date().getFullYear();
         ))
       }
     </div>
-    <div class="mt-8 space-y-4 border-t pt-8 text-sm text-muted-foreground" role="contentinfo">
+    <div class="mt-8 space-y-4 border-t pt-8 text-sm text-muted-foreground">
       <p class="text-xs">
         <strong>Disclaimer:</strong> Information on this website is provided for general informational purposes only.
         A lawyer's appearance in case records does not imply endorsement of any party or legal position. Case

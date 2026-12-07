@@ -1,15 +1,23 @@
 ---
 /**
  * Root layout for every page. Owns <head>: single-brand title, description,
- * canonical, robots, Open Graph/Twitter, site-wide JSON-LD and (only when
- * GTM_ID is set at runtime) Consent Mode + Google Tag Manager.
+ * canonical, robots, dynamic lang/hreflang, Open Graph/Twitter, font preload
+ * hints, site-wide JSON-LD and (only when GTM_ID is set at runtime) Consent
+ * Mode + Google Tag Manager.
  */
 import "@/styles/global.css";
+import geistLatinWoff2 from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
+import sourceSerifLatinWoff2 from "@fontsource-variable/source-serif-4/files/source-serif-4-latin-wght-normal.woff2?url";
 import Header from "@/components/Header.astro";
 import Footer from "@/components/Footer.astro";
 import JsonLd from "@/components/JsonLd.astro";
 import { absoluteUrl, getGtmId } from "@/lib/env";
-import { getOrganizationSchema, getWebsiteSchema } from "@/lib/utils/seo";
+import { getHomeGraphSchema } from "@/lib/seo/schema";
+
+export interface HreflangAlternate {
+  lang: string;
+  href: string;
+}
 
 export interface Props {
   /** Page title WITHOUT the brand; " | LawKita" is appended once here. */
@@ -18,20 +26,30 @@ export interface Props {
   /** Path or absolute URL. Omit to self-canonicalise on the current path (no query). */
   canonical?: string | null;
   noindex?: boolean;
+  /** BCP-47 language tag for <html lang> and og:locale (default "en-MY"). */
+  lang?: string;
+  /** Optional reciprocal hreflang alternate links. */
+  hreflang?: HreflangAlternate[];
   ogImage?: string;
+  ogImageAlt?: string;
   ogType?: "website" | "profile" | "article";
-  /** Hide header/footer (auth and dashboard shells provide their own). */
+  /** Hide header/footer (auth, embed, and dashboard shells provide their own). */
   bare?: boolean;
   /** Skip the brand suffix (home page title already names LawKita). */
   rawTitle?: boolean;
 }
+
+const DEFAULT_OG_IMAGE_PATH = "/og-default.png";
 
 const {
   title,
   description,
   canonical,
   noindex = false,
-  ogImage = "/og-default.png",
+  lang = "en-MY",
+  hreflang,
+  ogImage = DEFAULT_OG_IMAGE_PATH,
+  ogImageAlt,
   ogType = "website",
   bare = false,
   rawTitle = false,
@@ -40,6 +58,16 @@ const {
 const fullTitle = rawTitle || /\|\s*LawKita\s*$/.test(title) ? title : `${title} | LawKita`;
 const canonicalUrl = canonical === null ? null : absoluteUrl(canonical ?? Astro.url.pathname);
 const ogImageUrl = absoluteUrl(ogImage);
+const isDefaultOgImage =
+  ogImage === DEFAULT_OG_IMAGE_PATH || ogImageUrl === absoluteUrl(DEFAULT_OG_IMAGE_PATH);
+const resolvedOgImageAlt =
+  ogImageAlt ??
+  (isDefaultOgImage ? "LawKita — Malaysian Lawyer and Law Firm Directory" : fullTitle);
+const ogLocale = lang.replace("-", "_");
+const alternateLocales = (hreflang ?? [])
+  .filter((alt) => alt.lang !== "x-default" && alt.lang.toLowerCase() !== lang.toLowerCase())
+  .map((alt) => alt.lang.replace("-", "_"));
+
 const gtmId = getGtmId();
 const isHome = Astro.url.pathname === "/";
 const consentScript = gtmId
@@ -53,36 +81,47 @@ const consentScript = gtmId
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang={lang}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
     {canonicalUrl && <link rel="canonical" href={canonicalUrl} />}
+    {
+      hreflang &&
+        hreflang.map((alt) => (
+          <link rel="alternate" hreflang={alt.lang} href={absoluteUrl(alt.href)} />
+        ))
+    }
     <meta name="robots" content={noindex ? "noindex, follow" : "index, follow, max-image-preview:large"} />
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/logo.png" />
+    <link rel="preload" href={geistLatinWoff2} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={sourceSerifLatinWoff2} as="font" type="font/woff2" crossorigin />
     <meta name="theme-color" content="#2563eb" />
 
     <meta property="og:type" content={ogType} />
     <meta property="og:site_name" content="LawKita" />
-    <meta property="og:locale" content="en_MY" />
+    <meta property="og:locale" content={ogLocale} />
+    {alternateLocales.map((locale) => <meta property="og:locale:alternate" content={locale} />)}
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
     {canonicalUrl && <meta property="og:url" content={canonicalUrl} />}
     <meta property="og:image" content={ogImageUrl} />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={resolvedOgImageAlt} />
+    {isDefaultOgImage && <meta property="og:image:width" content="1200" />}
+    {isDefaultOgImage && <meta property="og:image:height" content="630" />}
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={fullTitle} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImageUrl} />
+    <meta name="twitter:image:alt" content={resolvedOgImageAlt} />
 
     {gtmId && <link rel="preconnect" href="https://www.googletagmanager.com" />}
     {consentScript && <script is:inline set:html={consentScript} />}
-    {isHome && <JsonLd data={getOrganizationSchema()} />}
-    {isHome && <JsonLd data={getWebsiteSchema()} />}
+    {isHome && <JsonLd data={getHomeGraphSchema({ inLanguage: lang })} />}
     <slot name="head" />
   </head>
   <body class="flex min-h-screen flex-col bg-background text-foreground antialiased">
