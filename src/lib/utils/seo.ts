@@ -1,10 +1,18 @@
-import { getAppUrl } from "@/lib/env";
 /**
- * SEO Utilities for generating OG images and metadata
+ * SEO metadata, canonical URL, and high-CTR title/description builders.
+ *
+ * Every URL helper evaluates `getAppUrl()` per call so runtime APP_URL changes
+ * take effect without a rebuild. All copy is strictly factual and neutral.
  */
 
+import { absoluteUrl, getAppUrl } from "@/lib/env";
+import {
+  buildBreadcrumbListNode,
+  buildOrganizationNode,
+  buildWebsiteNode,
+  type BreadcrumbSchemaItem,
+} from "@/lib/seo/schema";
 
-const APP_URL = getAppUrl();
 /**
  * Programmatic hub pages (practice area / state / city) are only worth
  * indexing once they list enough lawyers. Below this threshold they are
@@ -14,61 +22,40 @@ export const MIN_LAWYERS_FOR_INDEXING = 10;
 
 /** Whether a hub page listing `lawyerCount` active lawyers may be indexed. */
 export function isHubPageIndexable(lawyerCount: number): boolean {
-  return lawyerCount >= MIN_LAWYERS_FOR_INDEXING;
+  return Number.isFinite(lawyerCount) && lawyerCount >= MIN_LAWYERS_FOR_INDEXING;
 }
 
-/**
- * Generate the URL for a lawyer's OG image
- */
-export function getLawyerOgImageUrl(slug: string): string {
-  return `${APP_URL}/api/og/lawyer/${slug}`;
-}
-
-/**
- * Generate the URL for a case's OG image
- */
-export function getCaseOgImageUrl(slug: string): string {
-  return `${APP_URL}/api/og/case/${slug}`;
-}
-
-/**
- * Generate canonical URL for a lawyer profile
- */
+/** Generate canonical URL for a lawyer profile. */
 export function getLawyerCanonicalUrl(slug: string): string {
-  return `${APP_URL}/lawyers/${slug}`;
+  return `${getAppUrl()}/lawyers/${slug}`;
 }
 
-/**
- * Generate canonical URL for a case
- */
+/** Generate canonical URL for a firm page. */
+export function getFirmCanonicalUrl(slug: string): string {
+  return `${getAppUrl()}/firms/${slug}`;
+}
+
+/** Generate canonical URL for a case. */
 export function getCaseCanonicalUrl(slug: string): string {
-  return `${APP_URL}/cases/${slug}`;
+  return `${getAppUrl()}/cases/${slug}`;
 }
 
-/**
- * Generate canonical URL for a practice area
- */
+/** Generate canonical URL for a practice area. */
 export function getPracticeAreaCanonicalUrl(slug: string): string {
-  return `${APP_URL}/lawyers/practice-area/${slug}`;
+  return `${getAppUrl()}/lawyers/practice-area/${slug}`;
 }
 
-/**
- * Generate canonical URL for a state location page
- */
+/** Generate canonical URL for a state location page. */
 export function getStateCanonicalUrl(stateSlug: string): string {
-  return `${APP_URL}/lawyers/location/${stateSlug}`;
+  return `${getAppUrl()}/lawyers/location/${stateSlug}`;
 }
 
-/**
- * Generate canonical URL for a city location page
- */
+/** Generate canonical URL for a city location page. */
 export function getCityCanonicalUrl(stateSlug: string, citySlug: string): string {
-  return `${APP_URL}/lawyers/location/${stateSlug}/${citySlug}`;
+  return `${getAppUrl()}/lawyers/location/${stateSlug}/${citySlug}`;
 }
 
-/**
- * Truncate text for meta descriptions (max 155 chars recommended)
- */
+/** Truncate text for meta descriptions (max 155 chars recommended). */
 export function truncateForDescription(text: string, maxLength = 155): string {
   if (text.length <= maxLength) return text;
   return text.slice(0, maxLength - 3).trim() + "...";
@@ -81,6 +68,7 @@ export function truncateForDescription(text: string, maxLength = 155): string {
 export const TITLE_TEMPLATE_SUFFIX = " | LawKita";
 export const MAX_TITLE_LENGTH = 60;
 const TITLE_BUDGET = MAX_TITLE_LENGTH - TITLE_TEMPLATE_SUFFIX.length;
+
 /**
  * Lawyer profiles are found by name, often with the firm ("majid & chen
  * subang"). Keeping the firm in the title matters more than staying inside
@@ -92,8 +80,8 @@ const LAWYER_TITLE_BUDGET = MAX_LAWYER_TITLE_LENGTH - TITLE_TEMPLATE_SUFFIX.leng
 const DESCRIPTION_BUDGET = 155;
 
 /** First candidate that fits the title budget, else the shortest (last). */
-function firstFittingTitle(candidates: string[]): string {
-  return candidates.find((c) => c.length <= TITLE_BUDGET) ?? candidates[candidates.length - 1];
+function firstFittingTitle(candidates: string[], budget = TITLE_BUDGET): string {
+  return candidates.find((c) => c.length <= budget) ?? candidates[candidates.length - 1];
 }
 
 /**
@@ -131,11 +119,63 @@ function collapseWhitespace(text: string): string {
   return text.trim().replace(/\s+/g, " ");
 }
 
+function formatRoundedCount(count: number): string {
+  if (count >= 1_000) {
+    const rounded = Math.floor(count / 100) * 100;
+    return `${rounded.toLocaleString("en-US")}+`;
+  }
+  return count.toLocaleString("en-US");
+}
+
+// ============================================================================
+// High-CTR Meta Title & Description Builders
+// ============================================================================
+
+/**
+ * Homepage title (without the " | LawKita" suffix, obeying MAX_TITLE_LENGTH).
+ * Targets "find a lawyer" and "find a law firm" in Malaysia directly.
+ */
+export function getHomeMetaTitle(lawyerCount?: number): string {
+  const countLabel =
+    typeof lawyerCount === "number" && lawyerCount >= 1000
+      ? formatRoundedCount(lawyerCount)
+      : null;
+  const candidates = [
+    ...(countLabel ? [`Find a Lawyer in Malaysia (${countLabel} Listed)`] : []),
+    "Find a Lawyer or Law Firm in Malaysia",
+    "Find a Lawyer in Malaysia",
+  ];
+  return firstFittingTitle(candidates);
+}
+
+/**
+ * Homepage meta description using real dynamic counts (fallback when omitted),
+ * obeying the 155-char budget with zero stale copy.
+ */
+export function getHomeMetaDescription(stats?: {
+  lawyerCount?: number;
+  firmCount?: number;
+}): string {
+  const lawyersText =
+    typeof stats?.lawyerCount === "number" && stats.lawyerCount > 0
+      ? `${formatRoundedCount(stats.lawyerCount)} Malaysian Bar registered lawyers`
+      : "Malaysian Bar registered lawyers";
+  const firmsText =
+    typeof stats?.firmCount === "number" && stats.firmCount > 0
+      ? `${formatRoundedCount(stats.firmCount)} law firms`
+      : "Malaysian law firms";
+
+  return joinWithinBudget([
+    `Search ${lawyersText} and ${firmsText} by practice area, city, bank panel and language.`,
+    "Free stamp duty & SRO 2023 calculators.",
+  ]);
+}
+
 /**
  * A lawyer's meta title, written for searches on the lawyer's own name:
  * name first, then role, firm and city. When the result would run past
- * ~60 characters (with the site suffix) the city is dropped first, then
- * the firm. The name itself is never cut.
+ * MAX_LAWYER_TITLE_LENGTH (with the site suffix) the city is dropped first,
+ * then the firm. The name itself is never cut.
  *
  * Pass display-formatted names (formatPersonName / formatFirmName).
  */
@@ -151,10 +191,7 @@ export function getLawyerMetaTitle(
   if (firm) candidates.push(`${name} – Lawyer at ${firm}`);
   if (!firm && place) candidates.push(`${name} – Lawyer in ${place}`);
   candidates.push(`${name} – Lawyer`);
-  return (
-    candidates.find((candidate) => candidate.length <= LAWYER_TITLE_BUDGET) ??
-    candidates[candidates.length - 1]
-  );
+  return firstFittingTitle(candidates, LAWYER_TITLE_BUDGET);
 }
 
 export interface LawyerMetaDescriptionInput {
@@ -209,16 +246,9 @@ export function getLawyerMetaDescription(input: LawyerMetaDescriptionInput): str
 }
 
 /**
- * Generate canonical URL for a firm page
- */
-export function getFirmCanonicalUrl(slug: string): string {
-  return `${APP_URL}/firms/${slug}`;
-}
-
-/**
  * A firm's meta title for searches on the firm's name:
  * "<Firm> – Law Firm in <City>", dropping the place, then the role, when
- * it would run past ~60 characters with the site suffix.
+ * it would run past MAX_TITLE_LENGTH with the site suffix.
  *
  * Pass the display-formatted firm name (formatFirmName).
  */
@@ -274,270 +304,145 @@ export function getFirmMetaDescription(input: FirmMetaDescriptionInput): string 
   return joinWithinBudget([intro, practice, office, contact]);
 }
 
-// ============================================================================
-// Schema.org Structured Data
-// ============================================================================
-
-interface LawyerSchemaData {
-  name: string;
-  slug: string;
-  bio?: string | null;
-  photo?: string | null;
-  email?: string | null;
-  phone?: string | null;
-  address?: string | null;
-  city?: string | null;
-  state?: string | null;
-  firmName?: string | null;
-  barMembershipNumber?: string | null;
-  barAdmissionDate?: Date | null;
-  yearsAtBar?: number | null;
-  averageRating?: string | null;
-  reviewCount?: number | null;
-  practiceAreas?: string[];
-}
-
 /**
- * Generate Schema.org Attorney/LegalService structured data
+ * Location hub title (state or city) obeying MAX_TITLE_LENGTH (without suffix).
  */
-export function getLawyerSchema(lawyer: LawyerSchemaData): object {
-  const schema: Record<string, unknown> = {
-    "@context": "https://schema.org",
-    "@type": "Attorney",
-    name: lawyer.name,
-    url: getLawyerCanonicalUrl(lawyer.slug),
-    identifier: lawyer.barMembershipNumber,
-  };
-
-  if (lawyer.bio) {
-    schema.description = lawyer.bio;
-  }
-
-  if (lawyer.photo) {
-    schema.image = lawyer.photo;
-  }
-
-  if (lawyer.email) {
-    schema.email = lawyer.email;
-  }
-
-  if (lawyer.phone) {
-    schema.telephone = lawyer.phone;
-  }
-
-  // Address
-  if (lawyer.address || lawyer.city || lawyer.state) {
-    schema.address = {
-      "@type": "PostalAddress",
-      streetAddress: lawyer.address,
-      addressLocality: lawyer.city,
-      addressRegion: lawyer.state,
-      addressCountry: "MY",
-    };
-  }
-
-  // Organization/Firm
-  if (lawyer.firmName) {
-    schema.worksFor = {
-      "@type": "LegalService",
-      name: lawyer.firmName,
-    };
-  }
-
-  // Practice areas
-  if (lawyer.practiceAreas && lawyer.practiceAreas.length > 0) {
-    schema.knowsAbout = lawyer.practiceAreas;
-  }
-
-  // Aggregate rating
-  if (lawyer.averageRating && lawyer.reviewCount && lawyer.reviewCount > 0) {
-    schema.aggregateRating = {
-      "@type": "AggregateRating",
-      ratingValue: lawyer.averageRating,
-      bestRating: "5",
-      worstRating: "1",
-      ratingCount: lawyer.reviewCount,
-    };
-  }
-
-  // Member of Malaysian Bar
-  schema.memberOf = {
-    "@type": "Organization",
-    name: "Malaysian Bar",
-    url: "https://www.malaysianbar.org.my",
-  };
-
-  return schema;
-}
-
-interface ReviewSchemaData {
-  lawyerName: string;
-  lawyerSlug: string;
-  reviewerName?: string | null;
-  rating: number;
-  content?: string | null;
-  createdAt: Date;
-}
-
-/**
- * Generate Schema.org Review structured data
- */
-export function getReviewSchema(review: ReviewSchemaData): object {
-  return {
-    "@context": "https://schema.org",
-    "@type": "Review",
-    itemReviewed: {
-      "@type": "Attorney",
-      name: review.lawyerName,
-      url: getLawyerCanonicalUrl(review.lawyerSlug),
-    },
-    author: {
-      "@type": "Person",
-      name: review.reviewerName || "Anonymous",
-    },
-    reviewRating: {
-      "@type": "Rating",
-      ratingValue: review.rating,
-      bestRating: "5",
-      worstRating: "1",
-    },
-    reviewBody: review.content,
-    datePublished: review.createdAt.toISOString(),
-  };
-}
-
-/**
- * Generate Schema.org LegalService for location pages
- */
-export function getLocationPageSchema(
+export function getLocationHubMetaTitle(
   state: string,
-  city?: string,
-  lawyerCount: number = 0
-): object {
-  const location = city ? `${city}, ${state}` : state;
+  city?: string | null,
+  counts?: { lawyers?: number; firms?: number },
+  page = 1
+): string {
+  const pageSuffix = page > 1 ? ` - Page ${page}` : "";
+  const fullPlace = formatPlace(city, state) || state;
+  const shortPlace = city?.trim() || state;
+  const lawyerCount = counts?.lawyers && counts.lawyers > 0 ? counts.lawyers.toLocaleString("en-US") : null;
+  const firmCount = counts?.firms && counts.firms > 0 ? counts.firms.toLocaleString("en-US") : null;
 
-  return {
-    "@context": "https://schema.org",
-    "@type": "ItemList",
-    name: `Lawyers in ${location}`,
-    description: `Find verified lawyers in ${location}, Malaysia. Compare ${lawyerCount}+ legal professionals with reviews and ratings.`,
-    url: city
-      ? getCityCanonicalUrl(state.toLowerCase().replace(/\s+/g, "-"), city.toLowerCase().replace(/\s+/g, "-"))
-      : getStateCanonicalUrl(state.toLowerCase().replace(/\s+/g, "-")),
-    numberOfItems: lawyerCount,
-    itemListElement: {
-      "@type": "ListItem",
-      item: {
-        "@type": "LegalService",
-        areaServed: {
-          "@type": "Place",
-          name: location,
-          address: {
-            "@type": "PostalAddress",
-            addressRegion: state,
-            addressLocality: city,
-            addressCountry: "MY",
-          },
-        },
-      },
-    },
-  };
+  const candidates: string[] = [];
+  if (lawyerCount && firmCount) {
+    candidates.push(`${lawyerCount} Lawyers & ${firmCount} Firms in ${fullPlace}${pageSuffix}`);
+    if (shortPlace !== fullPlace) {
+      candidates.push(`${lawyerCount} Lawyers & ${firmCount} Firms in ${shortPlace}${pageSuffix}`);
+    }
+  }
+  if (lawyerCount) {
+    candidates.push(`${lawyerCount} Lawyers in ${fullPlace}${pageSuffix}`);
+    if (shortPlace !== fullPlace) {
+      candidates.push(`${lawyerCount} Lawyers in ${shortPlace}${pageSuffix}`);
+    }
+  }
+  candidates.push(`Lawyers in ${fullPlace}${pageSuffix}`);
+  if (shortPlace !== fullPlace) {
+    candidates.push(`Lawyers in ${shortPlace}${pageSuffix}`);
+  }
+  return firstFittingTitle(candidates);
 }
 
 /**
- * Generate Schema.org for practice area pages
+ * Location hub meta description obeying 155-char budget with neutral facts only.
  */
-export function getPracticeAreaPageSchema(
-  practiceArea: string,
-  slug: string,
-  description?: string,
-  lawyerCount: number = 0
-): object {
-  return {
-    "@context": "https://schema.org",
-    "@type": "ItemList",
-    name: `${practiceArea} Lawyers in Malaysia`,
-    description:
-      description ||
-      `Find experienced ${practiceArea} lawyers in Malaysia. Compare ${lawyerCount}+ verified legal professionals.`,
-    url: getPracticeAreaCanonicalUrl(slug),
-    numberOfItems: lawyerCount,
-    itemListElement: {
-      "@type": "ListItem",
-      item: {
-        "@type": "LegalService",
-        serviceType: practiceArea,
-      },
-    },
-  };
+export function getLocationHubMetaDescription(
+  state: string,
+  city?: string | null,
+  counts?: { lawyers?: number; firms?: number }
+): string {
+  const place = formatPlace(city, state) || state;
+  const lawyerPart =
+    counts?.lawyers && counts.lawyers > 0
+      ? `${counts.lawyers.toLocaleString("en-US")} Bar-registered lawyers`
+      : "Bar-registered lawyers";
+  const firmPart =
+    counts?.firms && counts.firms > 0
+      ? ` across ${counts.firms.toLocaleString("en-US")} law firms`
+      : "";
+  return joinWithinBudget([
+    `Find ${lawyerPart}${firmPart} in ${place}, Malaysia.`,
+    "Filter by practice area, Commissioner for Oaths, Peguam Syarie and languages.",
+  ]);
 }
 
 /**
- * Generate Schema.org BreadcrumbList
+ * Practice area hub title obeying MAX_TITLE_LENGTH (without suffix).
  */
-export function getBreadcrumbSchema(
-  items: Array<{ name: string; url: string }>
-): object {
-  return {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    itemListElement: items.map((item, index) => ({
-      "@type": "ListItem",
-      position: index + 1,
-      name: item.name,
-      item: item.url,
-    })),
-  };
+export function getPracticeAreaHubMetaTitle(
+  areaName: string,
+  lawyerCount?: number,
+  page = 1
+): string {
+  const pageSuffix = page > 1 ? ` - Page ${page}` : "";
+  const countPrefix =
+    typeof lawyerCount === "number" && lawyerCount > 0
+      ? `${lawyerCount.toLocaleString("en-US")} `
+      : "";
+  const candidates: string[] = [];
+  if (countPrefix) {
+    candidates.push(`${countPrefix}${areaName} Lawyers in Malaysia${pageSuffix}`);
+    candidates.push(`${countPrefix}${areaName} Lawyers${pageSuffix}`);
+  }
+  candidates.push(`${areaName} Lawyers in Malaysia${pageSuffix}`);
+  candidates.push(`${areaName} Lawyers${pageSuffix}`);
+  return firstFittingTitle(candidates);
 }
 
 /**
- * Generate Organization schema for the site
+ * Practice area hub meta description obeying 155-char budget.
  */
+export function getPracticeAreaHubMetaDescription(
+  areaName: string,
+  description?: string | null,
+  lawyerCount?: number
+): string {
+  const countPart =
+    typeof lawyerCount === "number" && lawyerCount > 0
+      ? `${lawyerCount.toLocaleString("en-US")} `
+      : "";
+  const intro = `Browse ${countPart}${areaName.toLowerCase()} lawyers in Malaysia with Bar admission details and firm locations.`;
+  const summary = description?.trim()
+    ? /[.!?]$/.test(description.trim())
+      ? description.trim()
+      : `${description.trim()}.`
+    : "";
+  return joinWithinBudget([intro, summary]);
+}
+
+// ============================================================================
+// Backwards-Compatible Schema Helpers (delegating to src/lib/seo/schema.ts)
+// ============================================================================
+
+/** Generate Schema.org BreadcrumbList (used by Breadcrumbs.astro). */
+export function getBreadcrumbSchema(items: BreadcrumbSchemaItem[]): object {
+  const node = buildBreadcrumbListNode(items);
+  return {
+    "@context": "https://schema.org",
+    ...(node ?? { "@type": "BreadcrumbList", itemListElement: [] }),
+  };
+}
+
+/** Generate Organization schema for the site. */
 export function getOrganizationSchema(): object {
   return {
     "@context": "https://schema.org",
-    "@type": "Organization",
-    name: "LawKita",
-    url: APP_URL,
-    logo: `${APP_URL}/logo.png`,
-    description: "Malaysia's trusted lawyer directory. Compare lawyers, read reviews, and find the right legal representation.",
-    address: {
-      "@type": "PostalAddress",
-      addressCountry: "MY",
-    },
+    ...buildOrganizationNode(),
   };
 }
 
-/**
- * Generate WebSite schema with search
- */
+/** Generate WebSite schema for the site. */
 export function getWebsiteSchema(): object {
   return {
     "@context": "https://schema.org",
-    "@type": "WebSite",
-    name: "LawKita",
-    url: APP_URL,
-    potentialAction: {
-      "@type": "SearchAction",
-      target: {
-        "@type": "EntryPoint",
-        urlTemplate: `${APP_URL}/lawyers?query={search_term_string}`,
-      },
-      "query-input": "required name=search_term_string",
-    },
+    ...buildWebsiteNode(),
   };
 }
 
-/**
- * The site-wide share image (src/app/opengraph-image.tsx). A page that sets
- * its own `openGraph` object replaces the inherited one, image included, so
- * every such page lists this explicitly unless it has an image of its own.
- */
+/** Site-wide share image metadata. */
 export const DEFAULT_OG_IMAGES = [
   {
     url: "/og-default.png",
     width: 1200,
     height: 630,
-    alt: "LawKita, the Malaysian lawyer and law firm directory",
+    alt: "LawKita — Malaysian Lawyer and Law Firm Directory",
   },
 ];
+
+export { absoluteUrl };

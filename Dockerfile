@@ -1,43 +1,40 @@
-# Stage 1: Dependencies
+# Stage 1: All dependencies (for Astro build)
 FROM oven/bun:1 AS deps
 WORKDIR /app
 COPY package.json bun.lock* ./
 RUN bun install --frozen-lockfile
 
-# Stage 2: Build
+# Stage 2: Production dependencies only
+FROM oven/bun:1 AS prod-deps
+WORKDIR /app
+COPY package.json bun.lock* ./
+RUN bun install --frozen-lockfile --production
+
+# Stage 3: Build Astro 7 standalone server + client bundle
 FROM oven/bun:1 AS builder
 WORKDIR /app
-
-# Build-time environment variables for Next.js
-ARG BETTER_AUTH_SECRET
-ARG BETTER_AUTH_URL
-ARG NEXT_PUBLIC_APP_URL
-
-ENV BETTER_AUTH_SECRET=$BETTER_AUTH_SECRET
-ENV BETTER_AUTH_URL=$BETTER_AUTH_URL
-ENV NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL
-ENV NEXT_TELEMETRY_DISABLED=1
+ENV ASTRO_TELEMETRY_DISABLED=1
 
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN bun run build
 
-# Stage 3: Production
+# Stage 4: Production runtime
 FROM node:22-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
-ENV NEXT_TELEMETRY_DISABLED=1
-
-RUN addgroup --system --gid 1001 nodejs
-RUN adduser --system --uid 1001 nextjs
-
-COPY --from=builder /app/public ./public
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-
-USER nextjs
-EXPOSE 3000
+ENV ASTRO_TELEMETRY_DISABLED=1
+ENV HOST=0.0.0.0
 ENV PORT=3000
-ENV HOSTNAME="0.0.0.0"
 
-CMD ["node", "server.js"]
+RUN addgroup --system --gid 1001 nodejs \
+  && adduser --system --uid 1001 astro
+
+COPY --from=builder --chown=astro:nodejs /app/package.json ./package.json
+COPY --from=prod-deps --chown=astro:nodejs /app/node_modules ./node_modules
+COPY --from=builder --chown=astro:nodejs /app/dist ./dist
+
+USER astro
+EXPOSE 3000
+
+CMD ["node", "./dist/server/entry.mjs"]

@@ -1,8 +1,8 @@
 import { defineMiddleware } from "astro:middleware";
 import { auth, hasSessionCookie } from "@/lib/auth";
+import { isEmbedPath, resolveCanonicalRedirect } from "@/lib/seo/middleware-helpers";
 
 const PRIVATE_PREFIXES = ["/dashboard", "/claim", "/auth", "/api"];
-const PUBLIC_API_PREFIXES = ["/api/og"];
 
 const SECURITY_HEADERS: Record<string, string> = {
   "X-Frame-Options": "DENY",
@@ -16,12 +16,30 @@ const SECURITY_HEADERS: Record<string, string> = {
 export const PUBLIC_CACHE_CONTROL = "public, max-age=60, s-maxage=3600, stale-while-revalidate=86400";
 
 function isPrivatePath(pathname: string): boolean {
-  if (PUBLIC_API_PREFIXES.some((p) => pathname.startsWith(p))) return false;
   return PRIVATE_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const { request, url } = context;
+
+  // Canonical host & legacy URL 301 redirects run before any session/DB work.
+  const redirectTarget = resolveCanonicalRedirect(
+    url,
+    request.headers.get("host"),
+    request.headers.get("x-forwarded-host")
+  );
+  if (redirectTarget) {
+    return new Response(null, {
+      status: 301,
+      headers: {
+        Location: redirectTarget,
+        "Cache-Control": "public, max-age=3600, s-maxage=86400",
+        "X-Content-Type-Options": "nosniff",
+        "Strict-Transport-Security": SECURITY_HEADERS["Strict-Transport-Security"],
+      },
+    });
+  }
+
   context.locals.user = null;
   context.locals.session = null;
 
@@ -38,8 +56,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   const response = await next();
+  const embedAllowed = isEmbedPath(url.pathname);
 
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    if (embedAllowed && name === "X-Frame-Options") continue;
     if (!response.headers.has(name)) response.headers.set(name, value);
   }
   response.headers.delete("X-Powered-By");
