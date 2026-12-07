@@ -1,0 +1,20 @@
+---
+import LanguageHubPage from "@/components/hubs/LanguageHubPage.astro";
+import { getStateBySlug } from "@/lib/constants/locations";
+import { resolveLanguageEntry } from "@/lib/db/queries/hubs";
+
+const langSlug = (Astro.params.lang ?? "").trim().toLowerCase();
+const state = getStateBySlug(Astro.params.state ?? "");
+if (!state || !langSlug) {
+  Astro.response.status = 404;
+  return Astro.rewrite("/404");
+}
+
+const language = await resolveLanguageEntry(langSlug).catch(() => null);
+if (!language) {
+  Astro.response.status = 404;
+  return Astro.rewrite("/404");
+}
+---
+
+<LanguageHubPage language={language} state={state} />

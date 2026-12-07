@@ -5,9 +5,6 @@ import { getAppUrl } from "@/lib/env";
 import type { CredentialHub } from "@/lib/constants/credentials";
 import { isHubPageIndexable, truncateForDescription } from "@/lib/utils/seo";
 
-
-const APP_URL = getAppUrl();
-
 export const SERVICES_BASE_PATH = "/lawyers/services";
 
 export interface HubPlace {
@@ -100,7 +97,7 @@ export function buildCredentialHubDescription(
 }
 
 export const CREDENTIAL_INDEX_TITLE =
-  "Commissioners for Oaths, Notaries Public, Legal Aid and Syariah Lawyers";
+  "Pesuruhjaya Sumpah, Notary & Syariah Lawyers";
 
 export const CREDENTIAL_INDEX_DESCRIPTION = truncateForDescription(
   "Find a commissioner for oaths (pesuruhjaya sumpah), notary public, YBGK legal aid lawyer, Peguam Syarie or mediator in Malaysia, by state and city."
@@ -145,17 +142,18 @@ export function getCredentialHubItemListSchema(input: {
   startPosition?: number;
 }): object {
   const start = input.startPosition ?? 1;
+  const appUrl = getAppUrl();
   return {
     "@context": "https://schema.org",
     "@type": "ItemList",
     name: input.name,
     description: input.description,
-    url: `${APP_URL}${input.path}`,
+    url: `${appUrl}${input.path}`,
     numberOfItems: input.total,
     itemListElement: input.lawyers.map((lawyer, index) => ({
       "@type": "ListItem",
       position: start + index,
-      url: `${APP_URL}/lawyers/${lawyer.slug}`,
+      url: `${appUrl}/lawyers/${lawyer.slug}`,
       name: lawyer.name,
     })),
   };

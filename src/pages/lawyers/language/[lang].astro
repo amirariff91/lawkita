@@ -1,0 +1,15 @@
+---
+import LanguageHubPage from "@/components/hubs/LanguageHubPage.astro";
+import { resolveLanguageEntry } from "@/lib/db/queries/hubs";
+
+const langSlug = (Astro.params.lang ?? "").trim().toLowerCase();
+const language = langSlug
+  ? await resolveLanguageEntry(langSlug).catch(() => null)
+  : null;
+if (!language) {
+  Astro.response.status = 404;
+  return Astro.rewrite("/404");
+}
+---
+
+<LanguageHubPage language={language} />

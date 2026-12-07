@@ -4,6 +4,7 @@ import {
   buildCredentialHubDescription,
   buildCredentialHubHeading,
   buildCredentialHubTitle,
+  CREDENTIAL_INDEX_TITLE,
   credentialHubPath,
   credentialHubRobots,
   getCredentialHubItemListSchema,
@@ -67,6 +68,11 @@ describe("place, level, heading, title", () => {
     expect(buildCredentialHubTitle(oaths, shahAlam, 2)).toBe(
       "Pesuruhjaya Sumpah in Shah Alam, Selangor - Page 2"
     );
+  });
+
+  test("services index title stays within 48 chars before ' | LawKita'", () => {
+    expect(CREDENTIAL_INDEX_TITLE.length).toBeLessThanOrEqual(48);
+    expect(CREDENTIAL_INDEX_TITLE.length).toBeGreaterThan(15);
   });
 });
 

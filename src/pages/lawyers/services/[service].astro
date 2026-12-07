@@ -1,0 +1,12 @@
+---
+import CredentialHubPage from "@/components/hubs/CredentialHubPage.astro";
+import { getCredentialHubBySlug } from "@/lib/constants/credentials";
+
+const hub = getCredentialHubBySlug(Astro.params.service ?? "");
+if (!hub) {
+  Astro.response.status = 404;
+  return Astro.rewrite("/404");
+}
+---
+
+<CredentialHubPage hub={hub} />

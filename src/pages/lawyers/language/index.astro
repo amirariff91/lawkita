@@ -1,0 +1,131 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Breadcrumbs from "@/components/Breadcrumbs.astro";
+import Icon from "@/components/Icon.astro";
+import JsonLd from "@/components/JsonLd.astro";
+import {
+  getLanguageSummary,
+  LANGUAGE_DEFINITIONS,
+  type LanguageSummaryItem,
+} from "@/lib/db/queries/hubs";
+import { badge, cardInteractive, container } from "@/lib/ui";
+import { buildHubCollectionSchema } from "@/lib/utils/hub-seo";
+
+const summary = await getLanguageSummary().catch((err: unknown) => {
+  console.error("language index: summary failed", err);
+  return [] as LanguageSummaryItem[];
+});
+
+const summaryBySlug = new Map(summary.map((item) => [item.slug, item]));
+
+const languages: LanguageSummaryItem[] = [
+  ...summary.filter((item) => item.lawyerCount > 0),
+  ...LANGUAGE_DEFINITIONS.filter((def) => !summaryBySlug.has(def.slug)).map((def) => ({
+    slug: def.slug,
+    name: def.name,
+    nativeLabel: def.nativeLabel,
+    description: def.description,
+    lawyerCount: 0,
+    rawLowerValues: def.aliases.map((a) => a.toLowerCase()),
+  })),
+];
+
+const hasAnyListed = summary.some((item) => item.lawyerCount > 0);
+const title = "Lawyers in Malaysia by Language Spoken";
+const description =
+  "Find Malaysian Bar-registered lawyers who speak Bahasa Malaysia, English, Mandarin, Tamil, Cantonese, Hokkien, Hakka, and more across all 16 states.";
+
+const schema = buildHubCollectionSchema({
+  name: title,
+  description,
+  path: "/lawyers/language",
+  totalItems: languages.length,
+  items: languages.slice(0, 50).map((lang) => ({
+    name: `${lang.name}-Speaking Lawyers in Malaysia`,
+    path: `/lawyers/language/${lang.slug}`,
+  })),
+});
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  canonical="/lawyers/language"
+  noindex={!hasAnyListed}
+>
+  <JsonLd slot="head" data={schema} />
+
+  <div class={`${container} py-8`}>
+    <Breadcrumbs
+      items={[
+        { label: "Lawyers", href: "/lawyers" },
+        { label: "Languages", href: "/lawyers/language" },
+      ]}
+    />
+
+    <header class="max-w-3xl">
+      <h1 class="text-3xl font-bold tracking-tight text-foreground">{title}</h1>
+      <p class="mt-3 text-base leading-relaxed text-muted-foreground">
+        Clear communication matters when handling legal documents, court hearings, or family
+        matters. Browse Bar-registered Malaysian lawyers by spoken language—including Bahasa
+        Malaysia, English, Mandarin, Tamil, Cantonese, Hokkien, and regional dialects—and narrow by
+        state.
+      </p>
+    </header>
+
+    <section class="mt-8" aria-label="Languages spoken by lawyers">
+      <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {
+          languages.map((lang) => (
+            <li>
+              <a
+                href={`/lawyers/language/${lang.slug}`}
+                class={`${cardInteractive} flex h-full flex-col justify-between p-5`}
+              >
+                <div>
+                  <div class="flex items-start justify-between gap-2">
+                    <div>
+                      <h2 class="text-lg font-semibold text-foreground">{lang.name}</h2>
+                      {lang.nativeLabel && (
+                        <p class="text-sm text-muted-foreground">{lang.nativeLabel}</p>
+                      )}
+                    </div>
+                    <Icon name="ArrowRight" class="size-4 shrink-0 text-muted-foreground" />
+                  </div>
+                  <p class="mt-2.5 text-sm leading-relaxed text-muted-foreground">
+                    {lang.description}
+                  </p>
+                </div>
+
+                <div class="mt-4 pt-2">
+                  <span class={`${badge("secondary")} tabular-nums`}>
+                    {lang.lawyerCount.toLocaleString("en-MY")}{" "}
+                    {lang.lawyerCount === 1 ? "lawyer" : "lawyers"} listed
+                  </span>
+                </div>
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+
+    <nav aria-label="Other directories" class="mt-10 flex flex-wrap gap-3 border-t pt-6 text-sm">
+      <a href="/lawyers/location" class="font-medium text-primary hover:underline">
+        Browse by State &amp; City
+      </a>
+      <span class="text-muted-foreground">·</span>
+      <a href="/lawyers/practice-area" class="font-medium text-primary hover:underline">
+        Browse by Practice Area
+      </a>
+      <span class="text-muted-foreground">·</span>
+      <a href="/lawyers/services" class="font-medium text-primary hover:underline">
+        Legal Services
+      </a>
+      <span class="text-muted-foreground">·</span>
+      <a href="/firms/bank-panel" class="font-medium text-primary hover:underline">
+        Bank Panel Law Firms
+      </a>
+    </nav>
+  </div>
+</BaseLayout>

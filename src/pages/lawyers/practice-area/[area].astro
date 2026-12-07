@@ -1,0 +1,268 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Breadcrumbs from "@/components/Breadcrumbs.astro";
+import Icon from "@/components/Icon.astro";
+import JsonLd from "@/components/JsonLd.astro";
+import HubLawyerCard from "@/components/hubs/HubLawyerCard.astro";
+import HubLinkList, { type HubLinkItem } from "@/components/hubs/HubLinkList.astro";
+import HubPagination from "@/components/hubs/HubPagination.astro";
+import PracticeAreaGuideSection from "@/components/hubs/PracticeAreaGuideSection.astro";
+import { getAllStates } from "@/lib/constants/locations";
+import { getPracticeAreaGuide } from "@/lib/constants/practice-area-guides";
+import {
+  flattenPracticeAreas,
+  getPracticeAreaBySlug,
+} from "@/lib/constants/practice-areas";
+import {
+  getAllPracticeAreaCountsCached,
+  getAreaStateCounts,
+  getLocationLawyersPage,
+  getPracticeAreaSeoContent,
+  type PaginatedLawyers,
+} from "@/lib/db/queries/hubs";
+import { parseStrictPage, resolvePaginationState } from "@/lib/search/search-params";
+import { card, cardInteractive, container } from "@/lib/ui";
+import {
+  buildHubCollectionSchema,
+  isPracticeAreaHubIndexable,
+  pickFittingTitle,
+} from "@/lib/utils/hub-seo";
+import { formatPersonName } from "@/lib/utils/name-format";
+import {
+  isLocationPageArea,
+  practiceAreaLocationPath,
+} from "@/lib/utils/practice-area-location-seo";
+import { truncateForDescription } from "@/lib/utils/seo";
+
+const PAGE_SIZE = 20;
+const areaSlug = Astro.params.area ?? "";
+const practiceArea = getPracticeAreaBySlug(areaSlug);
+if (!practiceArea) {
+  Astro.response.status = 404;
+  return Astro.rewrite("/404");
+}
+
+const flatEntry = flattenPracticeAreas().find((a) => a.slug === practiceArea.slug);
+const parentArea = flatEntry?.parentSlug ? getPracticeAreaBySlug(flatEntry.parentSlug) : undefined;
+const childAreas = (practiceArea.children ?? []).filter((c) => c.isUserFacing);
+const siblingAreas = (parentArea?.children ?? []).filter(
+  (c) => c.isUserFacing && c.slug !== practiceArea.slug
+);
+
+const rawPage = Astro.url.searchParams.get("page");
+const { page } = parseStrictPage(rawPage);
+const basePath = `/lawyers/practice-area/${practiceArea.slug}`;
+const emptyPage: PaginatedLawyers = { lawyers: [], total: 0, page, totalPages: 0 };
+
+const [result, stateCounts, allAreaCounts, dbSeo] = await Promise.all([
+  getLocationLawyersPage({
+    practiceAreaSlug: practiceArea.slug,
+    page,
+    limit: PAGE_SIZE,
+  }).catch((err: unknown) => {
+    console.error(`practice-area ${practiceArea.slug}: lawyers query failed`, err);
+    return emptyPage;
+  }),
+  isLocationPageArea(practiceArea)
+    ? getAreaStateCounts(practiceArea.slug).catch(() => new Map<string, number>())
+    : Promise.resolve(new Map<string, number>()),
+  getAllPracticeAreaCountsCached().catch(() => new Map<string, number>()),
+  getPracticeAreaSeoContent(practiceArea.slug).catch(() => null),
+]);
+
+const pagination = resolvePaginationState(basePath, rawPage, result.totalPages);
+const indexable = isPracticeAreaHubIndexable(result.total) && !pagination.isOutOfRange;
+
+const stateLinks: HubLinkItem[] = getAllStates().flatMap((state) => {
+  const count = stateCounts.get(state.name) ?? 0;
+  return count > 0
+    ? [
+        {
+          href: practiceAreaLocationPath(practiceArea.slug, state.slug),
+          label: `${practiceArea.name} in ${state.name}`,
+          count,
+        },
+      ]
+    : [];
+});
+
+const siblingLinks: HubLinkItem[] = siblingAreas.map((sib) => ({
+  href: `/lawyers/practice-area/${sib.slug}`,
+  label: sib.name,
+  count: allAreaCounts.get(sib.slug) ?? 0,
+}));
+
+const guide = getPracticeAreaGuide(practiceArea.slug);
+
+const title = pickFittingTitle(
+  [
+    result.total > 0
+      ? `${result.total.toLocaleString("en-MY")} ${practiceArea.name} Lawyers in Malaysia`
+      : `${practiceArea.name} Lawyers in Malaysia`,
+    `${practiceArea.name} Lawyers in Malaysia`,
+    `${practiceArea.name} Lawyers`,
+  ],
+  pagination.page
+);
+
+const description = truncateForDescription(
+  `${result.total > 0 ? `${result.total.toLocaleString("en-MY")} ` : "Find "}${practiceArea.name.toLowerCase()} lawyers in Malaysia, by state and city, with firm and years at the Bar. ${practiceArea.description}.`
+);
+
+const schema = buildHubCollectionSchema({
+  name: `${practiceArea.name} Lawyers in Malaysia`,
+  description,
+  path: pagination.canonicalPath,
+  totalItems: result.total,
+  startPosition: (result.page - 1) * PAGE_SIZE + 1,
+  items: result.lawyers.map((lawyer) => ({
+    name: formatPersonName(lawyer.name),
+    path: `/lawyers/${lawyer.slug}`,
+  })),
+});
+
+const crumbs = [
+  { label: "Lawyers", href: "/lawyers" },
+  { label: "Practice Areas", href: "/lawyers/practice-area" },
+  ...(parentArea
+    ? [{ label: parentArea.name, href: `/lawyers/practice-area/${parentArea.slug}` }]
+    : []),
+  { label: practiceArea.name, href: basePath },
+];
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  canonical={pagination.canonicalPath}
+  noindex={!indexable}
+>
+  <JsonLd slot="head" data={schema} />
+
+  <div class={`${container} py-8`}>
+    <Breadcrumbs items={crumbs} />
+
+    <header class="max-w-3xl">
+      <h1 class="text-3xl font-bold tracking-tight text-foreground">
+        {practiceArea.name} Lawyers in Malaysia
+      </h1>
+      <p class="mt-3 text-base leading-relaxed text-muted-foreground">
+        {
+          result.total > 0
+            ? `Browse ${result.total.toLocaleString("en-MY")} Bar-registered ${practiceArea.name.toLowerCase()} lawyers across Malaysia. ${practiceArea.description}.`
+            : `${practiceArea.description}.`
+        }
+      </p>
+      {
+        parentArea && (
+          <p class="mt-2 text-sm text-muted-foreground">
+            Part of{" "}
+            <a
+              href={`/lawyers/practice-area/${parentArea.slug}`}
+              class="font-medium text-primary hover:underline"
+            >
+              {parentArea.name} Lawyers in Malaysia
+            </a>
+            .
+          </p>
+        )
+      }
+    </header>
+
+    <div class="mt-8 space-y-10">
+      {
+        childAreas.length > 0 && (
+          <section>
+            <h2 class="text-lg font-semibold text-foreground">
+              Specialties within {practiceArea.name}
+            </h2>
+            <ul class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {childAreas.map((child) => {
+                const childCount = allAreaCounts.get(child.slug) ?? 0;
+                return (
+                  <li>
+                    <a
+                      href={`/lawyers/practice-area/${child.slug}`}
+                      class={`${cardInteractive} flex h-full flex-col justify-between p-4`}
+                    >
+                      <div>
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="font-semibold text-foreground">{child.name}</span>
+                          <Icon name="ArrowRight" class="size-4 shrink-0 text-muted-foreground" />
+                        </div>
+                        <p class="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                          {child.description}
+                        </p>
+                      </div>
+                      {childCount > 0 && (
+                        <p class="mt-3 text-xs font-medium text-primary tabular-nums">
+                          {childCount.toLocaleString("en-MY")}{" "}
+                          {childCount === 1 ? "lawyer" : "lawyers"}
+                        </p>
+                      )}
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )
+      }
+
+      <section>
+        <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="text-lg font-semibold text-foreground">
+            Registered {practiceArea.name} Lawyers
+          </h2>
+          <p class="text-sm text-muted-foreground tabular-nums">
+            {result.total.toLocaleString("en-MY")} {result.total === 1 ? "lawyer" : "lawyers"} listed
+            {result.totalPages > 1 ? ` · Page ${result.page} of ${result.totalPages}` : ""}
+          </p>
+        </div>
+
+        {
+          result.lawyers.length > 0 ? (
+            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {result.lawyers.map((lawyer) => (
+                <HubLawyerCard lawyer={lawyer} />
+              ))}
+            </div>
+          ) : (
+            <div class={`${card} p-8 text-center text-sm text-muted-foreground`}>
+              No lawyers are listed under {practiceArea.name} on this page.{" "}
+              <a href="/lawyers/practice-area" class="font-medium text-primary hover:underline">
+                Browse all practice areas
+              </a>
+            </div>
+          )
+        }
+
+        <HubPagination
+          currentPage={result.page}
+          totalPages={result.totalPages}
+          basePath={basePath}
+        />
+      </section>
+
+      <HubLinkList
+        title={`Browse ${practiceArea.name} Lawyers by State`}
+        items={stateLinks}
+      />
+
+      {
+        siblingLinks.length > 0 && parentArea && (
+          <HubLinkList
+            title={`Related ${parentArea.name} Specialties`}
+            items={siblingLinks}
+          />
+        )
+      }
+
+      <PracticeAreaGuideSection
+        areaName={practiceArea.name}
+        dbSeoContent={dbSeo?.seoContent}
+        guide={guide}
+      />
+    </div>
+  </div>
+</BaseLayout>

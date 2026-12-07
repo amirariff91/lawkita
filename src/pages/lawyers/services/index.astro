@@ -1,0 +1,121 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Breadcrumbs from "@/components/Breadcrumbs.astro";
+import Icon from "@/components/Icon.astro";
+import JsonLd from "@/components/JsonLd.astro";
+import { CREDENTIAL_HUBS } from "@/lib/constants/credentials";
+import { getCredentialCountsForPlaceCached } from "@/lib/db/queries/hubs";
+import { badge, cardInteractive, container } from "@/lib/ui";
+import {
+  CREDENTIAL_INDEX_DESCRIPTION,
+  CREDENTIAL_INDEX_TITLE,
+  credentialHubPath,
+  isCredentialHubIndexable,
+} from "@/lib/utils/credential-hub-seo";
+import { buildHubCollectionSchema } from "@/lib/utils/hub-seo";
+
+const counts = await getCredentialCountsForPlaceCached().catch((err: unknown) => {
+  console.error("services index: national counts failed", err);
+  return {} as Record<string, number>;
+});
+
+const totalListed = Object.values(counts).reduce((sum, n) => sum + n, 0);
+const indexable = isCredentialHubIndexable("index", totalListed);
+
+const schema = buildHubCollectionSchema({
+  name: CREDENTIAL_INDEX_TITLE,
+  description: CREDENTIAL_INDEX_DESCRIPTION,
+  path: credentialHubPath(),
+  totalItems: CREDENTIAL_HUBS.length,
+  items: CREDENTIAL_HUBS.map((hub) => ({
+    name: `${hub.name} (${hub.malayName})`,
+    path: credentialHubPath(hub.slug),
+  })),
+});
+---
+
+<BaseLayout
+  title={CREDENTIAL_INDEX_TITLE}
+  description={CREDENTIAL_INDEX_DESCRIPTION}
+  canonical={credentialHubPath()}
+  noindex={!indexable}
+>
+  <JsonLd slot="head" data={schema} />
+
+  <div class={`${container} py-8`}>
+    <Breadcrumbs
+      items={[
+        { label: "Lawyers", href: "/lawyers" },
+        { label: "Services", href: credentialHubPath() },
+      ]}
+    />
+
+    <header class="max-w-3xl">
+      <h1 class="text-3xl font-bold tracking-tight text-foreground">Find a Lawyer by Service</h1>
+      <p class="mt-3 text-base leading-relaxed text-muted-foreground">
+        Some legal tasks require a lawyer who holds a specific statutory appointment or panel
+        admission—such as swearing a statutory declaration before a Pesuruhjaya Sumpah, notarising a
+        document for overseas use, applying for YBGK criminal legal aid, appearing in Syariah Court
+        as a Peguam Syarie, or mediating a dispute. Choose a service below to browse by state and
+        city.
+      </p>
+    </header>
+
+    <section class="mt-8" aria-label="Legal services and appointments">
+      <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {
+          CREDENTIAL_HUBS.map((hub) => {
+            const count = counts[hub.slug] ?? 0;
+            return (
+              <li>
+                <a
+                  href={credentialHubPath(hub.slug)}
+                  class={`${cardInteractive} flex h-full flex-col justify-between p-5`}
+                >
+                  <div>
+                    <div class="flex items-start justify-between gap-2">
+                      <div>
+                        <h2 class="text-lg font-semibold text-foreground">{hub.name}</h2>
+                        <p class="text-sm text-muted-foreground">{hub.malayName}</p>
+                      </div>
+                      <Icon name="ArrowRight" class="size-4 shrink-0 text-muted-foreground" />
+                    </div>
+                    <p class="mt-3 text-sm leading-relaxed text-muted-foreground">{hub.summary}</p>
+                  </div>
+
+                  <div class="mt-4 pt-2">
+                    <span class={`${badge("secondary")} tabular-nums`}>
+                      {count.toLocaleString("en-MY")}{" "}
+                      {count === 1 ? hub.singular : hub.plural} listed
+                    </span>
+                  </div>
+                </a>
+              </li>
+            );
+          })
+        }
+      </ul>
+    </section>
+
+    <nav
+      aria-label="Other directories"
+      class="mt-10 flex flex-wrap gap-3 border-t pt-6 text-sm"
+    >
+      <a href="/lawyers/location" class="font-medium text-primary hover:underline">
+        Browse by State &amp; City
+      </a>
+      <span class="text-muted-foreground">·</span>
+      <a href="/lawyers/practice-area" class="font-medium text-primary hover:underline">
+        Browse by Practice Area
+      </a>
+      <span class="text-muted-foreground">·</span>
+      <a href="/lawyers/language" class="font-medium text-primary hover:underline">
+        Browse by Language
+      </a>
+      <span class="text-muted-foreground">·</span>
+      <a href="/firms/bank-panel" class="font-medium text-primary hover:underline">
+        Bank Panel Law Firms
+      </a>
+    </nav>
+  </div>
+</BaseLayout>

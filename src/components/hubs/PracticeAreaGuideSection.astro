@@ -1,0 +1,110 @@
+---
+/**
+ * Renders practice area legal overview (preferring DB `practice_areas.seo_content`
+ * when populated, with static Malaysian guide companion), key statutes, related
+ * tools/hubs, and practical FAQs in native HTML `<details>`.
+ */
+import Icon from "@/components/Icon.astro";
+import type { PracticeAreaGuide } from "@/lib/constants/practice-area-guides";
+import { badge, card } from "@/lib/ui";
+
+interface Props {
+  areaName: string;
+  dbSeoContent?: string | null;
+  guide?: PracticeAreaGuide;
+}
+
+const { areaName, dbSeoContent, guide } = Astro.props;
+
+const dbParagraphs = dbSeoContent
+  ? dbSeoContent
+      .split(/\n{2,}/)
+      .map((p) => p.trim())
+      .filter(Boolean)
+  : [];
+
+const overviewParagraphs = dbParagraphs.length > 0 ? dbParagraphs : (guide?.overview ?? []);
+---
+
+{
+  (overviewParagraphs.length > 0 || (guide && guide.faqs.length > 0)) && (
+    <section class="space-y-6">
+      {overviewParagraphs.length > 0 && (
+        <div class={`${card} space-y-4 p-6`}>
+          <h2 class="flex items-center gap-2 text-lg font-semibold text-foreground">
+            <Icon name="Scale" class="size-5 text-primary" />
+            {areaName} in Malaysia: Overview &amp; Key Statutes
+          </h2>
+
+          <div class="space-y-3 text-sm leading-relaxed text-muted-foreground">
+            {overviewParagraphs.map((paragraph) => (
+              <p>{paragraph}</p>
+            ))}
+          </div>
+
+          {guide && guide.statutes.length > 0 && (
+            <div class="border-t pt-4">
+              <h3 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Key Malaysian Legislation
+              </h3>
+              <ul class="mt-2 flex flex-wrap gap-2">
+                {guide.statutes.map((statute) => (
+                  <li class={badge("outline")}>{statute}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {guide?.relatedLinks && guide.relatedLinks.length > 0 && (
+            <div class="border-t pt-4">
+              <h3 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Related Tools &amp; Directories
+              </h3>
+              <ul class="mt-2 flex flex-wrap gap-2">
+                {guide.relatedLinks.map((link) => (
+                  <li>
+                    <a
+                      href={link.href}
+                      class="inline-flex items-center gap-1.5 rounded-md border bg-secondary/50 px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                    >
+                      <span>{link.label}</span>
+                      <Icon name="ArrowRight" class="size-3.5" />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <p class="border-t pt-3 text-xs text-muted-foreground">
+            General legal information for Malaysia only — not legal advice. Laws and court rules can
+            differ between Peninsular Malaysia, Sabah, and Sarawak; consult an admitted advocate and
+            solicitor on your specific facts.
+          </p>
+        </div>
+      )}
+
+      {guide && guide.faqs.length > 0 && (
+        <div class={`${card} p-6`}>
+          <h2 class="text-lg font-semibold text-foreground">
+            Frequently Asked Questions about {areaName} in Malaysia
+          </h2>
+          <div class="mt-4 divide-y">
+            {guide.faqs.map((faq, idx) => (
+              <details class="group py-3.5 first:pt-0 last:pb-0" open={idx === 0}>
+                <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-medium text-foreground hover:text-primary">
+                  <span>{faq.question}</span>
+                  <Icon
+                    name="ChevronDown"
+                    class="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+                  />
+                </summary>
+                <p class="mt-2.5 text-sm leading-relaxed text-muted-foreground">{faq.answer}</p>
+              </details>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
