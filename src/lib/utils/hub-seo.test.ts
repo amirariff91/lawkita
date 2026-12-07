@@ -4,6 +4,7 @@ import {
   BANK_PANEL_MIN_FIRMS_FOR_INDEXING,
   buildBankPanelDescription,
   buildBankPanelTitle,
+  buildBilingualHreflang,
   buildCityHubDescription,
   buildCityHubTitle,
   buildHubCollectionSchema,
@@ -115,5 +116,36 @@ describe("buildHubCollectionSchema", () => {
     expect(mainEntity.itemListElement[0].position).toBe(21);
     expect(mainEntity.itemListElement[1].position).toBe(22);
     expect(mainEntity.itemListElement[0].url).toMatch(/^https?:\/\/.+\/firms\/ahmad-partners$/);
+  });
+});
+
+describe("buildBilingualHreflang", () => {
+  test("emits symmetric en-MY, ms-MY, and x-default alternates with pagination awareness", () => {
+    const p1 = buildBilingualHreflang("/lawyers/location/selangor", "/ms/peguam/lokasi/selangor");
+    expect(p1).toEqual([
+      { lang: "en-MY", href: expect.stringMatching(/\/lawyers\/location\/selangor$/) },
+      { lang: "ms-MY", href: expect.stringMatching(/\/ms\/peguam\/lokasi\/selangor$/) },
+      { lang: "x-default", href: expect.stringMatching(/\/lawyers\/location\/selangor$/) },
+    ]);
+
+    const p2 = buildBilingualHreflang(
+      "/lawyers/location/selangor",
+      "/ms/peguam/lokasi/selangor",
+      2,
+      false
+    );
+    expect(p2[0].href).toMatch(/\/lawyers\/location\/selangor\?page=2$/);
+    expect(p2[1].href).toMatch(/\/ms\/peguam\/lokasi\/selangor\?page=2$/);
+    expect(p2[2].href).toBe(p2[0].href);
+
+    // Out-of-range page drops ?page= from alternates
+    const oor = buildBilingualHreflang(
+      "/lawyers/location/selangor",
+      "/ms/peguam/lokasi/selangor",
+      99,
+      true
+    );
+    expect(oor[0].href).not.toContain("?page=");
+    expect(oor[1].href).not.toContain("?page=");
   });
 });

@@ -12,7 +12,7 @@ import {
   credentialHubPath,
   isCredentialHubIndexable,
 } from "@/lib/utils/credential-hub-seo";
-import { buildHubCollectionSchema } from "@/lib/utils/hub-seo";
+import { buildBilingualHreflang, buildHubCollectionSchema } from "@/lib/utils/hub-seo";
 
 const counts = await getCredentialCountsForPlaceCached().catch((err: unknown) => {
   console.error("services index: national counts failed", err);
@@ -32,6 +32,10 @@ const schema = buildHubCollectionSchema({
     path: credentialHubPath(hub.slug),
   })),
 });
+const hreflangAlternates = buildBilingualHreflang(
+  credentialHubPath(),
+  "/ms/peguam/perkhidmatan"
+);
 ---
 
 <BaseLayout
@@ -40,7 +44,10 @@ const schema = buildHubCollectionSchema({
   canonical={credentialHubPath()}
   noindex={!indexable}
 >
-  <JsonLd slot="head" data={schema} />
+  <Fragment slot="head">
+    {hreflangAlternates.map((alt) => <link rel="alternate" hreflang={alt.lang} href={alt.href} />)}
+    <JsonLd data={schema} />
+  </Fragment>
 
   <div class={`${container} py-8`}>
     <Breadcrumbs

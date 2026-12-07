@@ -8,6 +8,8 @@ import {
   HUB_CACHE_TTL_SECONDS,
   LANGUAGE_DEFINITIONS,
   resolveBankPanel,
+  resolveCanonicalBankSlug,
+  resolveCanonicalLanguageSlug,
   resolveLanguage,
   slugifyLabel,
 } from "./hubs";
@@ -80,5 +82,35 @@ describe("hubs query module invariants & normalization", () => {
       expect(slug).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
       expect(getLanguageDefinitionBySlug(slug)).toBeDefined();
     }
+  });
+
+  test("resolveCanonicalBankSlug redirects known bank aliases and ignores canonical/unknown slugs", () => {
+    expect(resolveCanonicalBankSlug("hong-leong")).toBe("hong-leong-bank");
+    expect(resolveCanonicalBankSlug("hlb")).toBe("hong-leong-bank");
+    expect(resolveCanonicalBankSlug("alliance")).toBe("alliance-bank");
+    expect(resolveCanonicalBankSlug("affin")).toBe("affin-bank");
+    expect(resolveCanonicalBankSlug("mbsb")).toBe("mbsb-bank");
+    expect(resolveCanonicalBankSlug("cimb-bank")).toBe("cimb");
+    expect(resolveCanonicalBankSlug("rhb-bank")).toBe("rhb");
+    expect(resolveCanonicalBankSlug("malayan-banking-berhad")).toBe("maybank");
+    // Canonical slugs do not redirect
+    expect(resolveCanonicalBankSlug("maybank")).toBeNull();
+    expect(resolveCanonicalBankSlug("hong-leong-bank")).toBeNull();
+    // Unknown slugs stay 404
+    expect(resolveCanonicalBankSlug("unknown-bank-xyz")).toBeNull();
+  });
+
+  test("resolveCanonicalLanguageSlug redirects known language aliases and ignores canonical/unknown slugs", () => {
+    expect(resolveCanonicalLanguageSlug("bahasa-melayu")).toBe("bahasa-malaysia");
+    expect(resolveCanonicalLanguageSlug("malay")).toBe("bahasa-malaysia");
+    expect(resolveCanonicalLanguageSlug("bm")).toBe("bahasa-malaysia");
+    expect(resolveCanonicalLanguageSlug("chinese")).toBe("mandarin");
+    expect(resolveCanonicalLanguageSlug("mandarin-chinese")).toBe("mandarin");
+    expect(resolveCanonicalLanguageSlug("kadazan")).toBe("kadazan-dusun");
+    // Canonical slugs do not redirect
+    expect(resolveCanonicalLanguageSlug("bahasa-malaysia")).toBeNull();
+    expect(resolveCanonicalLanguageSlug("mandarin")).toBeNull();
+    // Unknown slugs stay 404
+    expect(resolveCanonicalLanguageSlug("klingon")).toBeNull();
   });
 });

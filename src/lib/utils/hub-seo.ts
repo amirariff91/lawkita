@@ -202,6 +202,31 @@ export function buildLanguageHubDescription(
   );
 }
 
+export interface HreflangAlternate {
+  lang: "en-MY" | "ms-MY" | "x-default";
+  href: string;
+}
+
+/**
+ * Reciprocal EN ↔ BM hreflang alternates for English hub pages paired with `/ms/**`.
+ * Preserves `?page=N` on both locales when `!isOutOfRange && page > 1`.
+ */
+export function buildBilingualHreflang(
+  enPath: string,
+  msPath: string,
+  page = 1,
+  isOutOfRange = false
+): HreflangAlternate[] {
+  const suffix = !isOutOfRange && page > 1 ? `?page=${page}` : "";
+  const enUrl = absoluteUrl(`${enPath}${suffix}`);
+  const msUrl = absoluteUrl(`${msPath}${suffix}`);
+  return [
+    { lang: "en-MY", href: enUrl },
+    { lang: "ms-MY", href: msUrl },
+    { lang: "x-default", href: enUrl },
+  ];
+}
+
 export interface CollectionListItemInput {
   name: string;
   path: string;

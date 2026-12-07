@@ -1,8 +1,13 @@
 ---
 import LanguageHubPage from "@/components/hubs/LanguageHubPage.astro";
-import { resolveLanguageEntry } from "@/lib/db/queries/hubs";
+import { resolveCanonicalLanguageSlug, resolveLanguageEntry } from "@/lib/db/queries/hubs";
 
 const langSlug = (Astro.params.lang ?? "").trim().toLowerCase();
+const canonicalSlug = resolveCanonicalLanguageSlug(langSlug);
+if (canonicalSlug) {
+  return Astro.redirect(`/lawyers/language/${canonicalSlug}${Astro.url.search}`, 301);
+}
+
 const language = langSlug
   ? await resolveLanguageEntry(langSlug).catch(() => null)
   : null;

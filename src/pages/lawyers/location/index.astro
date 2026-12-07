@@ -7,7 +7,7 @@ import { getAllStates } from "@/lib/constants/locations";
 import { getStateCourtInfo } from "@/lib/constants/state-courts";
 import { getAllStateDirectoryCounts } from "@/lib/db/queries/hubs";
 import { badge, cardInteractive, container } from "@/lib/ui";
-import { buildHubCollectionSchema } from "@/lib/utils/hub-seo";
+import { buildBilingualHreflang, buildHubCollectionSchema } from "@/lib/utils/hub-seo";
 
 const countsMap = await getAllStateDirectoryCounts().catch((error: unknown) => {
   console.error("locations index: failed to load state counts", error);
@@ -47,10 +47,14 @@ const schema = buildHubCollectionSchema({
     path: `/lawyers/location/${state.slug}`,
   })),
 });
+const hreflangAlternates = buildBilingualHreflang("/lawyers/location", "/ms/peguam/lokasi");
 ---
 
 <BaseLayout title={title} description={description} canonical="/lawyers/location">
-  <JsonLd slot="head" data={schema} />
+  <Fragment slot="head">
+    {hreflangAlternates.map((alt) => <link rel="alternate" hreflang={alt.lang} href={alt.href} />)}
+    <JsonLd data={schema} />
+  </Fragment>
 
   <div class={`${container} py-8`}>
     <Breadcrumbs

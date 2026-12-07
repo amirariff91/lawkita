@@ -24,6 +24,7 @@ import { parseStrictPage, resolvePaginationState } from "@/lib/search/search-par
 import { badge, card, container } from "@/lib/ui";
 import { credentialHubPath } from "@/lib/utils/credential-hub-seo";
 import {
+  buildBilingualHreflang,
   buildHubCollectionSchema,
   buildStateHubDescription,
   buildStateHubTitle,
@@ -128,6 +129,12 @@ const schema = buildHubCollectionSchema({
     path: `/lawyers/${lawyer.slug}`,
   })),
 });
+const hreflangAlternates = buildBilingualHreflang(
+  basePath,
+  `/ms/peguam/lokasi/${state.slug}`,
+  pagination.page,
+  pagination.isOutOfRange
+);
 ---
 
 <BaseLayout
@@ -136,7 +143,10 @@ const schema = buildHubCollectionSchema({
   canonical={pagination.canonicalPath}
   noindex={!indexable}
 >
-  <JsonLd slot="head" data={schema} />
+  <Fragment slot="head">
+    {hreflangAlternates.map((alt) => <link rel="alternate" hreflang={alt.lang} href={alt.href} />)}
+    <JsonLd data={schema} />
+  </Fragment>
 
   <div class={`${container} py-8`}>
     <Breadcrumbs

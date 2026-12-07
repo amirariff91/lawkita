@@ -23,6 +23,7 @@ import {
 import { parseStrictPage, resolvePaginationState } from "@/lib/search/search-params";
 import { card, cardInteractive, container } from "@/lib/ui";
 import {
+  buildBilingualHreflang,
   buildHubCollectionSchema,
   isPracticeAreaHubIndexable,
   pickFittingTitle,
@@ -129,6 +130,15 @@ const crumbs = [
     : []),
   { label: practiceArea.name, href: basePath },
 ];
+const hreflangAlternates =
+  practiceArea.level === 1
+    ? buildBilingualHreflang(
+        basePath,
+        `/ms/peguam/bidang/${practiceArea.slug}`,
+        pagination.page,
+        pagination.isOutOfRange
+      )
+    : [];
 ---
 
 <BaseLayout
@@ -137,7 +147,10 @@ const crumbs = [
   canonical={pagination.canonicalPath}
   noindex={!indexable}
 >
-  <JsonLd slot="head" data={schema} />
+  <Fragment slot="head">
+    {hreflangAlternates.map((alt) => <link rel="alternate" hreflang={alt.lang} href={alt.href} />)}
+    <JsonLd data={schema} />
+  </Fragment>
 
   <div class={`${container} py-8`}>
     <Breadcrumbs items={crumbs} />

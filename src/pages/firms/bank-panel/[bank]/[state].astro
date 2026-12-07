@@ -1,13 +1,21 @@
 ---
 import BankPanelHubPage from "@/components/hubs/BankPanelHubPage.astro";
 import { getStateBySlug } from "@/lib/constants/locations";
-import { resolveBankPanelEntry } from "@/lib/db/queries/hubs";
+import { resolveBankPanelEntry, resolveCanonicalBankSlug } from "@/lib/db/queries/hubs";
 
 const bankSlug = (Astro.params.bank ?? "").trim().toLowerCase();
 const state = getStateBySlug(Astro.params.state ?? "");
 if (!state || !bankSlug) {
   Astro.response.status = 404;
   return Astro.rewrite("/404");
+}
+
+const canonicalSlug = resolveCanonicalBankSlug(bankSlug);
+if (canonicalSlug) {
+  return Astro.redirect(
+    `/firms/bank-panel/${canonicalSlug}/${state.slug}${Astro.url.search}`,
+    301
+  );
 }
 
 const bank = await resolveBankPanelEntry(bankSlug).catch(() => null);

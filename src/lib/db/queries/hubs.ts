@@ -364,12 +364,32 @@ export const BANK_PANEL_DEFINITIONS: readonly BankPanelDefinition[] = [
 ];
 
 const BANK_ALIAS_TO_DEF = new Map<string, BankPanelDefinition>();
+const BANK_SLUG_ALIAS_TO_CANONICAL = new Map<string, string>();
 for (const def of BANK_PANEL_DEFINITIONS) {
   BANK_ALIAS_TO_DEF.set(def.slug, def);
   BANK_ALIAS_TO_DEF.set(def.name.toLowerCase(), def);
+  const nameSlug = slugifyLabel(def.name);
+  if (nameSlug && nameSlug !== def.slug) BANK_SLUG_ALIAS_TO_CANONICAL.set(nameSlug, def.slug);
   for (const alias of def.aliases) {
     BANK_ALIAS_TO_DEF.set(alias.toLowerCase(), def);
+    const aliasSlug = slugifyLabel(alias);
+    if (aliasSlug && aliasSlug !== def.slug) {
+      BANK_SLUG_ALIAS_TO_CANONICAL.set(aliasSlug, def.slug);
+    }
   }
+}
+
+/**
+ * If `slug` is a known alias slug for a curated bank panel (e.g. "hong-leong" ->
+ * "hong-leong-bank", "alliance" -> "alliance-bank"), returns the canonical slug
+ * so routes can issue a 301 redirect instead of 404. Returns null for canonical
+ * or unknown slugs.
+ */
+export function resolveCanonicalBankSlug(slug: string): string | null {
+  const normalized = slug.trim().toLowerCase();
+  if (!normalized) return null;
+  if (BANK_PANEL_DEFINITIONS.some((d) => d.slug === normalized)) return null;
+  return BANK_SLUG_ALIAS_TO_CANONICAL.get(normalized) ?? null;
 }
 
 export function slugifyLabel(value: string): string {
@@ -543,12 +563,32 @@ export const LANGUAGE_DEFINITIONS: readonly LanguageDefinition[] = [
 ];
 
 const LANG_ALIAS_TO_DEF = new Map<string, LanguageDefinition>();
+const LANG_SLUG_ALIAS_TO_CANONICAL = new Map<string, string>();
 for (const def of LANGUAGE_DEFINITIONS) {
   LANG_ALIAS_TO_DEF.set(def.slug, def);
   LANG_ALIAS_TO_DEF.set(def.name.toLowerCase(), def);
+  const nameSlug = slugifyLabel(def.name);
+  if (nameSlug && nameSlug !== def.slug) LANG_SLUG_ALIAS_TO_CANONICAL.set(nameSlug, def.slug);
   for (const alias of def.aliases) {
     LANG_ALIAS_TO_DEF.set(alias.toLowerCase(), def);
+    const aliasSlug = slugifyLabel(alias);
+    if (aliasSlug && aliasSlug !== def.slug) {
+      LANG_SLUG_ALIAS_TO_CANONICAL.set(aliasSlug, def.slug);
+    }
   }
+}
+
+/**
+ * If `slug` is a known alias slug for a curated language hub (e.g. "bahasa-melayu",
+ * "malay" -> "bahasa-malaysia", "chinese" -> "mandarin"), returns the canonical slug
+ * so routes can issue a 301 redirect instead of 404. Returns null for canonical
+ * or unknown slugs.
+ */
+export function resolveCanonicalLanguageSlug(slug: string): string | null {
+  const normalized = slug.trim().toLowerCase();
+  if (!normalized) return null;
+  if (LANGUAGE_DEFINITIONS.some((d) => d.slug === normalized)) return null;
+  return LANG_SLUG_ALIAS_TO_CANONICAL.get(normalized) ?? null;
 }
 
 export function resolveLanguage(raw: string): {

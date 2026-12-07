@@ -1,13 +1,21 @@
 ---
 import LanguageHubPage from "@/components/hubs/LanguageHubPage.astro";
 import { getStateBySlug } from "@/lib/constants/locations";
-import { resolveLanguageEntry } from "@/lib/db/queries/hubs";
+import { resolveCanonicalLanguageSlug, resolveLanguageEntry } from "@/lib/db/queries/hubs";
 
 const langSlug = (Astro.params.lang ?? "").trim().toLowerCase();
 const state = getStateBySlug(Astro.params.state ?? "");
 if (!state || !langSlug) {
   Astro.response.status = 404;
   return Astro.rewrite("/404");
+}
+
+const canonicalSlug = resolveCanonicalLanguageSlug(langSlug);
+if (canonicalSlug) {
+  return Astro.redirect(
+    `/lawyers/language/${canonicalSlug}/${state.slug}${Astro.url.search}`,
+    301
+  );
 }
 
 const language = await resolveLanguageEntry(langSlug).catch(() => null);

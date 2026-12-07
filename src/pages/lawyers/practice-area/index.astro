@@ -6,7 +6,7 @@ import JsonLd from "@/components/JsonLd.astro";
 import { getUserFacingPracticeAreas } from "@/lib/constants/practice-areas";
 import { getAllPracticeAreaCountsCached } from "@/lib/db/queries/hubs";
 import { badge, cardInteractive, container } from "@/lib/ui";
-import { buildHubCollectionSchema } from "@/lib/utils/hub-seo";
+import { buildBilingualHreflang, buildHubCollectionSchema } from "@/lib/utils/hub-seo";
 
 const mainAreas = getUserFacingPracticeAreas();
 const countMap = await getAllPracticeAreaCountsCached().catch((err: unknown) => {
@@ -44,10 +44,14 @@ const schema = buildHubCollectionSchema({
   totalItems: allUserFacingLinks.length,
   items: allUserFacingLinks,
 });
+const hreflangAlternates = buildBilingualHreflang("/lawyers/practice-area", "/ms/peguam/bidang");
 ---
 
 <BaseLayout title={title} description={description} canonical="/lawyers/practice-area">
-  <JsonLd slot="head" data={schema} />
+  <Fragment slot="head">
+    {hreflangAlternates.map((alt) => <link rel="alternate" hreflang={alt.lang} href={alt.href} />)}
+    <JsonLd data={schema} />
+  </Fragment>
 
   <div class={`${container} py-8`}>
     <Breadcrumbs
