@@ -1,0 +1,233 @@
+---
+import { formatRM } from "@/lib/tools/format";
+import { calculateRpgt, RPGT_DISPOSER_LABELS, type RpgtDisposerType } from "@/lib/tools/rpgt";
+import { card, input as inputClass, label as labelClass, select as selectClass } from "@/lib/ui";
+
+const disposers = Object.entries(RPGT_DISPOSER_LABELS) as [RpgtDisposerType, string][];
+const initial = calculateRpgt({
+  disposalPrice: 700_000,
+  acquisitionPrice: 500_000,
+  allowableExpenses: 30_000,
+  disposer: "citizen-pr",
+  holdingYear: 4,
+  privateResidenceExemption: false,
+});
+---
+
+<div class="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" data-widget="rpgt">
+  <div class={`${card} p-5`}>
+    <h2 class="text-lg font-semibold mb-4">Property disposal details</h2>
+    <form class="space-y-4" aria-label="RPGT calculator inputs">
+      <div class="grid gap-3 sm:grid-cols-2">
+        <div class="space-y-1.5">
+          <label for="rpgt-sell" class={labelClass}>Selling / disposal price (RM)</label>
+          <input id="rpgt-sell" type="text" inputmode="decimal" value="700,000" class={`${inputClass} tabular-nums`} />
+        </div>
+        <div class="space-y-1.5">
+          <label for="rpgt-buy" class={labelClass}>Original purchase price (RM)</label>
+          <input id="rpgt-buy" type="text" inputmode="decimal" value="500,000" class={`${inputClass} tabular-nums`} />
+        </div>
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="rpgt-expenses" class={labelClass}>Permitted expenses &amp; renovations (RM)</label>
+        <input id="rpgt-expenses" type="text" inputmode="decimal" value="30,000" class={`${inputClass} tabular-nums`} />
+        <p class="text-xs text-muted-foreground">
+          Stamp duty, legal fees, agency commission, valuation fees, and documented capital enhancements (Schedule 2).
+        </p>
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="rpgt-disposer" class={labelClass}>Seller / disposer category</label>
+        <select id="rpgt-disposer" class={selectClass}>
+          {
+            disposers.map(([value, text]) => (
+              <option value={value} selected={value === "citizen-pr"}>
+                {text}
+              </option>
+            ))
+          }
+        </select>
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="rpgt-year" class={labelClass}>Holding period at disposal</label>
+        <select id="rpgt-year" class={selectClass}>
+          <option value="3">Within 3 years (Years 1–3)</option>
+          <option value="4" selected>In the 4th year</option>
+          <option value="5">In the 5th year</option>
+          <option value="6">In the 6th year and subsequent years</option>
+        </select>
+      </div>
+
+      <div class="rounded-lg border bg-secondary/40 p-3">
+        <label class="flex items-start gap-2.5 text-sm cursor-pointer">
+          <input
+            id="rpgt-private-res"
+            type="checkbox"
+            class="mt-0.5 size-4 rounded border-input accent-primary"
+          />
+          <span>
+            <span class="font-medium text-foreground">Once-in-a-lifetime private residence exemption (s.8)</span>
+            <span class="block text-xs text-muted-foreground">
+              Available once to Malaysian citizens and permanent residents disposing of a private residential property.
+            </span>
+          </span>
+        </label>
+      </div>
+    </form>
+  </div>
+
+  <div class={`${card} p-5 space-y-5`} aria-live="polite" data-output="rpgt">
+    <div class="border-b pb-4">
+      <p class="text-xs uppercase tracking-wide text-muted-foreground">Estimated RPGT payable</p>
+      <p class="mt-1 text-3xl font-bold tabular-nums text-foreground" data-field="total">
+        {formatRM(initial.rpgtPayable)}
+      </p>
+      <p class="mt-1 text-xs text-muted-foreground" data-field="rate-summary">
+        Schedule 5 rate: {initial.ratePercent}% · Purchaser s.21B retention sum ({initial.retentionPercent}% of price):{" "}
+        {formatRM(initial.retentionSum)}
+      </p>
+    </div>
+
+    <div class="overflow-x-auto rounded-md border">
+      <table class="w-full text-xs">
+        <tbody data-field="rows">
+          <tr class="border-b">
+            <td class="px-3 py-2 text-muted-foreground">Gross chargeable gain (Disposal − Acquisition − Expenses)</td>
+            <td class="px-3 py-2 text-right tabular-nums font-medium">{formatRM(initial.grossChargeableGain)}</td>
+          </tr>
+          <tr class="border-b">
+            <td class="px-3 py-2 text-muted-foreground">Schedule 4 exemption (RM10,000 or 10%, individuals)</td>
+            <td class="px-3 py-2 text-right tabular-nums font-medium">−{formatRM(initial.schedule4Exemption)}</td>
+          </tr>
+          <tr class="border-b">
+            <td class="px-3 py-2 text-muted-foreground">Net chargeable gain</td>
+            <td class="px-3 py-2 text-right tabular-nums font-medium">{formatRM(initial.netChargeableGain)}</td>
+          </tr>
+          <tr class="border-b">
+            <td class="px-3 py-2 text-muted-foreground">Applicable Schedule 5 RPGT rate</td>
+            <td class="px-3 py-2 text-right tabular-nums font-medium">{initial.ratePercent}%</td>
+          </tr>
+          <tr class="bg-muted/30">
+            <td class="px-3 py-2 font-semibold">Estimated RPGT payable</td>
+            <td class="px-3 py-2 text-right tabular-nums font-bold">{formatRM(initial.rpgtPayable)}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p class="text-xs text-muted-foreground" data-field="note">
+      Under Section 21B of the RPGT Act 1976, the buyer&apos;s solicitor retains {initial.retentionPercent}% of the
+      disposal consideration ({formatRM(initial.retentionSum)}) and remits it to LHDN within 60 days. Any excess
+      retention is refunded after LHDN issues the final RPGT assessment.
+    </p>
+  </div>
+</div>
+
+<script>
+  import { formatRM, parseAmountInput } from "@/lib/tools/format";
+  import { calculateRpgt, type RpgtDisposerType } from "@/lib/tools/rpgt";
+
+  document.querySelectorAll<HTMLElement>('[data-widget="rpgt"]').forEach((root) => {
+    const sellInput = root.querySelector<HTMLInputElement>("#rpgt-sell");
+    const buyInput = root.querySelector<HTMLInputElement>("#rpgt-buy");
+    const expInput = root.querySelector<HTMLInputElement>("#rpgt-expenses");
+    const disposerSelect = root.querySelector<HTMLSelectElement>("#rpgt-disposer");
+    const yearSelect = root.querySelector<HTMLSelectElement>("#rpgt-year");
+    const privResBox = root.querySelector<HTMLInputElement>("#rpgt-private-res");
+    const totalEl = root.querySelector<HTMLElement>('[data-field="total"]');
+    const rateEl = root.querySelector<HTMLElement>('[data-field="rate-summary"]');
+    const rowsEl = root.querySelector<HTMLTableSectionElement>('[data-field="rows"]');
+    const noteEl = root.querySelector<HTMLElement>('[data-field="note"]');
+    const form = root.querySelector<HTMLFormElement>("form");
+
+    if (
+      !sellInput ||
+      !buyInput ||
+      !expInput ||
+      !disposerSelect ||
+      !yearSelect ||
+      !privResBox ||
+      !totalEl ||
+      !rateEl ||
+      !rowsEl ||
+      !noteEl
+    ) {
+      return;
+    }
+    form?.addEventListener("submit", (e) => e.preventDefault());
+
+    const update = () => {
+      const disposalPrice = parseAmountInput(sellInput.value);
+      const acquisitionPrice = parseAmountInput(buyInput.value);
+      const allowableExpenses = parseAmountInput(expInput.value) ?? 0;
+      const disposer = disposerSelect.value as RpgtDisposerType;
+      const holdingYear = Number(yearSelect.value);
+      const privateResidenceExemption = privResBox.checked;
+
+      privResBox.disabled = disposer !== "citizen-pr";
+      if (disposer !== "citizen-pr") privResBox.checked = false;
+
+      rowsEl.innerHTML = "";
+      if (disposalPrice === null || acquisitionPrice === null) {
+        totalEl.textContent = "—";
+        rateEl.textContent = "Enter both selling price and acquisition price to calculate RPGT.";
+        return;
+      }
+
+      const res = calculateRpgt({
+        disposalPrice,
+        acquisitionPrice,
+        allowableExpenses,
+        disposer,
+        holdingYear,
+        privateResidenceExemption,
+      });
+
+      totalEl.textContent = formatRM(res.rpgtPayable);
+      rateEl.textContent = res.privateResidenceExemptionApplied
+        ? "Section 8 once-in-a-lifetime private residence exemption applied (RM0 tax payable)."
+        : `Schedule 5 rate: ${res.ratePercent}% · Purchaser s.21B retention sum (${res.retentionPercent}% of price): ${formatRM(res.retentionSum)}`;
+
+      const items: [string, string, boolean][] = [
+        ["Gross chargeable gain (Disposal − Acquisition − Expenses)", formatRM(res.grossChargeableGain), false],
+        [
+          "Schedule 4 exemption (RM10,000 or 10%, individuals only)",
+          res.schedule4Exemption > 0 ? `−${formatRM(res.schedule4Exemption)}` : "RM0",
+          false,
+        ],
+        ["Net chargeable gain", formatRM(res.netChargeableGain), false],
+        ["Applicable Schedule 5 RPGT rate", `${res.ratePercent}%`, false],
+        ["Estimated RPGT payable", formatRM(res.rpgtPayable), true],
+      ];
+
+      for (const [label, value, bold] of items) {
+        const tr = document.createElement("tr");
+        tr.className = bold ? "bg-muted/30" : "border-b";
+        const td1 = document.createElement("td");
+        td1.className = bold ? "px-3 py-2 font-semibold" : "px-3 py-2 text-muted-foreground";
+        td1.textContent = label;
+        const td2 = document.createElement("td");
+        td2.className = bold
+          ? "px-3 py-2 text-right tabular-nums font-bold"
+          : "px-3 py-2 text-right tabular-nums font-medium";
+        td2.textContent = value;
+        tr.append(td1, td2);
+        rowsEl.appendChild(tr);
+      }
+
+      noteEl.textContent =
+        res.retentionPercent > 0
+          ? `Under Section 21B of the RPGT Act 1976, the buyer's solicitor retains ${res.retentionPercent}% of the disposal consideration (${formatRM(res.retentionSum)}) and remits it to LHDN within 60 days. Any excess retention is refunded after LHDN's final assessment.`
+          : "No Section 21B retention sum applies for an exempt disposal (file CKHT 3 with LHDN within 60 days of disposal to notify the exemption).";
+    };
+
+    sellInput.addEventListener("input", update);
+    buyInput.addEventListener("input", update);
+    expInput.addEventListener("input", update);
+    disposerSelect.addEventListener("change", update);
+    yearSelect.addEventListener("change", update);
+    privResBox.addEventListener("change", update);
+  });
+</script>

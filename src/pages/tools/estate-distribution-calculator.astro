@@ -1,0 +1,94 @@
+---
+import EstateDistributionWidget from "@/components/tools/EstateDistributionWidget.astro";
+import ToolShell from "@/components/tools/ToolShell.astro";
+import { ESTATE_METADATA } from "@/lib/tools/estate-distribution";
+import { formatIsoDate } from "@/lib/tools/format";
+import { getTool } from "@/lib/tools/registry";
+import type { FaqEntry } from "@/lib/tools/schema";
+
+const tool = getTool("estate-distribution-calculator");
+
+const directAnswer =
+  "When a non-Muslim in Peninsular Malaysia or Sarawak dies without a valid will (intestate), Section 6(1) of the Distribution Act 1958 splits the net estate by fixed statutory fractions: if a spouse, children (issue), and parents all survive, the spouse receives 1/4, children share 1/2 equally, and parents share 1/4.";
+
+const faqs: FaqEntry[] = [
+  {
+    question: "Who is covered by the Distribution Act 1958 in Malaysia?",
+    answer:
+      "The Distribution Act 1958 (Act 300) applies solely to non-Muslims domiciled in Peninsular Malaysia and Sarawak who die wholly or partially intestate (without a valid will). Muslim estates are governed by Islamic Faraid law administered in the Syariah Court, while non-Muslim estates in Sabah follow the Intestate Succession Ordinance 1960.",
+  },
+  {
+    question: "How is the estate divided if a spouse and children survive, but both parents have passed away?",
+    answer:
+      "Under Section 6(1)(e) of the Distribution Act 1958, the surviving spouse receives 1/3 of the net estate and the surviving children (issue) share the remaining 2/3 equally.",
+  },
+  {
+    question: "What happens if a child predeceased the deceased but left grandchildren?",
+    answer:
+      "Under the statutory 'per stirpes' rule (Section 7 of the Distribution Act 1958), the living children of a predeceased child step into their parent's shoes and share equally the portion their parent would have received.",
+  },
+  {
+    question: "Do EPF savings and nominated life insurance policies follow the Distribution Act 1958?",
+    answer:
+      "Generally no. For non-Muslims, an EPF nomination names a beneficiary directly, and trust nominations on life insurance policies (for spouse/children/parents under Schedule 10 of the Financial Services Act 2013) sit outside the estate. Un-nominated accounts, bank balances, and sole-name properties form part of the estate requiring a Letter of Administration.",
+  },
+  {
+    question: "What is the difference between a Grant of Probate and a Letter of Administration?",
+    answer:
+      "A Grant of Probate is applied for at the High Court when the deceased left a valid will naming an executor (typically faster, 3–6 months). A Letter of Administration (LA) is required when there is no will—applicants usually need two sureties (unless exempted or estate is small under the Small Estates Distribution Act 1955) and distribution strictly follows Section 6.",
+  },
+];
+---
+
+<ToolShell
+  tool={tool}
+  directAnswer={directAnswer}
+  faqs={faqs}
+  ctaHeading="Need help applying for a Letter of Administration or drafting a will?"
+  ctaDescription="Connect with Malaysian Bar-registered wills, probate, and estate administration lawyers to protect your family or handle High Court & Small Estate filings."
+  embedHeight={560}
+  relatedGuides={[
+    { label: "Will Writing, Grant of Probate & Letter of Administration Guide Malaysia", href: "/guides/will-writing-grant-of-probate-malaysia" },
+    { label: "Wills Act 1959 & Distribution Act 1958 Statute Reference", href: "/statutes/wills-act-1959-distribution-act-1958" },
+  ]}
+>
+  <EstateDistributionWidget slot="calculator" />
+
+  <Fragment slot="howItWorks">
+    <div class="overflow-x-auto rounded-md border">
+      <table class="w-full text-sm">
+        <thead class="bg-muted/50">
+          <tr class="text-left">
+            <th class="px-3 py-2 font-medium">Surviving family (Section 6(1))</th>
+            <th class="px-3 py-2 font-medium">Spouse</th>
+            <th class="px-3 py-2 font-medium">Issue (children)</th>
+            <th class="px-3 py-2 font-medium">Parent(s)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="border-t"><td class="px-3 py-2">Spouse only — s.6(1)(a)</td><td class="px-3 py-2">1/1 (100%)</td><td class="px-3 py-2">—</td><td class="px-3 py-2">—</td></tr>
+          <tr class="border-t"><td class="px-3 py-2">Spouse + Parents — s.6(1)(b)</td><td class="px-3 py-2">1/2 (50%)</td><td class="px-3 py-2">—</td><td class="px-3 py-2">1/2 (50%)</td></tr>
+          <tr class="border-t"><td class="px-3 py-2">Issue only — s.6(1)(c)</td><td class="px-3 py-2">—</td><td class="px-3 py-2">1/1 (100%)</td><td class="px-3 py-2">—</td></tr>
+          <tr class="border-t"><td class="px-3 py-2">Parents only — s.6(1)(d)</td><td class="px-3 py-2">—</td><td class="px-3 py-2">—</td><td class="px-3 py-2">1/1 (100%)</td></tr>
+          <tr class="border-t"><td class="px-3 py-2">Spouse + Issue — s.6(1)(e)</td><td class="px-3 py-2">1/3 (33.3%)</td><td class="px-3 py-2">2/3 (66.7%)</td><td class="px-3 py-2">—</td></tr>
+          <tr class="border-t"><td class="px-3 py-2">Issue + Parents — s.6(1)(f)</td><td class="px-3 py-2">—</td><td class="px-3 py-2">2/3 (66.7%)</td><td class="px-3 py-2">1/3 (33.3%)</td></tr>
+          <tr class="border-t"><td class="px-3 py-2">Spouse + Issue + Parents — s.6(1)(g)</td><td class="px-3 py-2">1/4 (25%)</td><td class="px-3 py-2">1/2 (50%)</td><td class="px-3 py-2">1/4 (25%)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="text-xs text-muted-foreground">
+      Statutory basis: {ESTATE_METADATA.legalBasis}. Last verified {formatIsoDate(ESTATE_METADATA.verifiedOn)} against{" "}
+      {
+        ESTATE_METADATA.sources.map((src, i) => (
+          <>
+            {i > 0 && " and "}
+            <a href={src.url} target="_blank" rel="noopener noreferrer" class="underline underline-offset-2">
+              {src.label}
+            </a>
+          </>
+        ))
+      }
+      .
+    </p>
+  </Fragment>
+</ToolShell>

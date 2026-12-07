@@ -1,0 +1,102 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Breadcrumbs from "@/components/Breadcrumbs.astro";
+import Icon from "@/components/Icon.astro";
+import JsonLd from "@/components/JsonLd.astro";
+import { absoluteUrl } from "@/lib/env";
+import { formatIsoDate } from "@/lib/tools/format";
+import { VERIFIED_ON } from "@/lib/tools/rates";
+import { TOOLS } from "@/lib/tools/registry";
+import { badge, cardInteractive } from "@/lib/ui";
+
+const title = "Free Legal Calculators Malaysia (2026)";
+const description =
+  "Free Malaysian legal calculators for MOT stamp duty, SRO 2023 conveyancing fees, tenancy stamping, Employment Act 1955 OT, HDA LAD, RPGT & estate split.";
+
+const collectionSchema = {
+  "@context": "https://schema.org",
+  "@type": "CollectionPage",
+  name: title,
+  description,
+  url: absoluteUrl("/tools"),
+  inLanguage: "en-MY",
+  mainEntity: {
+    "@type": "ItemList",
+    numberOfItems: TOOLS.length,
+    itemListElement: TOOLS.map((tool, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      name: tool.name,
+      url: absoluteUrl(tool.path),
+    })),
+  },
+};
+---
+
+<BaseLayout title={title} description={description} canonical="/tools">
+  <Fragment slot="head">
+    <link rel="alternate" hreflang="en-MY" href={absoluteUrl("/tools")} />
+    <link rel="alternate" hreflang="ms-MY" href={absoluteUrl("/ms/kalkulator")} />
+    <link rel="alternate" hreflang="x-default" href={absoluteUrl("/tools")} />
+    <JsonLd data={collectionSchema} />
+  </Fragment>
+
+  <div class="container mx-auto max-w-5xl px-4 py-6 md:py-10">
+    <Breadcrumbs items={[{ label: "Tools", href: "/tools" }]} />
+
+    <header class="mb-8 space-y-3">
+      <h1 class="text-h1 tracking-tight">Free Malaysian Legal Calculators</h1>
+      <p class="max-w-3xl text-muted-foreground leading-relaxed">
+        Calculate property stamp duty (MOT &amp; loan), SRO 2023 conveyancing legal fees, LHDN tenancy stamp duty,
+        Employment Act 1955 overtime and termination benefits, HDA 1966 LAD compensation, RPGT, and Distribution Act
+        1958 intestate shares. Every formula cites its statutory schedule and official source. Rates last verified{" "}
+        <time datetime={VERIFIED_ON}>{formatIsoDate(VERIFIED_ON)}</time>.
+      </p>
+    </header>
+
+    <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {
+        TOOLS.map((tool) => (
+          <li>
+            <a href={tool.path} class={`${cardInteractive} flex h-full flex-col justify-between p-5`}>
+              <div>
+                <div class="flex items-center justify-between gap-2 mb-3">
+                  <span class={badge("secondary")}>{tool.category}</span>
+                  <Icon name="Calculator" class="size-4 text-primary" />
+                </div>
+                <h2 class="text-base font-semibold leading-snug text-foreground">{tool.name}</h2>
+                <p class="mt-2 text-sm text-muted-foreground leading-relaxed">{tool.summary}</p>
+              </div>
+              <span class="mt-4 inline-flex items-center gap-1 text-sm font-medium text-primary">
+                Open calculator
+                <Icon name="ArrowRight" class="size-4" />
+              </span>
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+
+    <section class="mt-12 grid gap-4 sm:grid-cols-2">
+      <a href="/guides" class={`${cardInteractive} p-5`}>
+        <h2 class="text-base font-semibold text-foreground">Malaysian Legal Guides →</h2>
+        <p class="mt-1.5 text-sm text-muted-foreground">
+          Step-by-step guides on verifying a Malaysian Bar lawyer, divorce procedure, tenancy stamping, wills &amp;
+          probate, property buying, and free legal aid.
+        </p>
+      </a>
+      <a href="/statutes" class={`${cardInteractive} p-5`}>
+        <h2 class="text-base font-semibold text-foreground">Malaysian Statutes Reference →</h2>
+        <p class="mt-1.5 text-sm text-muted-foreground">
+          Plain-English summaries of core Malaysian Acts including the Employment Act 1955, Contracts Act 1950, Penal
+          Code, SRO 2023, and Rules of Court 2012.
+        </p>
+      </a>
+    </section>
+
+    <p class="mt-8 text-xs text-muted-foreground">
+      All calculators provide general estimates based on Malaysian statutes and published LHDN/Bar schedules. They are
+      not legal or tax advice.
+    </p>
+  </div>
+</BaseLayout>

@@ -1,0 +1,249 @@
+---
+import {
+  calculateNoticePeriod,
+  calculateOvertime,
+  calculateTerminationBenefit,
+} from "@/lib/tools/employment-act";
+import { formatRM } from "@/lib/tools/format";
+import { card, input as inputClass, label as labelClass } from "@/lib/ui";
+
+const initialOt = calculateOvertime({
+  monthlyWages: 3_000,
+  normalHoursPerDay: 8,
+  normalDayHours: 10,
+  restDayHours: 4,
+  publicHolidayHours: 0,
+});
+const initialNotice = calculateNoticePeriod(3);
+const initialTerm = calculateTerminationBenefit({ monthlyWages: 3_000, yearsOfService: 3 });
+---
+
+<div class="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" data-widget="employment-act">
+  <div class={`${card} p-5`}>
+    <h2 class="text-lg font-semibold mb-4">Employment details</h2>
+    <form class="space-y-4" aria-label="Employment Act 1955 calculator inputs">
+      <div class="space-y-1.5">
+        <label for="ea-wages" class={labelClass}>Monthly gross wages (RM)</label>
+        <input
+          id="ea-wages"
+          type="text"
+          inputmode="decimal"
+          autocomplete="off"
+          value="3,000"
+          class={`${inputClass} tabular-nums`}
+        />
+        <p class="text-xs text-muted-foreground">
+          Statutory overtime &amp; termination benefit coverage automatically applies to employees earning RM4,000/month
+          or below (and manual employees regardless of salary).
+        </p>
+      </div>
+
+      <div class="grid gap-3 sm:grid-cols-2">
+        <div class="space-y-1.5">
+          <label for="ea-hours" class={labelClass}>Normal hours / day</label>
+          <input id="ea-hours" type="number" min="1" max="12" step="0.5" value="8" class={`${inputClass} tabular-nums`} />
+        </div>
+        <div class="space-y-1.5">
+          <label for="ea-years" class={labelClass}>Years of service</label>
+          <input id="ea-years" type="number" min="0" max="60" step="0.25" value="3" class={`${inputClass} tabular-nums`} />
+        </div>
+      </div>
+
+      <fieldset class="space-y-3 rounded-lg border p-3.5">
+        <legend class="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          Overtime hours worked
+        </legend>
+        <div class="grid gap-3 sm:grid-cols-3">
+          <div class="space-y-1">
+            <label for="ea-ot-normal" class="text-xs font-medium">Normal day (1.5x)</label>
+            <input id="ea-ot-normal" type="number" min="0" max="200" step="0.5" value="10" class={`${inputClass} tabular-nums`} />
+          </div>
+          <div class="space-y-1">
+            <label for="ea-ot-rest" class="text-xs font-medium">Rest day (2.0x)</label>
+            <input id="ea-ot-rest" type="number" min="0" max="200" step="0.5" value="4" class={`${inputClass} tabular-nums`} />
+          </div>
+          <div class="space-y-1">
+            <label for="ea-ot-ph" class="text-xs font-medium">Public hol. (3.0x)</label>
+            <input id="ea-ot-ph" type="number" min="0" max="200" step="0.5" value="0" class={`${inputClass} tabular-nums`} />
+          </div>
+        </div>
+      </fieldset>
+    </form>
+  </div>
+
+  <div class={`${card} p-5 space-y-5`} aria-live="polite" data-output="employment-act">
+    <div class="grid gap-3 sm:grid-cols-3 border-b pb-4">
+      <div>
+        <p class="text-xs text-muted-foreground">Total Overtime Pay</p>
+        <p class="mt-0.5 text-2xl font-bold tabular-nums" data-field="ot-total">{formatRM(initialOt.totalOvertimePay)}</p>
+      </div>
+      <div>
+        <p class="text-xs text-muted-foreground">Statutory Notice (s.12)</p>
+        <p class="mt-0.5 text-2xl font-bold tabular-nums" data-field="notice-weeks">{initialNotice.minimumWeeks} weeks</p>
+      </div>
+      <div>
+        <p class="text-xs text-muted-foreground">Termination Benefit</p>
+        <p class="mt-0.5 text-2xl font-bold tabular-nums" data-field="term-total">{formatRM(initialTerm.totalBenefit)}</p>
+      </div>
+    </div>
+
+    <div class="space-y-3 text-sm">
+      <div class="rounded-md border p-3.5 space-y-1.5">
+        <h3 class="font-semibold">1. Overtime Breakdown (s.60I / s.60A / s.60 / s.60D)</h3>
+        <p class="text-xs text-muted-foreground" data-field="orp-hrp">
+          ORP (Wages ÷ 26): {formatRM(initialOt.orp)}/day · HRP (ORP ÷ {initialOt.normalHoursPerDay}h): {formatRM(initialOt.hrp)}/hr
+        </p>
+        <ul class="mt-1.5 space-y-1 text-xs" data-field="ot-lines">
+          <li class="flex justify-between">
+            <span>Normal day overtime (1.5× HRP)</span>
+            <span class="tabular-nums font-medium">{formatRM(initialOt.normalDayPay)}</span>
+          </li>
+          <li class="flex justify-between">
+            <span>Rest day overtime beyond normal hours (2.0× HRP)</span>
+            <span class="tabular-nums font-medium">{formatRM(initialOt.restDayPay)}</span>
+          </li>
+          <li class="flex justify-between">
+            <span>Public holiday overtime beyond normal hours (3.0× HRP)</span>
+            <span class="tabular-nums font-medium">{formatRM(initialOt.publicHolidayPay)}</span>
+          </li>
+        </ul>
+      </div>
+
+      <div class="rounded-md border p-3.5 space-y-1">
+        <h3 class="font-semibold">2. Statutory Minimum Notice Period (s.12(2))</h3>
+        <p class="text-xs text-muted-foreground" data-field="notice-detail">
+          {initialNotice.minimumWeeks} weeks ({initialNotice.tierLabel}; {initialNotice.statutoryClause}). Contractual
+          notice must be the same length for both employer and employee.
+        </p>
+      </div>
+
+      <div class="rounded-md border p-3.5 space-y-1">
+        <h3 class="font-semibold">3. Termination &amp; Lay-Off Benefits (1980 Regulations)</h3>
+        <p class="text-xs text-muted-foreground" data-field="term-detail">
+          {initialTerm.daysPerYear} days/year × {initialTerm.totalEntitlementDays} total days at true daily wage{" "}
+          {formatRM(initialTerm.trueDailyWage)} (annual wages ÷ 365) = {formatRM(initialTerm.totalBenefit)}.
+        </p>
+      </div>
+
+      <p class="hidden rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900" data-field="threshold-warning">
+        Notice: Monthly wages exceed RM4,000. Under the First Schedule of the Employment Act 1955 (as amended 2023),
+        statutory overtime and 1980 termination benefits automatically cover employees earning ≤ RM4,000/month or manual
+        workers. Higher-earning non-manual employees should check their employment contract.
+      </p>
+    </div>
+  </div>
+</div>
+
+<script>
+  import {
+    calculateNoticePeriod,
+    calculateOvertime,
+    calculateTerminationBenefit,
+  } from "@/lib/tools/employment-act";
+  import { formatRM, parseAmountInput } from "@/lib/tools/format";
+
+  document.querySelectorAll<HTMLElement>('[data-widget="employment-act"]').forEach((root) => {
+    const wagesInput = root.querySelector<HTMLInputElement>("#ea-wages");
+    const hoursInput = root.querySelector<HTMLInputElement>("#ea-hours");
+    const yearsInput = root.querySelector<HTMLInputElement>("#ea-years");
+    const normalInput = root.querySelector<HTMLInputElement>("#ea-ot-normal");
+    const restInput = root.querySelector<HTMLInputElement>("#ea-ot-rest");
+    const phInput = root.querySelector<HTMLInputElement>("#ea-ot-ph");
+
+    const otTotalEl = root.querySelector<HTMLElement>('[data-field="ot-total"]');
+    const noticeWeeksEl = root.querySelector<HTMLElement>('[data-field="notice-weeks"]');
+    const termTotalEl = root.querySelector<HTMLElement>('[data-field="term-total"]');
+    const orpHrpEl = root.querySelector<HTMLElement>('[data-field="orp-hrp"]');
+    const otLinesEl = root.querySelector<HTMLElement>('[data-field="ot-lines"]');
+    const noticeDetailEl = root.querySelector<HTMLElement>('[data-field="notice-detail"]');
+    const termDetailEl = root.querySelector<HTMLElement>('[data-field="term-detail"]');
+    const warningEl = root.querySelector<HTMLElement>('[data-field="threshold-warning"]');
+    const form = root.querySelector<HTMLFormElement>("form");
+
+    if (
+      !wagesInput ||
+      !hoursInput ||
+      !yearsInput ||
+      !normalInput ||
+      !restInput ||
+      !phInput ||
+      !otTotalEl ||
+      !noticeWeeksEl ||
+      !termTotalEl ||
+      !orpHrpEl ||
+      !otLinesEl ||
+      !noticeDetailEl ||
+      !termDetailEl ||
+      !warningEl
+    ) {
+      return;
+    }
+    form?.addEventListener("submit", (e) => e.preventDefault());
+
+    const update = () => {
+      const wages = parseAmountInput(wagesInput.value);
+      const normalHoursPerDay = Number(hoursInput.value);
+      const yearsOfService = Number(yearsInput.value);
+      const normalDayHours = Math.max(0, Number(normalInput.value) || 0);
+      const restDayHours = Math.max(0, Number(restInput.value) || 0);
+      const publicHolidayHours = Math.max(0, Number(phInput.value) || 0);
+
+      if (
+        wages === null ||
+        !Number.isFinite(normalHoursPerDay) ||
+        normalHoursPerDay <= 0 ||
+        normalHoursPerDay > 12 ||
+        !Number.isFinite(yearsOfService) ||
+        yearsOfService < 0
+      ) {
+        otTotalEl.textContent = "—";
+        noticeWeeksEl.textContent = "—";
+        termTotalEl.textContent = "—";
+        return;
+      }
+
+      const ot = calculateOvertime({
+        monthlyWages: wages,
+        normalHoursPerDay,
+        normalDayHours,
+        restDayHours,
+        publicHolidayHours,
+      });
+      const notice = calculateNoticePeriod(yearsOfService);
+      const term = calculateTerminationBenefit({ monthlyWages: wages, yearsOfService });
+
+      otTotalEl.textContent = formatRM(ot.totalOvertimePay);
+      noticeWeeksEl.textContent = `${notice.minimumWeeks} weeks`;
+      termTotalEl.textContent = term.eligible ? formatRM(term.totalBenefit) : "RM0 (under 12 mo)";
+      orpHrpEl.textContent = `ORP (Wages ÷ 26): ${formatRM(ot.orp)}/day · HRP (ORP ÷ ${ot.normalHoursPerDay}h): ${formatRM(ot.hrp)}/hr`;
+
+      otLinesEl.innerHTML = "";
+      for (const [label, amount] of [
+        [`Normal day overtime (${normalDayHours}h × 1.5× HRP)`, ot.normalDayPay],
+        [`Rest day overtime (${restDayHours}h × 2.0× HRP)`, ot.restDayPay],
+        [`Public holiday overtime (${publicHolidayHours}h × 3.0× HRP)`, ot.publicHolidayPay],
+      ] as const) {
+        const li = document.createElement("li");
+        li.className = "flex justify-between";
+        const span1 = document.createElement("span");
+        span1.textContent = label;
+        const span2 = document.createElement("span");
+        span2.className = "tabular-nums font-medium";
+        span2.textContent = formatRM(amount);
+        li.append(span1, span2);
+        otLinesEl.appendChild(li);
+      }
+
+      noticeDetailEl.textContent = `${notice.minimumWeeks} weeks (${notice.tierLabel}; ${notice.statutoryClause}). Contractual notice must be equal for both parties.`;
+      termDetailEl.textContent = term.eligible
+        ? `${term.daysPerYear} days/year (${term.totalEntitlementDays} total days) at true daily wage ${formatRM(term.trueDailyWage)} (annual wages ÷ 365) = ${formatRM(term.totalBenefit)} (${term.statutoryClause}).`
+        : `Not eligible under ${term.statutoryClause}: requires at least 12 months of continuous service.`;
+
+      warningEl.classList.toggle("hidden", !ot.exceedsOvertimeWageThreshold);
+    };
+
+    for (const el of [wagesInput, hoursInput, yearsInput, normalInput, restInput, phInput]) {
+      el.addEventListener("input", update);
+    }
+  });
+</script>

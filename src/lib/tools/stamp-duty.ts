@@ -145,6 +145,102 @@ export function loanStampDuty(loanAmount: number): CalcResult {
   return finish(computeAdValorem(LOAN_AGREEMENT, loanAmount), [LOAN_AGREEMENT], true);
 }
 
+/** Statutory cap (RM) for the 100% first-time Malaysian citizen homebuyer stamp duty exemption. */
+export const FIRST_TIME_BUYER_EXEMPTION_CAP = 500_000;
+
+export interface FirstTimeBuyerStampDutyResult {
+  standardMot: CalcResult | null;
+  standardLoan: CalcResult | null;
+  exemptionApplied: boolean;
+  exemptionReason: string;
+  motPayable: number;
+  loanPayable: number;
+  totalStandard: number;
+  totalSaved: number;
+  totalPayable: number;
+  tables: RateTableMeta[];
+}
+
+/**
+ * Evaluate MOT + loan stamp duty with an optional first-time Malaysian citizen
+ * homebuyer residential exemption toggle (up to RM500,000).
+ *
+ * The standard calculations come directly from `motStampDuty` and `loanStampDuty`.
+ */
+export function stampDutyWithExemption(input: {
+  price: number | null;
+  loanAmount: number | null;
+  buyer: BuyerType;
+  firstTimeBuyer?: boolean;
+}): FirstTimeBuyerStampDutyResult {
+  const { price, loanAmount, buyer, firstTimeBuyer = false } = input;
+  const standardMot = price !== null ? motStampDuty(price, buyer) : null;
+  const standardLoan = loanAmount !== null ? loanStampDuty(loanAmount) : null;
+  const totalStandard = (standardMot?.total ?? 0) + (standardLoan?.total ?? 0);
+
+  const uniqueTables = Array.from(
+    new Map([...(standardMot?.tables ?? []), ...(standardLoan?.tables ?? [])].map((t) => [t.id, t])).values(),
+  );
+
+  if (!firstTimeBuyer) {
+    return {
+      standardMot,
+      standardLoan,
+      exemptionApplied: false,
+      exemptionReason: "Standard statutory rates applied without exemptions.",
+      motPayable: standardMot?.total ?? 0,
+      loanPayable: standardLoan?.total ?? 0,
+      totalStandard,
+      totalSaved: 0,
+      totalPayable: totalStandard,
+      tables: uniqueTables,
+    };
+  }
+
+  if (buyer !== "local") {
+    return {
+      standardMot,
+      standardLoan,
+      exemptionApplied: false,
+      exemptionReason: "First-time homebuyer stamp duty exemptions apply only to eligible Malaysian citizens purchasing a residential property, not foreign buyers.",
+      motPayable: standardMot?.total ?? 0,
+      loanPayable: standardLoan?.total ?? 0,
+      totalStandard,
+      totalSaved: 0,
+      totalPayable: totalStandard,
+      tables: uniqueTables,
+    };
+  }
+
+  if (price === null || price > FIRST_TIME_BUYER_EXEMPTION_CAP) {
+    return {
+      standardMot,
+      standardLoan,
+      exemptionApplied: false,
+      exemptionReason: `Full first-time homebuyer exemption applies to qualifying residential properties priced up to ${formatRM(FIRST_TIME_BUYER_EXEMPTION_CAP)}. Standard rates apply above that threshold.`,
+      motPayable: standardMot?.total ?? 0,
+      loanPayable: standardLoan?.total ?? 0,
+      totalStandard,
+      totalSaved: 0,
+      totalPayable: totalStandard,
+      tables: uniqueTables,
+    };
+  }
+
+  return {
+    standardMot,
+    standardLoan,
+    exemptionApplied: true,
+    exemptionReason: `100% MOT and loan agreement stamp duty exemption applied for an eligible Malaysian citizen buying a first residential property up to ${formatRM(FIRST_TIME_BUYER_EXEMPTION_CAP)} under the applicable Stamp Duty (Exemption) Order. Confirm eligibility with your conveyancing solicitor and LHDN.`,
+    motPayable: 0,
+    loanPayable: 0,
+    totalStandard,
+    totalSaved: totalStandard,
+    totalPayable: 0,
+    tables: uniqueTables,
+  };
+}
+
 export function tenancyRateFor(termMonths: number, table: TenancyTable = TENANCY): number {
   const band = table.terms.find((t) => t.maxMonths === null || termMonths <= t.maxMonths);
   // The last band is open-ended, so a band is always found.

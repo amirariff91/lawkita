@@ -1,0 +1,93 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Breadcrumbs from "@/components/Breadcrumbs.astro";
+import Icon from "@/components/Icon.astro";
+import JsonLd from "@/components/JsonLd.astro";
+import { MALAYSIAN_STATUTES, STATUTES_VERIFIED_ON } from "@/lib/content/statutes";
+import { absoluteUrl } from "@/lib/env";
+import { formatIsoDate } from "@/lib/tools/format";
+import { badge, cardInteractive } from "@/lib/ui";
+
+const title = "Malaysian Statutes & Acts Reference";
+const description =
+  "Plain-English Malaysian statute references: Employment Act 1955, Contracts Act 1950, Penal Code (Act 574), SRO 2023, Rules of Court 2012, Wills Act 1959 & Distribution Act 1958.";
+
+const collectionSchema = {
+  "@context": "https://schema.org",
+  "@type": "CollectionPage",
+  name: title,
+  description,
+  url: absoluteUrl("/statutes"),
+  inLanguage: "en-MY",
+  mainEntity: {
+    "@type": "ItemList",
+    numberOfItems: MALAYSIAN_STATUTES.length,
+    itemListElement: MALAYSIAN_STATUTES.map((statute, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      name: statute.title,
+      url: absoluteUrl(`/statutes/${statute.slug}`),
+    })),
+  },
+};
+---
+
+<BaseLayout title={title} description={description} canonical="/statutes">
+  <Fragment slot="head">
+    <JsonLd data={collectionSchema} />
+  </Fragment>
+
+  <div class="container mx-auto max-w-5xl px-4 py-6 md:py-10">
+    <Breadcrumbs items={[{ label: "Statutes", href: "/statutes" }]} />
+
+    <header class="mb-8 space-y-3">
+      <h1 class="text-h1 tracking-tight">Malaysian Statutes &amp; Core Acts Reference</h1>
+      <p class="max-w-3xl text-muted-foreground leading-relaxed">
+        Structured, plain-English guides to Malaysia&apos;s most frequently cited statutes and subsidiary legislation,
+        with section tables, official Attorney General&apos;s Chambers (AGC) citations, and direct links to calculators
+        and practice-area lawyers. Last verified{" "}
+        <time datetime={STATUTES_VERIFIED_ON}>{formatIsoDate(STATUTES_VERIFIED_ON)}</time>.
+      </p>
+    </header>
+
+    <ul class="grid gap-4 sm:grid-cols-2">
+      {
+        MALAYSIAN_STATUTES.map((statute) => (
+          <li>
+            <a href={`/statutes/${statute.slug}`} class={`${cardInteractive} flex h-full flex-col justify-between p-5`}>
+              <div>
+                <div class="mb-2.5 flex items-center justify-between gap-2">
+                  <span class={badge("outline")}>{statute.actNumber}</span>
+                  <span class="text-xs text-muted-foreground">{formatIsoDate(statute.lastVerified)}</span>
+                </div>
+                <h2 class="text-base font-semibold leading-snug text-foreground">{statute.title}</h2>
+                <p class="mt-2 text-sm text-muted-foreground leading-relaxed">{statute.description}</p>
+              </div>
+              <span class="mt-4 inline-flex items-center gap-1 text-sm font-medium text-primary">
+                View statute reference
+                <Icon name="ArrowRight" class="size-4" />
+              </span>
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+
+    <section class="mt-12 grid gap-4 sm:grid-cols-2">
+      <a href="/guides" class={`${cardInteractive} p-5`}>
+        <h2 class="text-base font-semibold text-foreground">Malaysian Legal Guides →</h2>
+        <p class="mt-1.5 text-sm text-muted-foreground">
+          Step-by-step procedural guides on divorce, wills &amp; probate, property buying, tenancy stamping, and legal
+          aid.
+        </p>
+      </a>
+      <a href="/tools" class={`${cardInteractive} p-5`}>
+        <h2 class="text-base font-semibold text-foreground">Free Legal Calculators →</h2>
+        <p class="mt-1.5 text-sm text-muted-foreground">
+          Interactive statutory calculators for stamp duty, SRO 2023 fees, Employment Act OT, LAD, RPGT, and estate
+          distribution.
+        </p>
+      </a>
+    </section>
+  </div>
+</BaseLayout>

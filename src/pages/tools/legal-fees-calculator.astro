@@ -1,0 +1,74 @@
+---
+import LegalFeesWidget from "@/components/tools/LegalFeesWidget.astro";
+import RateTable from "@/components/tools/RateTable.astro";
+import ToolShell from "@/components/tools/ToolShell.astro";
+import { formatIsoDate, formatRM } from "@/lib/tools/format";
+import { spaLegalFee } from "@/lib/tools/legal-fees";
+import { SRO_LOAN, SRO_SALE_AND_PURCHASE } from "@/lib/tools/rates";
+import { getTool } from "@/lib/tools/registry";
+import type { FaqEntry } from "@/lib/tools/schema";
+
+const tool = getTool("legal-fees-calculator");
+const example = spaLegalFee(1_000_000);
+
+const directAnswer =
+  "Under Malaysia's Solicitors' Remuneration Order 2023 (SRO 2023, effective 15 July 2023 for Peninsular Malaysia), conveyancing scale legal fees for both the SPA and loan agreement are 1.25% on the first RM500,000 (minimum RM500), 1.0% on the next RM7,000,000, and negotiable up to 1.0% above RM7,500,000, excluding 8% SST and disbursements.";
+
+const faqs: FaqEntry[] = [
+  {
+    question: "Are conveyancing legal fees fixed under SRO 2023 in Malaysia?",
+    answer: `Yes, in Peninsular Malaysia the Solicitors' Remuneration Order 2023 (effective ${formatIsoDate(SRO_SALE_AND_PURCHASE.effectiveFrom)}) prescribes statutory scale fees for sale and purchase agreements (First Schedule Table A) and financing agreements (Third Schedule Table A). Solicitors may grant a lawful discount of up to 25% on scale fees under Order 6 (subject to SRO rules), so always request a written itemised quotation.`,
+  },
+  {
+    question: "Does the SRO 2023 calculator include 8% SST and disbursements?",
+    answer:
+      "No. Legal firms registered for Service Tax charge 8% SST on professional legal fees, plus out-of-pocket disbursements such as land title searches, bankruptcy/winding-up searches, registration fees, adjudication fees, and transport/affirmation charges.",
+  },
+  {
+    question: "Are legal fees lower when buying a new property from a developer under the HDA?",
+    answer:
+      "Yes. Purchases governed by the Housing Development (Control and Licensing) Act 1966 use the discounted scale under Table B of SRO 2023 (for example, 75% to 55% of the full scale fee depending on property value). This calculator shows the full Table A subsale/non-HDA scale.",
+  },
+  {
+    question: "Can I use my own lawyer if I take a bank housing loan?",
+    answer:
+      "For the SPA, you may appoint any Malaysian Bar conveyancing lawyer. For the Loan Agreement, most Malaysian banks (Maybank, CIMB, Public Bank, RHB, Hong Leong, LPPSA) require a law firm on their approved bank panel—so appointing a firm that is on your lender's panel lets one firm handle both documents smoothly.",
+  },
+  {
+    question: "Does SRO 2023 apply in Sabah, Sarawak, and Labuan?",
+    answer:
+      "No. SRO 2023 governs advocates and solicitors in Peninsular Malaysia only. Sabah, Sarawak, and Labuan have separate state remuneration scales. Selecting Sabah, Sarawak, or Labuan in the calculator above displays federal stamp duty only.",
+  },
+];
+---
+
+<ToolShell
+  tool={tool}
+  directAnswer={directAnswer}
+  faqs={faqs}
+  ctaHeading="Compare Malaysian conveyancing lawyers & bank panel firms"
+  ctaDescription="Need a written SRO 2023 fee quotation or a law firm on Maybank, CIMB, Public Bank, RHB, or LPPSA's panel? Browse verified Malaysian Bar firms below."
+  embedHeight={620}
+  relatedGuides={[
+    { label: "Solicitors' Remuneration Order 2023 (SRO 2023) Statute Reference", href: "/statutes/solicitors-remuneration-order-2023" },
+    { label: "How Much Does a Lawyer Cost in Malaysia?", href: "/guides/lawyer-fees-costs-malaysia-sro-2023" },
+    { label: "Buying Property in Malaysia: SPA, MOT & Bank Panel Guide", href: "/guides/buying-property-spa-mot-bank-panel-malaysia" },
+  ]}
+>
+  <LegalFeesWidget slot="calculator" />
+
+  <Fragment slot="howItWorks">
+    <p class="text-sm text-muted-foreground leading-relaxed">
+      Under SRO 2023 Table A, the SPA legal fee is tiered by purchase price and the loan legal fee is tiered separately
+      by the loan amount. For a {formatRM(1_000_000)} property, the full SPA scale fee is{" "}
+      {example.lines.map((l) => formatRM(l.amount)).join(" + ")} = <strong>{formatRM(example.total)}</strong>. Combined
+      estimates above also add MOT and loan stamp duty from the{" "}
+      <a href="/tools/stamp-duty-calculator" class="text-primary underline underline-offset-2">
+        Stamp Duty &amp; MOT Calculator
+      </a>
+      .
+    </p>
+    <RateTable table={SRO_SALE_AND_PURCHASE} bandHeading="Property purchase price" />
+    <RateTable table={SRO_LOAN} bandHeading="Loan / financing amount" />
+  </Fragment>
+</ToolShell>
