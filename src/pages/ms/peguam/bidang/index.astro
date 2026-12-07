@@ -1,0 +1,97 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Icon from "@/components/Icon.astro";
+import { cached } from "@/lib/cache";
+import { getLawyerCountsByPracticeArea } from "@/lib/db/queries/lawyers";
+import {
+  MS_PRACTICE_AREAS,
+  MS_UI,
+  buildMsCollectionSchema,
+  fitMsDescription,
+  formatMsNumber,
+} from "@/lib/i18n/ms";
+import { badge, cardInteractive } from "@/lib/ui";
+import MsBreadcrumbs from "../../_components/MsBreadcrumbs.astro";
+import MsHead from "../../_components/MsHead.astro";
+import MsLocaleNav from "../../_components/MsLocaleNav.astro";
+
+const BASE_PATH = "/ms/peguam/bidang";
+const EN_BASE_PATH = "/lawyers/practice-area";
+
+const areaCounts = await cached("ms:practice-area:counts", 900, async () => {
+  try {
+    const rows = await getLawyerCountsByPracticeArea();
+    return new Map(rows.map((r) => [r.slug, r.count]));
+  } catch {
+    return new Map<string, number>();
+  }
+});
+
+const title = "Bidang Undang-Undang & Kepakaran Peguam Malaysia";
+const description = fitMsDescription(
+  "Layari 20 bidang undang-undang utama di Malaysia: Keluarga & Perceraian, Hartanah, Jenayah, Pekerjaan, Korporat, Wasiat & Harta Pusaka serta rujukan statut."
+);
+
+const collectionSchema = buildMsCollectionSchema({
+  name: "Bidang Undang-Undang Malaysia",
+  description,
+  path: BASE_PATH,
+  total: MS_PRACTICE_AREAS.length,
+  items: MS_PRACTICE_AREAS.map((area) => ({
+    name: `Peguam ${area.msName}`,
+    path: `/ms/peguam/bidang/${area.msSlug}`,
+  })),
+});
+---
+
+<BaseLayout title={title} description={description} canonical={BASE_PATH}>
+  <Fragment slot="head">
+    <MsHead enPath={EN_BASE_PATH} msPath={BASE_PATH} jsonLd={collectionSchema} />
+  </Fragment>
+
+  <MsLocaleNav currentPath={BASE_PATH} enPath={EN_BASE_PATH} />
+
+  <div class="container mx-auto max-w-6xl px-4 py-8">
+    <MsBreadcrumbs
+      items={[
+        { label: "Peguam", href: "/ms/peguam" },
+        { label: "Bidang Undang-Undang", href: BASE_PATH },
+      ]}
+    />
+
+    <header class="max-w-3xl">
+      <h1 class="text-3xl font-bold tracking-tight sm:text-4xl">
+        Bidang Undang-Undang di Malaysia
+      </h1>
+      <p class="mt-3 text-base leading-relaxed text-muted-foreground">
+        Pilih bidang pengkhususan guaman yang berkaitan dengan keperluan anda untuk melihat peguam berdaftar,
+        ringkasan akta utama Malaysia, dan panduan soalan lazim.
+      </p>
+    </header>
+
+    <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {
+        MS_PRACTICE_AREAS.map((area) => {
+          const count = areaCounts.get(area.enSlug) ?? 0;
+          return (
+            <a href={`/ms/peguam/bidang/${area.msSlug}`} class={`${cardInteractive} flex flex-col justify-between p-5`}>
+              <div>
+                <div class="flex items-start justify-between gap-2">
+                  <h2 class="text-base font-semibold text-foreground">{area.msName}</h2>
+                  {count > 0 && <span class={badge("secondary")}>{formatMsNumber(count)}</span>}
+                </div>
+                <p class="mt-2 text-sm leading-relaxed text-muted-foreground">{area.shortDescription}</p>
+              </div>
+              <span class="mt-4 inline-flex items-center gap-1 text-xs font-medium text-primary">
+                Lihat peguam {area.msName}
+                <Icon name="ArrowRight" class="size-3.5" />
+              </span>
+            </a>
+          );
+        })
+      }
+    </div>
+
+    <p class="mt-10 text-xs leading-relaxed text-muted-foreground">{MS_UI.neutralDisclaimer}</p>
+  </div>
+</BaseLayout>

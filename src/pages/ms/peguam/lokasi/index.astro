@@ -1,0 +1,137 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import { cached } from "@/lib/cache";
+import { getLawyerCountsByState } from "@/lib/db/queries/lawyers";
+import {
+  MS_STATES,
+  MS_UI,
+  buildMsCollectionSchema,
+  fitMsDescription,
+  getMsCitiesForState,
+} from "@/lib/i18n/ms";
+import { badge, card, cardInteractive } from "@/lib/ui";
+import MsBreadcrumbs from "../../_components/MsBreadcrumbs.astro";
+import MsHead from "../../_components/MsHead.astro";
+import MsLocaleNav from "../../_components/MsLocaleNav.astro";
+
+const BASE_PATH = "/ms/peguam/lokasi";
+const EN_BASE_PATH = "/lawyers/location";
+
+const stateCounts = await cached("ms:location:state-counts", 900, async () => {
+  try {
+    const rows = await getLawyerCountsByState();
+    return new Map(rows.map((r) => [r.state, r.count]));
+  } catch {
+    return new Map<string, number>();
+  }
+});
+
+const title = "Cari Peguam Mengikut Negeri & Bandar Malaysia";
+const description = fitMsDescription(
+  "Layari peguam dan firma guaman berdaftar di semua 16 negeri dan 30 bandar utama Malaysia termasuk Kuala Lumpur, Selangor, Johor Bahru, Pulau Pinang dan Ipoh."
+);
+
+const collectionSchema = buildMsCollectionSchema({
+  name: "Peguam Mengikut Negeri di Malaysia",
+  description,
+  path: BASE_PATH,
+  total: MS_STATES.length,
+  items: MS_STATES.map((state) => ({
+    name: `Peguam di ${state.msName}`,
+    path: `/ms/peguam/lokasi/${state.slug}`,
+  })),
+});
+---
+
+<BaseLayout title={title} description={description} canonical={BASE_PATH}>
+  <Fragment slot="head">
+    <MsHead enPath={EN_BASE_PATH} msPath={BASE_PATH} jsonLd={collectionSchema} />
+  </Fragment>
+
+  <MsLocaleNav currentPath={BASE_PATH} enPath={EN_BASE_PATH} />
+
+  <div class="container mx-auto max-w-6xl px-4 py-8">
+    <MsBreadcrumbs
+      items={[
+        { label: "Peguam", href: "/ms/peguam" },
+        { label: "Lokasi", href: BASE_PATH },
+      ]}
+    />
+
+    <header class="max-w-3xl">
+      <h1 class="text-3xl font-bold tracking-tight sm:text-4xl">
+        Peguam &amp; Firma Guaman Mengikut Negeri dan Bandar
+      </h1>
+      <p class="mt-3 text-base leading-relaxed text-muted-foreground">
+        Pilih negeri atau bandar berhampiran anda untuk menyemak senarai peguam berdaftar, firma guaman,
+        maklumat mahkamah tempatan, serta perkhidmatan Pesuruhjaya Sumpah dan Peguam Syarie.
+      </p>
+    </header>
+
+    <div class="mt-8 grid gap-5 md:grid-cols-2">
+      {
+        MS_STATES.map((state) => {
+          const count = stateCounts.get(state.dbName) ?? 0;
+          const cities = getMsCitiesForState(state.slug);
+          return (
+            <section class={`${card} p-5`}>
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <h2 class="text-lg font-semibold">
+                    <a href={`/ms/peguam/lokasi/${state.slug}`} class="hover:text-primary hover:underline">
+                      Peguam di {state.msName}
+                    </a>
+                  </h2>
+                  <p class="text-xs text-muted-foreground">{state.region} · {state.barCommittee}</p>
+                </div>
+                {count > 0 && <span class={badge("secondary")}>{MS_UI.lawyersCount(count)}</span>}
+              </div>
+
+              <p class="mt-2.5 text-sm leading-relaxed text-muted-foreground">{state.intro}</p>
+
+              {cities.length > 0 && (
+                <div class="mt-4 flex flex-wrap gap-2 border-t pt-3">
+                  {cities.map((city) => (
+                    <a
+                      href={`/ms/peguam/lokasi/${state.slug}/${city.slug}`}
+                      class="rounded-md border bg-background px-2.5 py-1 text-xs font-medium transition-colors hover:border-primary hover:text-primary"
+                    >
+                      {city.msName}
+                    </a>
+                  ))}
+                </div>
+              )}
+
+              <div class="mt-3 flex items-center justify-between text-xs">
+                <a href={`/ms/peguam/lokasi/${state.slug}`} class="font-medium text-primary hover:underline">
+                  Lihat semua peguam di {state.msName} &rarr;
+                </a>
+                <a
+                  href={`/ms/peguam/perkhidmatan/commissioner-for-oaths/${state.slug}`}
+                  class="text-muted-foreground hover:text-foreground hover:underline"
+                >
+                  Pesuruhjaya Sumpah {state.msName}
+                </a>
+              </div>
+            </section>
+          );
+        })
+      }
+    </div>
+
+    <section class={`${cardInteractive} mt-10 bg-muted/30 p-6`}>
+      <h2 class="text-lg font-semibold">Mencari Mengikut Bidang Undang-Undang?</h2>
+      <p class="mt-1 text-sm text-muted-foreground">
+        Selain lokasi, anda juga boleh menapis peguam mengikut 20 bidang undang-undang utama seperti Hartanah,
+        Keluarga &amp; Perceraian, Jenayah, Pekerjaan, dan Wasiat.
+      </p>
+      <div class="mt-4 flex flex-wrap gap-3 text-sm">
+        <a href="/ms/peguam/bidang" class="font-medium text-primary hover:underline">Lihat semua bidang &rarr;</a>
+        <a href="/ms/peguam/perkhidmatan" class="font-medium text-primary hover:underline">Perkhidmatan khas &rarr;</a>
+        <a href="/ms/firma" class="font-medium text-primary hover:underline">Direktori firma guaman &rarr;</a>
+      </div>
+    </section>
+
+    <p class="mt-8 text-xs leading-relaxed text-muted-foreground">{MS_UI.neutralDisclaimer}</p>
+  </div>
+</BaseLayout>

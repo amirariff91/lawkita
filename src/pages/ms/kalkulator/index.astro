@@ -1,0 +1,109 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Icon from "@/components/Icon.astro";
+import {
+  MS_CALCULATORS,
+  MS_STATES,
+  MS_UI,
+  buildMsCollectionSchema,
+  fitMsDescription,
+  formatMsIsoDate,
+} from "@/lib/i18n/ms";
+import { VERIFIED_ON } from "@/lib/tools/rates";
+import { badge, card, cardInteractive } from "@/lib/ui";
+import MsBreadcrumbs from "../_components/MsBreadcrumbs.astro";
+import MsHead from "../_components/MsHead.astro";
+import MsLocaleNav from "../_components/MsLocaleNav.astro";
+
+const BASE_PATH = "/ms/kalkulator";
+const EN_BASE_PATH = "/tools";
+
+const title = "Kalkulator Duti Setem, MOT & Yuran Guaman";
+const description = fitMsDescription(
+  "Kalkulator undang-undang percuma Malaysia: kira duti setem pindah milik (MOT), yuran guaman SRO 2023 (SPA & pinjaman), dan duti setem perjanjian sewa LHDN."
+);
+
+const collectionSchema = buildMsCollectionSchema({
+  name: "Kalkulator Undang-Undang & Hartanah Malaysia",
+  description,
+  path: BASE_PATH,
+  total: MS_CALCULATORS.length,
+  items: MS_CALCULATORS.map((calc) => ({
+    name: calc.name,
+    path: calc.msPath,
+  })),
+});
+---
+
+<BaseLayout title={title} description={description} canonical={BASE_PATH}>
+  <Fragment slot="head">
+    <MsHead enPath={EN_BASE_PATH} msPath={BASE_PATH} jsonLd={collectionSchema} />
+  </Fragment>
+
+  <MsLocaleNav currentPath={BASE_PATH} enPath={EN_BASE_PATH} />
+
+  <div class="container mx-auto max-w-5xl px-4 py-8">
+    <MsBreadcrumbs items={[{ label: "Kalkulator", href: BASE_PATH }]} />
+
+    <header class="max-w-3xl">
+      <span class={badge("secondary")}>
+        Jadual Kadar Disahkan: {formatMsIsoDate(VERIFIED_ON)}
+      </span>
+      <h1 class="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
+        Kalkulator Undang-Undang &amp; Hartanah Malaysia
+      </h1>
+      <p class="mt-3 text-base leading-relaxed text-muted-foreground">
+        Anggarkan duti setem pindah milik (MOT), skala yuran guaman di bawah Perintah Saraan Peguamcara 2023
+        (SRO 2023), serta duti setem perjanjian sewa berdasarkan jadual kadar rasmi LHDN dan Majlis Peguam Malaysia.
+      </p>
+    </header>
+
+    <div class="mt-8 grid gap-5 md:grid-cols-3">
+      {
+        MS_CALCULATORS.map((calc) => (
+          <a href={calc.msPath} class={`${cardInteractive} flex flex-col justify-between p-6`}>
+            <div>
+              <div class="flex items-center gap-2 text-primary">
+                <Icon name="Calculator" class="size-5" />
+                <span class="text-xs font-semibold uppercase tracking-wide">Percuma · Berkanun</span>
+              </div>
+              <h2 class="mt-3 text-lg font-semibold text-foreground">{calc.name}</h2>
+              <p class="mt-2 text-sm leading-relaxed text-muted-foreground">{calc.summary}</p>
+            </div>
+            <span class="mt-5 inline-flex items-center gap-1 text-sm font-medium text-primary">
+              Guna kalkulator
+              <Icon name="ArrowRight" class="size-4" />
+            </span>
+          </a>
+        ))
+      }
+    </div>
+
+    <section class={`${card} mt-10 p-6`}>
+      <h2 class="text-lg font-semibold">Perlukan Peguam Hartanah &amp; Pemindahmilikan?</h2>
+      <p class="mt-1.5 text-sm text-muted-foreground">
+        Selepas menganggarkan kos awal, anda boleh mencari peguam pemindahmilikan (conveyancing) berdaftar di negeri anda.
+      </p>
+      <div class="mt-4 flex flex-wrap gap-2">
+        <a
+          href="/ms/peguam/bidang/property-real-estate"
+          class="rounded-md border border-primary/30 bg-primary/5 px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/10"
+        >
+          Peguam Hartanah &amp; Pemindahmilikan
+        </a>
+        {
+          MS_STATES.slice(0, 6).map((st) => (
+            <a
+              href={`/ms/peguam/lokasi/${st.slug}`}
+              class="rounded-md border px-3 py-1.5 text-xs font-medium hover:border-primary hover:text-primary"
+            >
+              Peguam di {st.msName}
+            </a>
+          ))
+        }
+      </div>
+    </section>
+
+    <p class="mt-8 text-xs leading-relaxed text-muted-foreground">{MS_UI.calculatorDisclaimer}</p>
+  </div>
+</BaseLayout>
