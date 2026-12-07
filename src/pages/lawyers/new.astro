@@ -1,0 +1,113 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Breadcrumbs from "@/components/Breadcrumbs.astro";
+import Icon from "@/components/Icon.astro";
+import JsonLd from "@/components/JsonLd.astro";
+import LawyerCard from "@/components/LawyerCard.astro";
+import Pagination from "@/components/Pagination.astro";
+import { badge, button, card } from "@/lib/ui";
+import { absoluteUrl } from "@/lib/env";
+import { getNewlyAdmittedLawyers } from "@/lib/db/queries/lawyers";
+import { parseStrictPage, resolvePaginationState } from "@/lib/search/search-params";
+import { buildDirectoryCollectionSchema } from "@/lib/directory/helpers";
+import { formatPersonName } from "@/lib/utils/name-format";
+
+const LIMIT = 20;
+const rawPage = Astro.url.searchParams.get("page");
+const parsed = parseStrictPage(rawPage);
+const result = await getNewlyAdmittedLawyers(LIMIT, parsed.page);
+const pagination = resolvePaginationState("/lawyers/new", rawPage, result.totalPages);
+
+const noindex = pagination.isOutOfRange || result.total === 0;
+const canonicalPath = pagination.canonicalPath;
+
+const pageTitle =
+  !pagination.isOutOfRange && pagination.page > 1
+    ? `Newly Admitted Malaysian Lawyers - Page ${pagination.page}`
+    : "Newly Admitted Malaysian Lawyers";
+const pageDescription =
+  result.total > 0
+    ? `Browse ${result.total.toLocaleString("en-MY")} Advocates & Solicitors admitted to the Malaysian Bar within the past 12 months, with firm and location details.`
+    : "Browse Advocates & Solicitors recently admitted to the Malaysian Bar on LawKita.";
+
+const startPosition = (pagination.page - 1) * LIMIT + 1;
+const collectionSchema = !noindex
+  ? buildDirectoryCollectionSchema({
+      name: pageTitle,
+      description: pageDescription,
+      url: absoluteUrl(canonicalPath),
+      total: result.total,
+      startPosition,
+      items: result.lawyers.map((lawyer) => ({
+        name: formatPersonName(lawyer.name),
+        url: absoluteUrl(`/lawyers/${lawyer.slug}`),
+      })),
+    })
+  : null;
+---
+
+<BaseLayout title={pageTitle} description={pageDescription} canonical={canonicalPath} noindex={noindex}>
+  {collectionSchema && <JsonLd data={collectionSchema} />}
+
+  <div class="container mx-auto px-4 py-8">
+    <Breadcrumbs
+      items={[
+        { label: "Lawyers", href: "/lawyers" },
+        { label: "Newly Admitted Lawyers", href: "/lawyers/new" },
+      ]}
+    />
+
+    <header class="mb-8 max-w-3xl">
+      <div class="flex items-center gap-3">
+        <div class="flex size-11 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+          <Icon name="GraduationCap" class="size-6" />
+        </div>
+        <div>
+          <h1 class="text-h1 text-foreground">Newly Admitted Lawyers</h1>
+          <p class="mt-1 text-muted-foreground">
+            Advocates &amp; Solicitors admitted to the Malaysian Bar within the last 12 months.
+          </p>
+        </div>
+      </div>
+
+      <div class="mt-4 flex flex-wrap items-center gap-3">
+        <span class={badge("secondary")}>
+          {result.total.toLocaleString("en-MY")} {result.total === 1 ? "lawyer" : "lawyers"} listed
+        </span>
+        <a href="/lawyers" class="text-sm font-medium text-primary hover:underline">
+          Browse all lawyers
+        </a>
+        <a href="/firms" class="text-sm font-medium text-primary hover:underline">
+          Browse law firms
+        </a>
+      </div>
+    </header>
+
+    {
+      result.lawyers.length > 0 ? (
+        <>
+          <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {result.lawyers.map((lawyer) => <LawyerCard lawyer={lawyer} />)}
+          </div>
+
+          <Pagination
+            currentPage={pagination.page}
+            totalPages={result.totalPages}
+            basePath="/lawyers/new"
+          />
+        </>
+      ) : (
+        <div class={`${card} py-16 text-center`}>
+          <Icon name="GraduationCap" class="mx-auto size-10 text-muted-foreground" />
+          <h2 class="mt-4 text-lg font-semibold text-foreground">No newly admitted lawyers listed</h2>
+          <p class="mt-1 text-sm text-muted-foreground">
+            Explore the full Malaysian Bar directory to find Advocates &amp; Solicitors across Malaysia.
+          </p>
+          <div class="mt-6">
+            <a href="/lawyers" class={button()}>Browse All Lawyers</a>
+          </div>
+        </div>
+      )
+    }
+  </div>
+</BaseLayout>

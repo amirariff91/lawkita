@@ -1,0 +1,635 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Breadcrumbs from "@/components/Breadcrumbs.astro";
+import Icon from "@/components/Icon.astro";
+import JsonLd from "@/components/JsonLd.astro";
+import LawyerCard from "@/components/LawyerCard.astro";
+import { badge, button, card } from "@/lib/ui";
+import { absoluteUrl } from "@/lib/env";
+import { notFound } from "@/lib/http";
+import { getFirmBySlug, getNearbyFirms, type NearbyFirm } from "@/lib/db/queries/firms";
+import { formatFirmName } from "@/lib/utils/name-format";
+import {
+  buildFirmAbout,
+  firmPlaceLabel,
+  locationHubHref,
+  practiceAreaHref,
+  resolveFirmPlace,
+} from "@/lib/utils/firm-about";
+import {
+  directionsHref,
+  formatFirmAddress,
+  telHref,
+  whatsappHref,
+} from "@/lib/utils/firm-contact";
+import { safeHttpUrl, safeImageUrl } from "@/lib/utils/json-ld";
+import { getFirmMetaDescription, getFirmMetaTitle } from "@/lib/utils/seo";
+import {
+  bankPanelSlug,
+  buildFirmProfileSchema,
+  isFirmIndexable,
+} from "@/lib/directory/helpers";
+
+const slug = Astro.params.slug;
+if (!slug) {
+  return notFound({ response: Astro.response as { status: number }, rewrite: (p) => Astro.rewrite(p) });
+}
+
+const firm = await getFirmBySlug(slug);
+if (!firm) {
+  return notFound({ response: Astro.response as { status: number }, rewrite: (p) => Astro.rewrite(p) });
+}
+
+const nearby = await getNearbyFirms(
+  { id: firm.id, slug: firm.slug, city: firm.city, state: firm.state },
+  6
+).catch(() => ({ scope: "state" as const, firms: [] as NearbyFirm[] }));
+
+const displayName = formatFirmName(firm.name);
+const location = firmPlaceLabel(firm.city, firm.state);
+const place = resolveFirmPlace(firm.state, firm.city);
+const cityHubHref = locationHubHref(place, "city");
+const stateHubHref = locationHubHref(place, "state");
+
+const canonicalPath = `/firms/${firm.slug}`;
+const canonicalUrl = absoluteUrl(canonicalPath);
+const pageTitle = getFirmMetaTitle(displayName, firm.city, firm.state);
+const pageDescription = getFirmMetaDescription({
+  name: displayName,
+  city: firm.city,
+  state: firm.state,
+  address: firm.address,
+  phone: firm.phone,
+  lawyerCount: firm.lawyerCount,
+  practiceAreas: firm.practiceAreas,
+});
+
+// Thin-firm guard: all firm URLs stay 200 OK; only empty 0-lawyer stubs lacking address or phone are noindex.
+const noindex = !isFirmIndexable({
+  lawyerCount: firm.lawyerCount,
+  address: firm.address,
+  phone: firm.phone,
+});
+
+const logoUrl = safeImageUrl(firm.logo);
+const websiteUrl = safeHttpUrl(firm.website);
+const linkedinUrl = safeHttpUrl(firm.linkedin);
+const fullAddress = formatFirmAddress(firm);
+const phoneHref = telHref(firm.phone);
+const whatsappUrl = whatsappHref(firm.whatsapp);
+const mapUrl = directionsHref(firm.latitude, firm.longitude);
+const isPremium = firm.subscriptionTier === "firm_premium";
+
+const hasContact = Boolean(
+  fullAddress ||
+    firm.phone ||
+    firm.fax ||
+    firm.email ||
+    websiteUrl ||
+    whatsappUrl ||
+    linkedinUrl ||
+    firm.openingHours ||
+    mapUrl
+);
+
+const aboutParts = buildFirmAbout({
+  name: displayName,
+  city: firm.city,
+  state: firm.state,
+  foundedYear: firm.foundedYear,
+  lawyerCount: firm.lawyerCount,
+  avgYearsExperience: firm.avgYearsExperience,
+  earliestAdmissionYear: firm.earliestAdmissionYear,
+  practiceAreas: firm.practiceAreas,
+  languages: firm.languages,
+  legalNetworks: firm.legalNetworks,
+  lawyerCredentials: firm.lawyerCredentials,
+  place,
+});
+
+const practiceAreaBadges = firm.practiceAreaLinks.map((area) => ({
+  name: area.name,
+  href: practiceAreaHref(area, place),
+}));
+
+const bankPanelLinks = (firm.bankPanels ?? [])
+  .map((bank) => bank?.trim())
+  .filter((bank): bank is string => Boolean(bank))
+  .map((bank) => ({
+    name: bank,
+    href: `/firms/bank-panel/${bankPanelSlug(bank)}`,
+  }));
+
+const nearbyPlace =
+  nearby.scope === "city"
+    ? firm.city?.trim() || firm.state
+    : firm.state || firm.city;
+
+const firmSchema = buildFirmProfileSchema(firm, canonicalUrl);
+---
+
+<BaseLayout
+  title={pageTitle}
+  description={pageDescription}
+  canonical={canonicalPath}
+  noindex={noindex}
+  ogImage={logoUrl ?? "/og-default.png"}
+>
+  <JsonLd data={firmSchema} />
+
+  <div class="container mx-auto px-4 py-8">
+    <Breadcrumbs
+      items={[
+        { label: "Law Firms", href: "/firms" },
+        { label: displayName, href: canonicalPath },
+      ]}
+    />
+
+    <div class="mx-auto max-w-5xl space-y-8">
+      <!-- Firm Header -->
+      <header class={`${card} p-6`}>
+        <div class="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+          <div class="flex items-start gap-4">
+            {
+              logoUrl ? (
+                <div
+                  class={`flex h-16 w-24 shrink-0 items-center justify-center rounded-lg border p-2 ${
+                    firm.logoIsLight ? "bg-[#112238]" : "bg-white"
+                  }`}
+                >
+                  <img
+                    src={logoUrl}
+                    alt={`${displayName} logo`}
+                    loading="eager"
+                    class="max-h-full max-w-full object-contain"
+                  />
+                </div>
+              ) : (
+                <div class="flex size-16 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                  <Icon name="Building2" class="size-8" />
+                </div>
+              )
+            }
+
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <h1 class="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+                  {displayName}
+                </h1>
+                {isPremium && <span class={badge("default")}>Premium</span>}
+              </div>
+
+              {
+                location && (
+                  <p class="mt-1.5 flex items-center gap-1.5 text-sm text-muted-foreground">
+                    <Icon name="MapPin" class="size-4 shrink-0" />
+                    {cityHubHref && place.city ? (
+                      <>
+                        <a href={cityHubHref} class="text-foreground hover:text-primary hover:underline">
+                          {place.city.name}
+                        </a>
+                        {stateHubHref && place.state && place.city.name !== place.state.name && (
+                          <>
+                            <span>, </span>
+                            <a href={stateHubHref} class="text-foreground hover:text-primary hover:underline">
+                              {place.state.name}
+                            </a>
+                          </>
+                        )}
+                      </>
+                    ) : stateHubHref && place.state ? (
+                      <a href={stateHubHref} class="text-foreground hover:text-primary hover:underline">
+                        {place.state.name}
+                      </a>
+                    ) : (
+                      <span>{location}</span>
+                    )}
+                  </p>
+                )
+              }
+            </div>
+          </div>
+
+          {
+            !firm.isClaimed && (
+              <a href="/contact" class={button({ variant: "outline", size: "sm" })}>
+                <Icon name="Building2" class="size-4" />
+                Update Firm Details
+              </a>
+            )
+          }
+        </div>
+      </header>
+
+      <!-- About -->
+      <section class={`${card} p-6`} aria-labelledby="firm-about">
+        <h2 id="firm-about" class="text-xl font-semibold text-foreground">
+          About {displayName}
+        </h2>
+        <p class="mt-3 leading-relaxed text-muted-foreground">
+          {
+            aboutParts.map((part) =>
+              part.href ? (
+                <a href={part.href} class="text-primary hover:underline">
+                  {part.text}
+                </a>
+              ) : (
+                <span>{part.text}</span>
+              )
+            )
+          }
+        </p>
+        {
+          firm.description?.trim() && (
+            <p class="mt-4 border-t pt-4 whitespace-pre-line leading-relaxed text-muted-foreground">
+              {firm.description.trim()}
+            </p>
+          )
+        }
+      </section>
+
+      <!-- Stats Cards -->
+      <div class="grid gap-4 sm:grid-cols-3">
+        <div class={`${card} flex items-center gap-3 p-4`}>
+          <div class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <Icon name="Users" class="size-5" />
+          </div>
+          <div>
+            <p class="text-2xl font-bold tabular-nums text-foreground">{firm.lawyerCount}</p>
+            <p class="text-xs text-muted-foreground">
+              {firm.lawyerCount === 1 ? "Listed Lawyer" : "Listed Lawyers"}
+            </p>
+          </div>
+        </div>
+
+        <div class={`${card} flex items-center gap-3 p-4`}>
+          <div class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <Icon name="Clock" class="size-5" />
+          </div>
+          <div>
+            <p class="text-2xl font-bold tabular-nums text-foreground">
+              {firm.avgYearsExperience !== null ? firm.avgYearsExperience.toFixed(1) : "—"}
+            </p>
+            <p class="text-xs text-muted-foreground">Avg. Years at Bar</p>
+          </div>
+        </div>
+
+        <div class={`${card} flex items-center gap-3 p-4`}>
+          <div class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <Icon name="Scale" class="size-5" />
+          </div>
+          <div>
+            <p class="text-2xl font-bold tabular-nums text-foreground">
+              {firm.practiceAreas.length}
+            </p>
+            <p class="text-xs text-muted-foreground">Practice Areas</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Contact Details -->
+      {
+        hasContact && (
+          <section class={`${card} p-6`} aria-labelledby="firm-contact">
+            <h2 id="firm-contact" class="text-xl font-semibold text-foreground">
+              Contact {displayName}
+            </h2>
+
+            <dl class="mt-4 grid gap-4 text-sm sm:grid-cols-2">
+              {fullAddress && (
+                <div class="sm:col-span-2">
+                  <dt class="flex items-center gap-1.5 text-muted-foreground">
+                    <Icon name="MapPin" class="size-4" />
+                    Address
+                  </dt>
+                  <dd class="mt-1 text-foreground">
+                    <address class="not-italic">{fullAddress}</address>
+                    {mapUrl && (
+                      <a
+                        href={mapUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="mt-1.5 inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                      >
+                        <Icon name="Navigation" class="size-4" />
+                        Get directions
+                      </a>
+                    )}
+                  </dd>
+                </div>
+              )}
+
+              {!fullAddress && mapUrl && (
+                <div class="sm:col-span-2">
+                  <dt class="flex items-center gap-1.5 text-muted-foreground">
+                    <Icon name="MapPin" class="size-4" />
+                    Location
+                  </dt>
+                  <dd class="mt-1">
+                    <a
+                      href={mapUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                    >
+                      <Icon name="Navigation" class="size-4" />
+                      Get directions
+                    </a>
+                  </dd>
+                </div>
+              )}
+
+              {firm.phone && (
+                <div>
+                  <dt class="flex items-center gap-1.5 text-muted-foreground">
+                    <Icon name="Phone" class="size-4" />
+                    Phone
+                  </dt>
+                  <dd class="mt-1 text-foreground">
+                    {phoneHref ? (
+                      <a href={phoneHref} class="hover:text-primary hover:underline">
+                        {firm.phone}
+                      </a>
+                    ) : (
+                      firm.phone
+                    )}
+                  </dd>
+                </div>
+              )}
+
+              {firm.fax && (
+                <div>
+                  <dt class="flex items-center gap-1.5 text-muted-foreground">
+                    <Icon name="Printer" class="size-4" />
+                    Fax
+                  </dt>
+                  <dd class="mt-1 text-foreground">{firm.fax}</dd>
+                </div>
+              )}
+
+              {firm.email && (
+                <div>
+                  <dt class="flex items-center gap-1.5 text-muted-foreground">
+                    <Icon name="Mail" class="size-4" />
+                    Email
+                  </dt>
+                  <dd class="mt-1 break-all text-foreground">
+                    <a href={`mailto:${firm.email}`} class="hover:text-primary hover:underline">
+                      {firm.email}
+                    </a>
+                  </dd>
+                </div>
+              )}
+
+              {websiteUrl && (
+                <div>
+                  <dt class="flex items-center gap-1.5 text-muted-foreground">
+                    <Icon name="Globe" class="size-4" />
+                    Website
+                  </dt>
+                  <dd class="mt-1 break-all text-foreground">
+                    <a
+                      href={websiteUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="text-primary hover:underline"
+                    >
+                      {new URL(websiteUrl).hostname.replace(/^www\./, "")}
+                    </a>
+                  </dd>
+                </div>
+              )}
+
+              {whatsappUrl && (
+                <div>
+                  <dt class="flex items-center gap-1.5 text-muted-foreground">
+                    <Icon name="MessageCircle" class="size-4" />
+                    WhatsApp
+                  </dt>
+                  <dd class="mt-1 text-foreground">
+                    <a
+                      href={whatsappUrl}
+                      target="_blank"
+                      rel="noopener noreferrer nofollow"
+                      class="hover:text-primary hover:underline"
+                    >
+                      {firm.whatsapp}
+                    </a>
+                  </dd>
+                </div>
+              )}
+
+              {linkedinUrl && (
+                <div>
+                  <dt class="flex items-center gap-1.5 text-muted-foreground">
+                    <Icon name="ExternalLink" class="size-4" />
+                    LinkedIn
+                  </dt>
+                  <dd class="mt-1">
+                    <a
+                      href={linkedinUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="text-primary hover:underline"
+                    >
+                      Firm LinkedIn Profile
+                    </a>
+                  </dd>
+                </div>
+              )}
+
+              {firm.openingHours && (
+                <div>
+                  <dt class="flex items-center gap-1.5 text-muted-foreground">
+                    <Icon name="Clock" class="size-4" />
+                    Opening Hours
+                  </dt>
+                  <dd class="mt-1 text-foreground">{firm.openingHours}</dd>
+                </div>
+              )}
+            </dl>
+          </section>
+        )
+      }
+
+      <!-- Practice Areas -->
+      {
+        practiceAreaBadges.length > 0 && (
+          <section class={`${card} p-6`} aria-labelledby="firm-practice-heading">
+            <h2 id="firm-practice-heading" class="text-xl font-semibold text-foreground">
+              Practice Areas
+            </h2>
+            <div class="mt-3 flex flex-wrap gap-2">
+              {practiceAreaBadges.map((area) =>
+                area.href ? (
+                  <a
+                    href={area.href}
+                    class={`${badge("secondary")} px-3 py-1 text-sm hover:bg-primary/15 hover:text-primary`}
+                  >
+                    {area.name}
+                  </a>
+                ) : (
+                  <span class={`${badge("secondary")} px-3 py-1 text-sm`}>{area.name}</span>
+                )
+              )}
+            </div>
+          </section>
+        )
+      }
+
+      <!-- Firm Details: Bank Panels (clickable!), Founded, Languages, Legal Networks -->
+      {
+        (firm.foundedYear ||
+          (firm.languages?.length ?? 0) > 0 ||
+          (firm.legalNetworks?.length ?? 0) > 0 ||
+          bankPanelLinks.length > 0) && (
+          <section class={`${card} p-6`} aria-labelledby="firm-details-heading">
+            <h2 id="firm-details-heading" class="text-xl font-semibold text-foreground">
+              Firm Details
+            </h2>
+            <dl class="mt-4 grid gap-4 text-sm sm:grid-cols-2">
+              {firm.foundedYear && (
+                <div>
+                  <dt class="text-muted-foreground">Founded</dt>
+                  <dd class="mt-0.5 font-medium text-foreground tabular-nums">{firm.foundedYear}</dd>
+                </div>
+              )}
+              {(firm.languages?.length ?? 0) > 0 && (
+                <div>
+                  <dt class="text-muted-foreground">Languages</dt>
+                  <dd class="mt-0.5 text-foreground">{firm.languages!.join(", ")}</dd>
+                </div>
+              )}
+              {(firm.legalNetworks?.length ?? 0) > 0 && (
+                <div class="sm:col-span-2">
+                  <dt class="text-muted-foreground">Legal Networks</dt>
+                  <dd class="mt-0.5 text-foreground">{firm.legalNetworks!.join(", ")}</dd>
+                </div>
+              )}
+              {bankPanelLinks.length > 0 && (
+                <div class="sm:col-span-2">
+                  <dt class="text-muted-foreground">
+                    Bank Panels (self-declared on the firm&apos;s website)
+                  </dt>
+                  <dd class="mt-2 flex flex-wrap gap-2">
+                    {bankPanelLinks.map((bank) => (
+                      <a
+                        href={bank.href}
+                        class={`${badge("outline")} px-2.5 py-1 text-xs hover:border-primary/50 hover:text-primary`}
+                      >
+                        {bank.name}
+                      </a>
+                    ))}
+                  </dd>
+                </div>
+              )}
+            </dl>
+          </section>
+        )
+      }
+
+      <!-- Published Rankings -->
+      {
+        (firm.rankings?.length ?? 0) > 0 && (
+          <section class={`${card} p-6`} aria-labelledby="firm-rankings-heading">
+            <h2 id="firm-rankings-heading" class="text-xl font-semibold text-foreground">
+              Published Directory Recognitions
+            </h2>
+            <ul class="mt-3 list-disc space-y-1 pl-5 text-sm text-foreground">
+              {firm.rankings!.map((ranking) => <li>{ranking}</li>)}
+            </ul>
+            <p class="mt-2 text-xs text-muted-foreground">
+              As published by the named legal directory. LawKita does not rank law firms.
+            </p>
+          </section>
+        )
+      }
+
+      <!-- Listed Lawyers -->
+      <section class="space-y-4" aria-labelledby="firm-lawyers-heading">
+        <h2 id="firm-lawyers-heading" class="text-xl font-semibold text-foreground">
+          Lawyers at {displayName} ({firm.lawyerCount})
+        </h2>
+        {
+          firm.lawyers.length > 0 ? (
+            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {firm.lawyers.map((lawyer) => <LawyerCard lawyer={lawyer} />)}
+            </div>
+          ) : (
+            <p class={`${card} p-6 text-sm text-muted-foreground`}>
+              No lawyers are currently listed under this firm in the LawKita directory.
+            </p>
+          )
+        }
+      </section>
+
+      <!-- Deterministic Ring-Hashed Nearby Firms -->
+      {
+        nearby.firms.length > 0 && nearbyPlace && (
+          <section class="space-y-3" aria-labelledby="firm-nearby-heading">
+            <h2 id="firm-nearby-heading" class="text-xl font-semibold text-foreground">
+              Other Law Firms in {nearbyPlace}
+            </h2>
+            <ul class="grid gap-3 sm:grid-cols-2">
+              {nearby.firms.map((other) => (
+                <li>
+                  <a
+                    href={`/firms/${other.slug}`}
+                    class="flex items-center justify-between gap-3 rounded-xl border bg-card p-4 text-sm transition-colors hover:border-primary/40 hover:bg-muted/40"
+                  >
+                    <span class="font-medium text-foreground">{formatFirmName(other.name)}</span>
+                    <span class="shrink-0 text-xs text-muted-foreground tabular-nums">
+                      {other.lawyerCount} {other.lawyerCount === 1 ? "lawyer" : "lawyers"}
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )
+      }
+
+      <!-- Upward Navigation -->
+      <section class={`${card} p-5`} aria-labelledby="firm-browse-heading">
+        <h2 id="firm-browse-heading" class="text-base font-semibold text-foreground">
+          Explore Related Directories
+        </h2>
+        <ul class="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+          {
+            cityHubHref && place.city && (
+              <li>
+                <a href={cityHubHref} class="text-primary hover:underline">
+                  Lawyers in {place.city.name}
+                </a>
+              </li>
+            )
+          }
+          {
+            stateHubHref && place.state && (
+              <li>
+                <a href={stateHubHref} class="text-primary hover:underline">
+                  Lawyers in {place.state.name}
+                </a>
+              </li>
+            )
+          }
+          <li>
+            <a href="/firms" class="text-primary hover:underline">
+              All law firms in Malaysia
+            </a>
+          </li>
+          <li>
+            <a href="/firms/bank-panel" class="text-primary hover:underline">
+              Bank panel law firms
+            </a>
+          </li>
+          <li>
+            <a href="/lawyers/practice-area" class="text-primary hover:underline">
+              Browse by practice area
+            </a>
+          </li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</BaseLayout>

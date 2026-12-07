@@ -1,0 +1,336 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Breadcrumbs from "@/components/Breadcrumbs.astro";
+import Icon from "@/components/Icon.astro";
+import JsonLd from "@/components/JsonLd.astro";
+import { badge, card } from "@/lib/ui";
+import { absoluteUrl } from "@/lib/env";
+import { notFound } from "@/lib/http";
+import { getCaseBySlug } from "@/lib/db/queries/cases";
+import { safeHttpUrl, safeImageUrl } from "@/lib/utils/json-ld";
+import { formatFirmName, formatPersonName } from "@/lib/utils/name-format";
+import { truncateForDescription } from "@/lib/utils/seo";
+import { buildCaseArticleSchema, formatDisplayDate } from "@/lib/directory/helpers";
+import { CASE_CATEGORIES, CASE_STATUSES, LAWYER_ROLES } from "@/types/case";
+
+const slug = Astro.params.slug;
+if (!slug) {
+  return notFound({ response: Astro.response as { status: number }, rewrite: (p) => Astro.rewrite(p) });
+}
+
+const caseData = await getCaseBySlug(slug);
+if (!caseData) {
+  return notFound({ response: Astro.response as { status: number }, rewrite: (p) => Astro.rewrite(p) });
+}
+
+const canonicalPath = `/cases/${caseData.slug}`;
+const canonicalUrl = absoluteUrl(canonicalPath);
+const pageTitle = caseData.title;
+const pageDescription =
+  caseData.metaDescription?.trim() ||
+  truncateForDescription(
+    caseData.description?.trim() ||
+      `Factual record of ${caseData.title}: court details, timeline, verified counsel, and decision summary on LawKita.`
+  );
+
+const ogImage = safeImageUrl(caseData.ogImage) ?? "/og-default.png";
+const categoryLabel =
+  CASE_CATEGORIES.find((c) => c.value === caseData.category)?.label ?? caseData.category;
+const statusLabel =
+  CASE_STATUSES.find((s) => s.value === caseData.status)?.label ?? caseData.status;
+const roleMap = new Map<string, string>(LAWYER_ROLES.map((r) => [r.value, r.label]));
+
+const outcomeLabels: Record<string, string> = {
+  guilty: "Guilty",
+  not_guilty: "Not Guilty",
+  settled: "Settled",
+  dismissed: "Dismissed",
+  ongoing: "Ongoing",
+  other: "Other",
+};
+
+const verdictDateLabel = formatDisplayDate(caseData.verdictDate, "long");
+const hasMetadata = Boolean(caseData.court || caseData.caseNumber || caseData.citation || verdictDateLabel);
+const hasStats = Boolean(
+  caseData.durationDays || caseData.hearingCount || caseData.witnessCount || caseData.chargeCount
+);
+const validMedia = caseData.mediaReferences
+  .map((ref) => ({ ...ref, safeUrl: safeHttpUrl(ref.url) }))
+  .filter((ref): ref is typeof ref & { safeUrl: string } => Boolean(ref.safeUrl));
+
+const articleSchema = buildCaseArticleSchema(caseData, canonicalUrl, pageDescription);
+---
+
+<BaseLayout
+  title={pageTitle}
+  description={pageDescription}
+  canonical={canonicalPath}
+  ogType="article"
+  ogImage={ogImage}
+>
+  <JsonLd data={articleSchema} />
+
+  <div class="container mx-auto px-4 py-8">
+    <Breadcrumbs
+      items={[
+        { label: "Famous Cases", href: "/cases" },
+        { label: caseData.title, href: canonicalPath },
+      ]}
+    />
+
+    <article class="mx-auto max-w-4xl space-y-8">
+      <!-- Case Header -->
+      <header class="space-y-4">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class={badge("secondary")}>{categoryLabel}</span>
+          <span class={badge("outline")}>{statusLabel}</span>
+          {caseData.isFeatured && <span class={badge("default")}>Featured</span>}
+        </div>
+
+        <h1 class="text-h1 text-foreground">{caseData.title}</h1>
+
+        {caseData.subtitle && <p class="text-lg text-muted-foreground">{caseData.subtitle}</p>}
+
+        {
+          caseData.tags && caseData.tags.length > 0 && (
+            <div class="flex flex-wrap gap-2">
+              {caseData.tags.map((t) => (
+                <a
+                  href={`/cases?tag=${encodeURIComponent(t)}`}
+                  class={`${badge("outline")} hover:border-primary/50 hover:text-primary`}
+                >
+                  {t}
+                </a>
+              ))}
+            </div>
+          )
+        }
+      </header>
+
+      <!-- Official Case Identifiers: Court, Case Number, Citation, Decision Date -->
+      {
+        hasMetadata && (
+          <section class={`${card} p-5`} aria-labelledby="case-record-heading">
+            <h2 id="case-record-heading" class="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+              Case Record Details
+            </h2>
+            <dl class="mt-3 grid gap-4 text-sm sm:grid-cols-2">
+              {caseData.court && (
+                <div>
+                  <dt class="text-muted-foreground">Court</dt>
+                  <dd class="mt-0.5 font-medium text-foreground">{caseData.court}</dd>
+                </div>
+              )}
+              {caseData.caseNumber && (
+                <div>
+                  <dt class="text-muted-foreground">Case Number</dt>
+                  <dd class="mt-0.5 font-mono text-sm text-foreground">{caseData.caseNumber}</dd>
+                </div>
+              )}
+              {caseData.citation && (
+                <div>
+                  <dt class="text-muted-foreground">Law Report Citation</dt>
+                  <dd class="mt-0.5 font-mono text-sm text-foreground">{caseData.citation}</dd>
+                </div>
+              )}
+              {verdictDateLabel && (
+                <div>
+                  <dt class="text-muted-foreground">Decision / Verdict Date</dt>
+                  <dd class="mt-0.5 font-medium text-foreground">{verdictDateLabel}</dd>
+                </div>
+              )}
+            </dl>
+          </section>
+        )
+      }
+
+      <!-- Decision / Verdict Summary (Neutral factual reporting) -->
+      {
+        (caseData.verdictSummary || caseData.outcome) && (
+          <section class={`${card} border-primary/30 bg-primary/[0.02] p-6`} aria-labelledby="case-verdict-heading">
+            <div class="flex flex-wrap items-center gap-2">
+              <Icon name="Gavel" class="size-5 text-primary" />
+              <h2 id="case-verdict-heading" class="text-xl font-semibold text-foreground">
+                Court Decision Summary
+              </h2>
+              {caseData.outcome && (
+                <span class={badge("secondary")}>
+                  {outcomeLabels[caseData.outcome] ?? caseData.outcome}
+                </span>
+              )}
+            </div>
+            {caseData.verdictSummary && (
+              <p class="mt-3 leading-relaxed text-muted-foreground">{caseData.verdictSummary}</p>
+            )}
+          </section>
+        )
+      }
+
+      <!-- Overview -->
+      {
+        caseData.description && (
+          <section class={`${card} p-6`} aria-labelledby="case-overview-heading">
+            <h2 id="case-overview-heading" class="text-xl font-semibold text-foreground">
+              Case Overview
+            </h2>
+            <p class="mt-3 whitespace-pre-line leading-relaxed text-muted-foreground">
+              {caseData.description}
+            </p>
+          </section>
+        )
+      }
+
+      <!-- Factual Procedural Counts -->
+      {
+        hasStats && (
+          <section aria-label="Case procedural figures" class="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            {caseData.durationDays && (
+              <div class={`${card} p-4 text-center`}>
+                <p class="text-2xl font-bold tabular-nums text-foreground">
+                  {caseData.durationDays.toLocaleString("en-MY")}
+                </p>
+                <p class="mt-1 text-xs text-muted-foreground">Days</p>
+              </div>
+            )}
+            {caseData.hearingCount && (
+              <div class={`${card} p-4 text-center`}>
+                <p class="text-2xl font-bold tabular-nums text-foreground">
+                  {caseData.hearingCount.toLocaleString("en-MY")}
+                </p>
+                <p class="mt-1 text-xs text-muted-foreground">Hearings</p>
+              </div>
+            )}
+            {caseData.witnessCount && (
+              <div class={`${card} p-4 text-center`}>
+                <p class="text-2xl font-bold tabular-nums text-foreground">
+                  {caseData.witnessCount.toLocaleString("en-MY")}
+                </p>
+                <p class="mt-1 text-xs text-muted-foreground">Witnesses</p>
+              </div>
+            )}
+            {caseData.chargeCount && (
+              <div class={`${card} p-4 text-center`}>
+                <p class="text-2xl font-bold tabular-nums text-foreground">
+                  {caseData.chargeCount.toLocaleString("en-MY")}
+                </p>
+                <p class="mt-1 text-xs text-muted-foreground">Charges</p>
+              </div>
+            )}
+          </section>
+        )
+      }
+
+      <!-- Verified Counsel Involved -->
+      {
+        caseData.lawyers.length > 0 && (
+          <section class={`${card} p-6`} aria-labelledby="case-lawyers-heading">
+            <h2 id="case-lawyers-heading" class="text-xl font-semibold text-foreground">
+              Verified Counsel on Record
+            </h2>
+            <ul class="mt-4 grid gap-3 sm:grid-cols-2">
+              {caseData.lawyers.map((entry) => {
+                const name = formatPersonName(entry.lawyer.name);
+                const firmName = entry.lawyer.firmName ? formatFirmName(entry.lawyer.firmName) : null;
+                return (
+                  <li class="rounded-lg border p-4">
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="min-w-0">
+                        <a
+                          href={`/lawyers/${entry.lawyer.slug}`}
+                          class="font-semibold text-primary hover:underline"
+                        >
+                          {name}
+                        </a>
+                        {firmName && (
+                          <p class="mt-0.5 truncate text-xs text-muted-foreground">{firmName}</p>
+                        )}
+                      </div>
+                      <span class={badge("secondary")}>
+                        {roleMap.get(entry.role) ?? entry.role}
+                      </span>
+                    </div>
+                    {entry.roleDescription && (
+                      <p class="mt-2 text-xs text-muted-foreground">{entry.roleDescription}</p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            <p class="mt-3 text-xs text-muted-foreground">
+              Only verified counsel associations for active lawyers are displayed. Appearance reflects public record only.
+            </p>
+          </section>
+        )
+      }
+
+      <!-- Case Timeline -->
+      {
+        caseData.timeline.length > 0 && (
+          <section class={`${card} p-6`} aria-labelledby="case-timeline-heading">
+            <h2 id="case-timeline-heading" class="text-xl font-semibold text-foreground">
+              Case Timeline
+            </h2>
+            <ol class="mt-4 space-y-4 border-l-2 border-border pl-5">
+              {caseData.timeline.map((event) => {
+                const dateLabel = formatDisplayDate(event.date, "long");
+                return (
+                  <li class="relative">
+                    <span
+                      class="absolute -left-[25px] top-1.5 size-2.5 rounded-full bg-primary"
+                      aria-hidden="true"
+                    />
+                    <div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                      {dateLabel && <time datetime={event.date.toISOString()}>{dateLabel}</time>}
+                      {event.court && <span>· {event.court}</span>}
+                    </div>
+                    <h3 class="mt-1 text-base font-medium text-foreground">{event.title}</h3>
+                    {event.description && (
+                      <p class="mt-1 text-sm text-muted-foreground">{event.description}</p>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        )
+      }
+
+      <!-- Media & Official References -->
+      {
+        validMedia.length > 0 && (
+          <section class={`${card} p-6`} aria-labelledby="case-sources-heading">
+            <h2 id="case-sources-heading" class="text-xl font-semibold text-foreground">
+              Sources &amp; Media References
+            </h2>
+            <ul class="mt-3 space-y-2.5 text-sm">
+              {validMedia.map((ref) => {
+                const pubDate = formatDisplayDate(ref.publishedAt, "short");
+                return (
+                  <li class="flex flex-wrap items-baseline justify-between gap-2 border-b pb-2.5 last:border-b-0 last:pb-0">
+                    <a
+                      href={ref.safeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="font-medium text-primary hover:underline"
+                    >
+                      {ref.title}
+                    </a>
+                    <span class="text-xs text-muted-foreground">
+                      {ref.source}
+                      {pubDate ? ` · ${pubDate}` : ""}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )
+      }
+
+      <!-- Neutral Disclaimer -->
+      <aside class="rounded-xl border border-dashed bg-muted/40 p-4 text-center text-xs text-muted-foreground">
+        The information presented here is for educational and public-record reference only. Appearance in a case does not imply endorsement or assessment of any lawyer&apos;s capabilities. For legal advice, please consult a qualified Malaysian Advocate &amp; Solicitor directly.
+      </aside>
+    </article>
+  </div>
+</BaseLayout>

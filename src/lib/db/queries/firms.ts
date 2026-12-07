@@ -4,13 +4,17 @@ import {
   count,
   desc,
   eq,
+  gt,
   ilike,
   inArray,
+  lt,
   or,
   sql,
+  type SQL,
 } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { PUBLIC_FIRM_COLUMNS, PUBLIC_LAWYER_COLUMNS } from "@/lib/db/visibility";
+import { mergeRingNeighbors } from "@/lib/directory/helpers";
 import { listableLawyer } from "@/lib/lawyers/listable";
 import { escapeLike } from "@/lib/search/search-params";
 import {
@@ -252,55 +256,93 @@ export interface NearbyFirm {
 }
 
 /**
- * Up to `limit` other firms near a firm, for "Other law firms in <place>".
+ * Deterministic ring-hash neighbor query for "Other law firms in <place>":
+ * `slug > currentSlug ORDER BY slug ASC LIMIT N` with wrap-around
+ * `slug < currentSlug ORDER BY slug ASC`, ensuring balanced inbound links
+ * across all indexable firms (0% orphans).
  *
- * One query: firms in the same state (or, when the firm has no state, the
- * same city), same-city firms first, then by listed lawyers and id. Lawyers
- * come from the cached lawyer_count, which the directory import recomputes.
- * When any same-city firm exists only those are returned (scope "city");
- * otherwise the state's firms are (scope "state").
+ * Scopes to same-city firms when any exist (`scope: "city"`), otherwise
+ * falls back to the state ring (`scope: "state"`).
  */
 export async function getNearbyFirms(
-  firm: { id: string; city: string | null; state: string | null },
-  limit = 8
+  firm: { id: string; slug?: string; city: string | null; state: string | null },
+  limit = 6
 ): Promise<{ scope: "city" | "state"; firms: NearbyFirm[] }> {
+  const safeLimit = Math.max(1, limit);
   const city = firm.city?.trim() || null;
   const state = firm.state?.trim() || null;
   if (!city && !state) return { scope: "state", firms: [] };
 
-  const sameCity = city
-    ? sql<boolean>`coalesce(lower(${firms.city}) = lower(${city}), false)`
-    : sql<boolean>`false`;
-  // The cached count the importer keeps current: no join over lawyers here.
+  let currentSlug = firm.slug?.trim() || "";
+  if (!currentSlug) {
+    const [row] = await db
+      .select({ slug: firms.slug })
+      .from(firms)
+      .where(eq(firms.id, firm.id))
+      .limit(1);
+    currentSlug = row?.slug ?? "";
+  }
+  if (!currentSlug) return { scope: "state", firms: [] };
+
+  const indexableFirmSql = sql`(
+    coalesce(${firms.lawyerCount}, 0) >= 1
+    OR (nullif(trim(${firms.address}), '') IS NOT NULL AND nullif(trim(${firms.phone}), '') IS NOT NULL)
+  )`;
   const lawyerCount = sql<number>`coalesce(${firms.lawyerCount}, 0)`;
-  const placeFilter = state
-    ? eq(firms.state, state)
-    : sql`lower(${firms.city}) = lower(${city})`;
 
-  const rows = await db
-    .select({
-      id: firms.id,
-      name: firms.name,
-      slug: firms.slug,
-      sameCity,
-      lawyerCount,
-    })
-    .from(firms)
-    .where(and(placeFilter, sql`${firms.id} <> ${firm.id}`))
-    .orderBy(desc(sameCity), desc(lawyerCount), asc(firms.id))
-    .limit(limit);
+  async function fetchRing(placeFilter: SQL): Promise<NearbyFirm[]> {
+    const after = await db
+      .select({
+        id: firms.id,
+        name: firms.name,
+        slug: firms.slug,
+        lawyerCount,
+      })
+      .from(firms)
+      .where(and(placeFilter, indexableFirmSql, gt(firms.slug, currentSlug)))
+      .orderBy(asc(firms.slug))
+      .limit(safeLimit);
 
-  const cityRows = state ? rows.filter((row) => row.sameCity) : rows;
-  const scope = city && cityRows.length > 0 ? "city" : "state";
-  return {
-    scope,
-    firms: (scope === "city" ? cityRows : rows).map((row) => ({
+    const remaining = safeLimit - after.length;
+    const before =
+      remaining > 0
+        ? await db
+            .select({
+              id: firms.id,
+              name: firms.name,
+              slug: firms.slug,
+              lawyerCount,
+            })
+            .from(firms)
+            .where(and(placeFilter, indexableFirmSql, lt(firms.slug, currentSlug)))
+            .orderBy(asc(firms.slug))
+            .limit(remaining)
+        : [];
+
+    return mergeRingNeighbors(after, before, firm.id, safeLimit).map((row) => ({
       id: row.id,
       name: row.name,
       slug: row.slug,
       lawyerCount: Number(row.lawyerCount) || 0,
-    })),
-  };
+    }));
+  }
+
+  if (city) {
+    const cityFilter = state
+      ? and(eq(firms.state, state), sql`lower(${firms.city}) = lower(${city})`)!
+      : sql`lower(${firms.city}) = lower(${city})`;
+    const cityFirms = await fetchRing(cityFilter);
+    if (cityFirms.length > 0) {
+      return { scope: "city", firms: cityFirms };
+    }
+  }
+
+  if (state) {
+    const stateFirms = await fetchRing(eq(firms.state, state));
+    return { scope: "state", firms: stateFirms };
+  }
+
+  return { scope: "state", firms: [] };
 }
 
 export async function getOrCreateFirm(

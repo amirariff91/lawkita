@@ -1,0 +1,115 @@
+---
+/**
+ * Public lawyer listing card. Displays verified Bar/directory facts only:
+ * zero ratings, zero reviews, safe image URLs via safeImageUrl.
+ */
+import Icon from "@/components/Icon.astro";
+import { badge, cardInteractive, initials } from "@/lib/ui";
+import { safeImageUrl } from "@/lib/utils/json-ld";
+import { formatFirmName, formatPersonName } from "@/lib/utils/name-format";
+import { firmPlaceLabel } from "@/lib/utils/firm-about";
+import type { LawyerCardData } from "@/types/lawyer";
+
+interface Props {
+  lawyer: LawyerCardData;
+}
+
+const { lawyer } = Astro.props;
+const displayName = formatPersonName(lawyer.name);
+const displayFirm = lawyer.firmName ? formatFirmName(lawyer.firmName) : null;
+const place = firmPlaceLabel(lawyer.city, lawyer.state);
+const photoUrl = safeImageUrl(lawyer.photo);
+const visibleAreas = lawyer.practiceAreas.slice(0, 3);
+const extraAreas = Math.max(0, lawyer.practiceAreas.length - visibleAreas.length);
+const isFeatured = lawyer.subscriptionTier === "featured";
+const isPremium = lawyer.subscriptionTier === "premium";
+---
+
+<article class={`${cardInteractive} flex h-full flex-col p-5 ${isFeatured ? "border-primary/40" : ""}`}>
+  <a href={`/lawyers/${lawyer.slug}`} class="group flex flex-1 flex-col gap-3 outline-none">
+    <div class="flex items-start gap-3.5">
+      {
+        photoUrl ? (
+          <img
+            src={photoUrl}
+            alt={displayName}
+            width="48"
+            height="48"
+            loading="lazy"
+            decoding="async"
+            class="size-12 shrink-0 rounded-full border object-cover"
+          />
+        ) : (
+          <div
+            class="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary"
+            aria-hidden="true"
+          >
+            {initials(displayName)}
+          </div>
+        )
+      }
+
+      <div class="min-w-0 flex-1">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <h3 class="truncate text-base font-semibold leading-snug text-foreground group-hover:text-primary">
+            {displayName}
+          </h3>
+          {
+            lawyer.isVerified && (
+              <span title="Verified Malaysian Bar profile" class="inline-flex shrink-0 text-primary">
+                <Icon name="BadgeCheck" class="size-4" label="Bar verified" />
+              </span>
+            )
+          }
+        </div>
+
+        {
+          displayFirm && (
+            <p class="mt-0.5 truncate text-sm text-muted-foreground">
+              {displayFirm}
+            </p>
+          )
+        }
+
+        <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          {
+            place && (
+              <span class="inline-flex items-center gap-1">
+                <Icon name="MapPin" class="size-3.5 shrink-0" />
+                {place}
+              </span>
+            )
+          }
+          {
+            typeof lawyer.yearsAtBar === "number" && (
+              <span class="inline-flex items-center gap-1 tabular-nums">
+                <Icon name="Briefcase" class="size-3.5 shrink-0" />
+                {lawyer.yearsAtBar < 1
+                  ? "Newly admitted"
+                  : `${lawyer.yearsAtBar} ${lawyer.yearsAtBar === 1 ? "yr" : "yrs"} at Bar`}
+              </span>
+            )
+          }
+        </div>
+      </div>
+    </div>
+
+    {
+      (isFeatured || isPremium) && (
+        <div class="flex flex-wrap gap-1.5">
+          {isFeatured && <span class={badge("default")}>Featured</span>}
+          {isPremium && <span class={badge("secondary")}>Premium</span>}
+        </div>
+      )
+    }
+
+    {
+      visibleAreas.length > 0 && (
+        <div class="mt-auto flex flex-wrap gap-1.5 pt-1">
+          {visibleAreas.map((area) => <span class={badge("secondary")}>{area}</span>)}
+          {extraAreas > 0 && <span class={badge("outline")}>+{extraAreas}</span>}
+        </div>
+      )
+    }
+  </a>
+</article>

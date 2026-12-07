@@ -3,20 +3,24 @@ import {
   asc,
   count,
   eq,
+  gt,
   gte,
   ilike,
   inArray,
   isNotNull,
   lte,
   lt,
+  ne,
   sql,
 } from "drizzle-orm";
+import { cached } from "@/lib/cache";
 import { db } from "@/lib/db";
 import {
   PUBLIC_LAWYER_COLUMNS,
   publicCaseAssociationConditions,
   subscriptionTierOrderDesc,
 } from "@/lib/db/visibility";
+import { mergeRingNeighbors } from "@/lib/directory/helpers";
 import { listableLawyer } from "@/lib/lawyers/listable";
 import { escapeLike } from "@/lib/search/search-params";
 import {
@@ -137,8 +141,13 @@ function emptySearchResult(page: number): LawyerSearchResult {
   return { lawyers: [], total: 0, page, totalPages: 0, hasMore: false };
 }
 
+export type DirectoryLawyerSort =
+  | NonNullable<LawyerSearchParams["sort"]>
+  | "name"
+  | "newest";
+
 export async function searchLawyers(
-  params: LawyerSearchParams
+  params: Omit<LawyerSearchParams, "sort"> & { sort?: DirectoryLawyerSort }
 ): Promise<LawyerSearchResult> {
   const page = Math.max(1, params.page ?? 1);
   const limit = Math.max(1, params.limit ?? 20);
@@ -201,6 +210,12 @@ export async function searchLawyers(
   switch (params.sort ?? "relevance") {
     case "experience":
       query.orderBy(sql`${lawyers.yearsAtBar} DESC NULLS LAST`, asc(lawyers.id));
+      break;
+    case "name":
+      query.orderBy(asc(lawyers.name), asc(lawyers.id));
+      break;
+    case "newest":
+      query.orderBy(sql`${lawyers.barAdmissionDate} DESC NULLS LAST`, asc(lawyers.id));
       break;
     case "rating":
       query.orderBy(sql`${lawyers.averageRating} DESC NULLS LAST`, asc(lawyers.id));
@@ -355,41 +370,127 @@ export async function getFeaturedLawyers(limit = 6): Promise<LawyerCardData[]> {
   return rows.map((row) => toLawyerCard(row as LawyerCardRow, practiceAreaMap));
 }
 
+export interface HomepageStats {
+  lawyerCount: number;
+  firmCount: number;
+  activeFirmCount: number;
+  stateCount: number;
+  practiceAreaCount: number;
+  newlyAdmittedCount: number;
+}
+
+const STATS_TTL_SECONDS = 900;
+
+/** Live cached directory counts for the homepage and About page (never hardcoded). */
+export async function getHomepageStats(): Promise<HomepageStats> {
+  return cached("homepage:stats", STATS_TTL_SECONDS, async () => {
+    const [
+      [lawyerRow],
+      [firmRow],
+      [activeFirmRow],
+      [stateRow],
+      [practiceRow],
+      [newRow],
+    ] = await Promise.all([
+      db.select({ total: count() }).from(lawyers).where(listableLawyer),
+      db.select({ total: count() }).from(firms),
+      db
+        .select({ total: count() })
+        .from(firms)
+        .where(sql`coalesce(${firms.lawyerCount}, 0) >= 1`),
+      db
+        .select({ total: sql<number>`count(distinct ${lawyers.state})` })
+        .from(lawyers)
+        .where(and(listableLawyer, isNotNull(lawyers.state))),
+      db
+        .select({ total: count() })
+        .from(practiceAreas)
+        .where(eq(practiceAreas.isUserFacing, true)),
+      db
+        .select({ total: count() })
+        .from(lawyers)
+        .where(and(listableLawyer, lt(lawyers.yearsAtBar, 1))),
+    ]);
+
+    return {
+      lawyerCount: Number(lawyerRow?.total ?? 0),
+      firmCount: Number(firmRow?.total ?? 0),
+      activeFirmCount: Number(activeFirmRow?.total ?? 0),
+      stateCount: Number(stateRow?.total ?? 0),
+      practiceAreaCount: Number(practiceRow?.total ?? 0),
+      newlyAdmittedCount: Number(newRow?.total ?? 0),
+    };
+  });
+}
+
 export async function getLawyerCountsByState(): Promise<
   { state: string; count: number }[]
 > {
-  const rows = await db
-    .select({ state: lawyers.state, total: count() })
-    .from(lawyers)
-    .where(and(listableLawyer, isNotNull(lawyers.state)))
-    .groupBy(lawyers.state);
+  return cached("lawyers:counts:state", STATS_TTL_SECONDS, async () => {
+    const rows = await db
+      .select({ state: lawyers.state, total: count() })
+      .from(lawyers)
+      .where(and(listableLawyer, isNotNull(lawyers.state)))
+      .groupBy(lawyers.state);
 
-  return rows.flatMap((row) =>
-    row.state ? [{ state: row.state, count: Number(row.total) }] : []
-  );
+    return rows.flatMap((row) =>
+      row.state ? [{ state: row.state, count: Number(row.total) }] : []
+    );
+  });
 }
 
 export async function getLawyerCountsByPracticeArea(): Promise<
   { slug: string; name: string; count: number }[]
 > {
-  const rows = await db
-    .select({
-      slug: practiceAreas.slug,
-      name: practiceAreas.name,
-      total: count(),
-    })
-    .from(lawyerPracticeAreas)
-    .innerJoin(
-      practiceAreas,
-      eq(lawyerPracticeAreas.practiceAreaId, practiceAreas.id)
-    )
-    .innerJoin(lawyers, eq(lawyerPracticeAreas.lawyerId, lawyers.id))
-    .where(and(listableLawyer, eq(practiceAreas.isUserFacing, true)))
-    .groupBy(practiceAreas.slug, practiceAreas.name);
+  return cached("lawyers:counts:practice-area", STATS_TTL_SECONDS, async () => {
+    const rows = await db
+      .select({
+        slug: practiceAreas.slug,
+        name: practiceAreas.name,
+        total: count(),
+      })
+      .from(lawyerPracticeAreas)
+      .innerJoin(
+        practiceAreas,
+        eq(lawyerPracticeAreas.practiceAreaId, practiceAreas.id)
+      )
+      .innerJoin(lawyers, eq(lawyerPracticeAreas.lawyerId, lawyers.id))
+      .where(and(listableLawyer, eq(practiceAreas.isUserFacing, true)))
+      .groupBy(practiceAreas.slug, practiceAreas.name);
 
-  return rows
-    .map((row) => ({ slug: row.slug, name: row.name, count: Number(row.total) }))
-    .sort((a, b) => b.count - a.count);
+    return rows
+      .map((row) => ({ slug: row.slug, name: row.name, count: Number(row.total) }))
+      .sort((a, b) => b.count - a.count);
+  });
+}
+
+/** Up to `limit` other listable lawyers at the same firm. */
+export async function getFirmColleagues(
+  firmId: string,
+  excludeLawyerId: string,
+  limit = 6
+): Promise<LawyerCardData[]> {
+  const safeLimit = Math.max(1, limit);
+  const rows = await db
+    .select(lawyerCardSelection)
+    .from(lawyers)
+    .where(
+      and(
+        eq(lawyers.primaryFirmId, firmId),
+        listableLawyer,
+        ne(lawyers.id, excludeLawyerId)
+      )
+    )
+    .orderBy(
+      subscriptionTierOrderDesc(),
+      sql`${lawyers.yearsAtBar} DESC NULLS LAST`,
+      asc(lawyers.slug)
+    )
+    .limit(safeLimit);
+
+  if (rows.length === 0) return [];
+  const practiceAreaMap = await getPracticeAreaMap(rows.map((row) => row.id));
+  return rows.map((row) => toLawyerCard(row as LawyerCardRow, practiceAreaMap));
 }
 
 export async function getNewlyAdmittedLawyers(
@@ -425,88 +526,67 @@ export async function getNewlyAdmittedLawyers(
   };
 }
 
+/**
+ * Deterministic ring-hash neighbor query (`slug > currentSlug ORDER BY slug ASC`
+ * with wrap-around `slug < currentSlug ORDER BY slug ASC`). Guarantees balanced
+ * inbound internal links across all 30k+ lawyers in each state (0% orphans).
+ */
 export async function getSimilarLawyers(
   lawyerSlug: string,
-  limit = 4
+  limit = 6
 ): Promise<LawyerCardData[]> {
-  const target = await db.query.lawyers.findFirst({
-    where: eq(lawyers.slug, lawyerSlug),
-    columns: { id: true, state: true, city: true, yearsAtBar: true },
-  });
+  const safeLimit = Math.max(1, limit);
+  const [target] = await db
+    .select({
+      id: lawyers.id,
+      slug: lawyers.slug,
+      state: lawyers.state,
+    })
+    .from(lawyers)
+    .where(eq(lawyers.slug, lawyerSlug))
+    .limit(1);
   if (!target) return [];
 
-  const targetPracticeAreas = await db
-    .select({ practiceAreaId: lawyerPracticeAreas.practiceAreaId })
-    .from(lawyerPracticeAreas)
-    .where(eq(lawyerPracticeAreas.lawyerId, target.id));
-  const targetPracticeAreaIds = targetPracticeAreas.map((row) => row.practiceAreaId);
+  async function fetchRing(stateFilter: string | null, max: number): Promise<LawyerCardRow[]> {
+    const baseConditions = [listableLawyer];
+    if (stateFilter) baseConditions.push(eq(lawyers.state, stateFilter));
 
-  const conditions = [
-    listableLawyer,
-    sql`${lawyers.id} <> ${target.id}`,
-  ];
-  if (target.state) conditions.push(eq(lawyers.state, target.state));
+    const after = await db
+      .select(lawyerCardSelection)
+      .from(lawyers)
+      .where(and(...baseConditions, gt(lawyers.slug, target.slug)))
+      .orderBy(asc(lawyers.slug))
+      .limit(max);
 
-  const candidates = await db
-    .select(lawyerCardSelection)
-    .from(lawyers)
-    .where(and(...conditions))
-    .limit(50);
-  if (candidates.length === 0) return [];
+    const remaining = max - after.length;
+    const before =
+      remaining > 0
+        ? await db
+            .select(lawyerCardSelection)
+            .from(lawyers)
+            .where(and(...baseConditions, lt(lawyers.slug, target.slug)))
+            .orderBy(asc(lawyers.slug))
+            .limit(remaining)
+        : [];
 
-  const candidateIds = candidates.map((row) => row.id);
-  const practiceRows = await db
-    .select({
-      lawyerId: lawyerPracticeAreas.lawyerId,
-      practiceAreaId: lawyerPracticeAreas.practiceAreaId,
-      name: practiceAreas.name,
-    })
-    .from(lawyerPracticeAreas)
-    .innerJoin(
-      practiceAreas,
-      eq(lawyerPracticeAreas.practiceAreaId, practiceAreas.id)
-    )
-    .where(inArray(lawyerPracticeAreas.lawyerId, candidateIds));
-  const names = new Map<string, string[]>();
-  const ids = new Map<string, string[]>();
-
-  for (const row of practiceRows) {
-    const currentNames = names.get(row.lawyerId) ?? [];
-    const currentIds = ids.get(row.lawyerId) ?? [];
-    currentNames.push(row.name);
-    currentIds.push(row.practiceAreaId);
-    names.set(row.lawyerId, currentNames);
-    ids.set(row.lawyerId, currentIds);
+    return mergeRingNeighbors(
+      after as LawyerCardRow[],
+      before as LawyerCardRow[],
+      target.id,
+      max
+    );
   }
 
-  const ranked = candidates
-    .map((lawyer) => {
-      const candidatePracticeAreaIds = ids.get(lawyer.id) ?? [];
-      const overlap = candidatePracticeAreaIds.filter((id) =>
-        targetPracticeAreaIds.includes(id)
-      ).length;
-      const practiceScore = targetPracticeAreaIds.length
-        ? overlap / targetPracticeAreaIds.length
-        : 0;
-      const locationScore =
-        lawyer.city === target.city ? 1 : lawyer.state === target.state ? 0.6 : 0;
-      let experienceScore = 0.5;
+  let selected = await fetchRing(target.state, safeLimit);
 
-      if (target.yearsAtBar !== null && lawyer.yearsAtBar !== null) {
-        const difference = Math.abs(target.yearsAtBar - lawyer.yearsAtBar);
-        experienceScore =
-          difference <= 2 ? 1 : difference <= 5 ? 0.7 : difference <= 10 ? 0.4 : 0.2;
-      }
+  // If a small state/territory has fewer than `limit` peers, pad from the national ring.
+  if (selected.length < safeLimit && target.state) {
+    const national = await fetchRing(null, safeLimit + selected.length);
+    selected = mergeRingNeighbors(selected, national, target.id, safeLimit);
+  }
 
-      return {
-        lawyer,
-        score: locationScore * 0.33 + practiceScore * 0.34 + experienceScore * 0.33,
-      };
-    })
-    .sort((a, b) => b.score - a.score)
-    .slice(0, limit);
+  if (selected.length === 0) return [];
 
-  return ranked.map(({ lawyer }) =>
-    toLawyerCard(lawyer as LawyerCardRow, names)
-  );
+  const practiceAreaMap = await getPracticeAreaMap(selected.map((row) => row.id));
+  return selected.map((lawyer) => toLawyerCard(lawyer, practiceAreaMap));
 }

@@ -1,0 +1,235 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Breadcrumbs from "@/components/Breadcrumbs.astro";
+import Icon from "@/components/Icon.astro";
+import JsonLd from "@/components/JsonLd.astro";
+import { badge, button, card } from "@/lib/ui";
+import { absoluteUrl } from "@/lib/env";
+import { buildStaticPageSchema } from "@/lib/directory/helpers";
+
+const title = "Plans & Pricing for Malaysian Lawyers";
+const description =
+  "Transparent LawKita directory plans for Malaysian Advocates & Solicitors and law firms. Claim your Bar-verified profile for free or upgrade for enhanced visibility.";
+const canonicalPath = "/pricing";
+const pageSchema = buildStaticPageSchema({
+  type: "WebPage",
+  name: title,
+  description,
+  url: absoluteUrl(canonicalPath),
+});
+
+const plans = [
+  {
+    id: "free",
+    name: "Free",
+    monthlyPrice: "RM0",
+    annualPrice: "RM0",
+    period: "",
+    description: "Essential Malaysian Bar directory listing and profile management.",
+    popular: false,
+    cta: "Claim Free Profile",
+    ctaHref: "/claim",
+    features: [
+      "Public Malaysian Bar directory listing",
+      "Claim and verify your profile",
+      "Edit bio, practice areas, languages & contact details",
+      "Receive direct client enquiries",
+      "Bar-Verified on LawKita embeddable badge",
+    ],
+  },
+  {
+    id: "premium",
+    name: "Premium",
+    monthlyPrice: "RM299",
+    annualPrice: "RM2,990",
+    period: "/month",
+    annualPeriod: "/year",
+    description: "Enhanced visibility across Malaysian state and practice-area hubs.",
+    popular: true,
+    cta: "Get Started with Premium",
+    ctaHref: "/claim",
+    features: [
+      "Everything in Free",
+      "Priority placement in directory search results",
+      "Premium profile badge",
+      "Expanded practice area & credential highlights",
+      "Direct enquiry management tools",
+    ],
+  },
+  {
+    id: "featured",
+    name: "Featured",
+    monthlyPrice: "RM1,499",
+    annualPrice: "RM14,990",
+    period: "/month",
+    annualPeriod: "/year",
+    description: "Maximum visibility for growing practices and specialist counsel.",
+    popular: false,
+    cta: "Contact for Featured",
+    ctaHref: "/contact",
+    features: [
+      "Everything in Premium",
+      "Top Featured placement across directory listings",
+      "Homepage featured lawyer spotlight",
+      "Priority editorial & profile support",
+      "Dedicated firm onboarding assistance",
+    ],
+  },
+];
+
+const faqs = [
+  {
+    q: "Do I need to claim my profile before upgrading?",
+    a: "Yes. Every lawyer must verify their Malaysian Bar membership before managing or upgrading a profile on LawKita.",
+  },
+  {
+    q: "Is searching LawKita free for the public?",
+    a: "Yes. Searching lawyers, browsing law firms, reading legal guides, and using all Malaysian statutory calculators are 100% free.",
+  },
+  {
+    q: "Does a paid plan guarantee search ranking or legal endorsement?",
+    a: "Paid plans provide clearly labelled Featured or Premium placement in LawKita directory results. LawKita never endorses or ranks legal competence.",
+  },
+  {
+    q: "How can my law firm update multiple lawyer profiles?",
+    a: "Contact our team at lawyers@lawkita.com with your firm details and we will assist with verification and profile updates.",
+  },
+];
+---
+
+<BaseLayout title={title} description={description} canonical={canonicalPath}>
+  <JsonLd data={pageSchema} />
+
+  <div class="container mx-auto px-4 py-8">
+    <Breadcrumbs items={[{ label: "Pricing", href: canonicalPath }]} />
+
+    <div class="mx-auto max-w-5xl space-y-12">
+      <header class="mx-auto max-w-2xl text-center">
+        <h1 class="text-h1 text-foreground">Simple, Transparent Pricing</h1>
+        <p class="mt-3 text-lg text-muted-foreground">
+          Claim and manage your Malaysian Bar profile for free, or upgrade for enhanced directory visibility.
+        </p>
+
+        <!-- Zero-framework vanilla toggle (progressive enhancement: both prices stay legible without JS) -->
+        <div class="mt-6 inline-flex items-center gap-1 rounded-lg border bg-muted/40 p-1" role="group" aria-label="Billing period">
+          <button
+            type="button"
+            data-billing-btn="monthly"
+            aria-pressed="true"
+            class="rounded-md bg-primary px-4 py-1.5 text-sm font-medium text-primary-foreground transition-colors"
+          >
+            Monthly
+          </button>
+          <button
+            type="button"
+            data-billing-btn="annual"
+            aria-pressed="false"
+            class="rounded-md px-4 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+          >
+            Annual <span class="ml-1 rounded bg-emerald-100 px-1.5 py-0.5 text-xs text-emerald-800">Save 17%</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Plans Grid -->
+      <section aria-label="Subscription plans" class="grid gap-6 md:grid-cols-3">
+        {
+          plans.map((plan) => (
+            <div
+              class={`${card} flex flex-col p-6 ${plan.popular ? "border-primary ring-1 ring-primary/20" : ""}`}
+            >
+              <div class="flex items-center justify-between gap-2">
+                <h2 class="text-xl font-bold text-foreground">{plan.name}</h2>
+                {plan.popular && <span class={badge("default")}>Most Popular</span>}
+              </div>
+
+              <p class="mt-2 text-sm text-muted-foreground">{plan.description}</p>
+
+              <div class="mt-5 border-b pb-5">
+                <div data-price-monthly>
+                  <span class="text-3xl font-bold tabular-nums text-foreground">
+                    {plan.monthlyPrice}
+                  </span>
+                  {plan.period && <span class="text-sm text-muted-foreground">{plan.period}</span>}
+                </div>
+                {plan.annualPeriod && (
+                  <div data-price-annual class="hidden">
+                    <span class="text-3xl font-bold tabular-nums text-foreground">
+                      {plan.annualPrice}
+                    </span>
+                    <span class="text-sm text-muted-foreground">{plan.annualPeriod}</span>
+                  </div>
+                )}
+              </div>
+
+              <ul class="mt-5 flex-1 space-y-2.5 text-sm text-muted-foreground">
+                {plan.features.map((feat) => (
+                  <li class="flex items-start gap-2">
+                    <Icon name="Check" class="mt-0.5 size-4 shrink-0 text-primary" />
+                    <span>{feat}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <div class="mt-6">
+                <a
+                  href={plan.ctaHref}
+                  class={button({
+                    variant: plan.popular ? "default" : "outline",
+                    class: "w-full",
+                  })}
+                >
+                  {plan.cta}
+                </a>
+              </div>
+            </div>
+          ))
+        }
+      </section>
+
+      <!-- FAQ -->
+      <section class="mx-auto max-w-3xl space-y-4" aria-labelledby="pricing-faq-heading">
+        <h2 id="pricing-faq-heading" class="text-h2 text-center text-foreground">
+          Frequently Asked Questions
+        </h2>
+        <dl class="space-y-4">
+          {
+            faqs.map((item) => (
+              <div class={`${card} p-5`}>
+                <dt class="font-semibold text-foreground">{item.q}</dt>
+                <dd class="mt-1.5 text-sm leading-relaxed text-muted-foreground">{item.a}</dd>
+              </div>
+            ))
+          }
+        </dl>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const buttons = document.querySelectorAll<HTMLButtonElement>("[data-billing-btn]");
+    const monthlyEls = document.querySelectorAll<HTMLElement>("[data-price-monthly]");
+    const annualEls = document.querySelectorAll<HTMLElement>("[data-price-annual]");
+
+    buttons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mode = btn.dataset.billingBtn;
+        const isAnnual = mode === "annual";
+        buttons.forEach((other) => {
+          const active = other.dataset.billingBtn === mode;
+          other.setAttribute("aria-pressed", String(active));
+          other.className = active
+            ? "rounded-md bg-primary px-4 py-1.5 text-sm font-medium text-primary-foreground transition-colors"
+            : "rounded-md px-4 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground";
+        });
+        monthlyEls.forEach((el) => {
+          const parent = el.parentElement;
+          if (parent?.querySelector("[data-price-annual]")) {
+            el.classList.toggle("hidden", isAnnual);
+          }
+        });
+        annualEls.forEach((el) => el.classList.toggle("hidden", !isAnnual));
+      });
+    });
+  </script>
+</BaseLayout>

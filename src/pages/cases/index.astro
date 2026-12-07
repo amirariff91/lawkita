@@ -1,0 +1,282 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Breadcrumbs from "@/components/Breadcrumbs.astro";
+import Icon from "@/components/Icon.astro";
+import JsonLd from "@/components/JsonLd.astro";
+import Pagination from "@/components/Pagination.astro";
+import { badge, button, card, cardInteractive, input, select } from "@/lib/ui";
+import { absoluteUrl } from "@/lib/env";
+import { getAllCaseTags, searchCasesWithLawyers } from "@/lib/db/queries/cases";
+import {
+  hasActiveFilters,
+  parseEnum,
+  parseQuery,
+  parseStrictPage,
+  resolvePaginationState,
+} from "@/lib/search/search-params";
+import { buildDirectoryCollectionSchema, formatDisplayDate } from "@/lib/directory/helpers";
+import { formatPersonName } from "@/lib/utils/name-format";
+import {
+  CASE_CATEGORIES,
+  CASE_STATUSES,
+  type CaseCategory,
+  type CaseStatus,
+} from "@/types/case";
+
+const LIMIT = 12;
+const params = Astro.url.searchParams;
+const query = parseQuery(params.get("query"));
+const category = parseEnum(
+  params.get("category"),
+  CASE_CATEGORIES.map((c) => c.value)
+) as CaseCategory | null;
+const status = parseEnum(
+  params.get("status"),
+  CASE_STATUSES.map((s) => s.value)
+) as CaseStatus | null;
+const tag = parseQuery(params.get("tag")) || null;
+const parsedPage = parseStrictPage(params.get("page"));
+
+const [result, allTags] = await Promise.all([
+  searchCasesWithLawyers({
+    query: query || undefined,
+    category: category || undefined,
+    status: status || undefined,
+    tag: tag || undefined,
+    page: parsedPage.page,
+    limit: LIMIT,
+  }),
+  getAllCaseTags().catch(() => [] as string[]),
+]);
+
+const pagination = resolvePaginationState("/cases", params.get("page"), result.totalPages);
+const isFiltered = hasActiveFilters(params, ["query", "category", "status", "tag"]);
+const noindex = isFiltered || pagination.isOutOfRange || result.total === 0;
+const canonicalPath = isFiltered ? "/cases" : pagination.canonicalPath;
+
+const pageTitle =
+  !isFiltered && !pagination.isOutOfRange && pagination.page > 1
+    ? `Notable Malaysian Legal Cases - Page ${pagination.page}`
+    : "Notable Malaysian Legal Cases";
+const pageDescription =
+  "Explore factual summaries, timelines, court records, and verified counsel involvement in notable Malaysian legal cases on LawKita.";
+
+const categoryMap = new Map<string, string>(CASE_CATEGORIES.map((c) => [c.value, c.label]));
+const statusMap = new Map<string, string>(CASE_STATUSES.map((s) => [s.value, s.label]));
+
+const startPosition = (pagination.page - 1) * LIMIT + 1;
+const collectionSchema = !noindex
+  ? buildDirectoryCollectionSchema({
+      name: pageTitle,
+      description: pageDescription,
+      url: absoluteUrl(canonicalPath),
+      total: result.total,
+      startPosition,
+      items: result.cases.map((item) => ({
+        name: item.title,
+        url: absoluteUrl(`/cases/${item.slug}`),
+      })),
+    })
+  : null;
+---
+
+<BaseLayout title={pageTitle} description={pageDescription} canonical={canonicalPath} noindex={noindex}>
+  {collectionSchema && <JsonLd data={collectionSchema} />}
+
+  <div class="container mx-auto px-4 py-8">
+    <Breadcrumbs items={[{ label: "Famous Cases", href: "/cases" }]} />
+
+    <header class="mb-6 max-w-3xl">
+      <h1 class="text-h1 text-foreground">Famous Malaysian Legal Cases</h1>
+      <p class="mt-2 text-muted-foreground">
+        Factual case timelines, court decisions, and verified counsel involvement from public Malaysian court and news records.
+      </p>
+    </header>
+
+    <!-- Native HTML GET Filter Form -->
+    <form
+      action="/cases"
+      method="get"
+      role="search"
+      aria-label="Filter notable cases"
+      class={`${card} mb-6 p-4`}
+    >
+      <div class="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+        <div class="lg:col-span-2">
+          <label for="case-query" class="mb-1 block text-xs font-medium text-muted-foreground">
+            Search
+          </label>
+          <input
+            id="case-query"
+            name="query"
+            type="search"
+            value={query}
+            placeholder="Case name, topic, or keyword..."
+            class={input}
+          />
+        </div>
+
+        <div>
+          <label for="case-category" class="mb-1 block text-xs font-medium text-muted-foreground">
+            Category
+          </label>
+          <select id="case-category" name="category" class={select}>
+            <option value="">All Categories</option>
+            {
+              CASE_CATEGORIES.map((c) => (
+                <option value={c.value} selected={category === c.value}>
+                  {c.label}
+                </option>
+              ))
+            }
+          </select>
+        </div>
+
+        <div>
+          <label for="case-status" class="mb-1 block text-xs font-medium text-muted-foreground">
+            Status
+          </label>
+          <select id="case-status" name="status" class={select}>
+            <option value="">All Statuses</option>
+            {
+              CASE_STATUSES.map((s) => (
+                <option value={s.value} selected={status === s.value}>
+                  {s.label}
+                </option>
+              ))
+            }
+          </select>
+        </div>
+      </div>
+
+      {
+        allTags.length > 0 && (
+          <div class="mt-3 flex flex-wrap items-center gap-1.5 border-t pt-3">
+            <span class="text-xs font-medium text-muted-foreground">Topics:</span>
+            {allTags.slice(0, 12).map((t) => (
+              <a
+                href={`/cases?tag=${encodeURIComponent(t)}`}
+                class={badge(tag === t ? "default" : "outline")}
+              >
+                {t}
+              </a>
+            ))}
+          </div>
+        )
+      }
+
+      <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
+        <p class="text-sm text-muted-foreground tabular-nums">
+          {result.total.toLocaleString("en-MY")} {result.total === 1 ? "case" : "cases"} recorded
+        </p>
+
+        <div class="flex items-center gap-2">
+          {
+            isFiltered && (
+              <a href="/cases" class={button({ variant: "ghost", size: "sm" })}>
+                Reset filters
+              </a>
+            )
+          }
+          <button type="submit" class={button({ size: "sm" })}>
+            <Icon name="Search" class="size-4" />
+            Filter Cases
+          </button>
+        </div>
+      </div>
+    </form>
+
+    <!-- Cases Grid -->
+    {
+      result.cases.length > 0 ? (
+        <>
+          <div class="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+            {result.cases.map((item) => {
+              const verdictLabel = formatDisplayDate(item.verdictDate, "short");
+              return (
+                <article class={`${cardInteractive} flex flex-col p-5`}>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class={badge("secondary")}>
+                      {categoryMap.get(item.category) ?? item.category}
+                    </span>
+                    <span class={badge("outline")}>
+                      {statusMap.get(item.status) ?? item.status}
+                    </span>
+                    {item.isFeatured && <span class={badge("default")}>Featured</span>}
+                  </div>
+
+                  <h2 class="mt-3 text-lg font-semibold leading-snug text-foreground">
+                    <a href={`/cases/${item.slug}`} class="hover:text-primary">
+                      {item.title}
+                    </a>
+                  </h2>
+
+                  {item.subtitle && (
+                    <p class="mt-1 line-clamp-2 text-sm text-muted-foreground">{item.subtitle}</p>
+                  )}
+
+                  {verdictLabel && (
+                    <p class="mt-2 inline-flex items-center gap-1 text-xs text-muted-foreground">
+                      <Icon name="Calendar" class="size-3.5" />
+                      Decision date: {verdictLabel}
+                    </p>
+                  )}
+
+                  {item.lawyers.length > 0 && (
+                    <div class="mt-4 border-t pt-3">
+                      <p class="text-xs font-medium text-muted-foreground">Recorded Counsel</p>
+                      <ul class="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs">
+                        {item.lawyers.slice(0, 4).map((l) => (
+                          <li>
+                            <a
+                              href={`/lawyers/${l.slug}`}
+                              class="font-medium text-primary hover:underline"
+                            >
+                              {formatPersonName(l.name)}
+                            </a>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  <div class="mt-auto pt-4">
+                    <a
+                      href={`/cases/${item.slug}`}
+                      class="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+                    >
+                      Read case record
+                      <Icon name="ArrowRight" class="size-4" />
+                    </a>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          <Pagination
+            currentPage={pagination.page}
+            totalPages={result.totalPages}
+            basePath="/cases"
+            searchParams={params}
+          />
+        </>
+      ) : (
+        <div class={`${card} py-16 text-center`}>
+          <Icon name="Gavel" class="mx-auto size-10 text-muted-foreground" />
+          <h2 class="mt-4 text-lg font-semibold text-foreground">No cases matched your filters</h2>
+          <p class="mt-1 text-sm text-muted-foreground">
+            Try clearing your filters to view all published Malaysian legal cases.
+          </p>
+          <div class="mt-6">
+            <a href="/cases" class={button()}>View All Cases</a>
+          </div>
+        </div>
+      )
+    }
+
+    <p class="mt-10 rounded-xl border border-dashed bg-muted/40 p-4 text-center text-xs text-muted-foreground">
+      Case records on LawKita are compiled from public court judgments and reputable news reports for informational purposes only. Appearance in a case does not imply endorsement or assessment of any lawyer.
+    </p>
+  </div>
+</BaseLayout>

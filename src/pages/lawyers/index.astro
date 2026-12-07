@@ -1,0 +1,245 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Breadcrumbs from "@/components/Breadcrumbs.astro";
+import Icon from "@/components/Icon.astro";
+import JsonLd from "@/components/JsonLd.astro";
+import LawyerCard from "@/components/LawyerCard.astro";
+import Pagination from "@/components/Pagination.astro";
+import { button, card, input, select } from "@/lib/ui";
+import { absoluteUrl } from "@/lib/env";
+import { searchLawyers } from "@/lib/db/queries/lawyers";
+import { MALAYSIAN_STATES } from "@/lib/constants/locations";
+import { flattenPracticeAreas } from "@/lib/constants/practice-areas";
+import {
+  hasActiveFilters,
+  parseLawyerSearch,
+  resolvePaginationState,
+} from "@/lib/search/search-params";
+import { buildDirectoryCollectionSchema } from "@/lib/directory/helpers";
+import { formatPersonName } from "@/lib/utils/name-format";
+import { EXPERIENCE_LEVELS } from "@/types/lawyer";
+
+const LIMIT = 20;
+const params = Astro.url.searchParams;
+const search = parseLawyerSearch(params);
+
+const result = await searchLawyers({
+  query: search.query || undefined,
+  practiceArea: search.practiceArea || undefined,
+  state: search.state || undefined,
+  city: search.city || undefined,
+  experienceLevel: search.experienceLevel || undefined,
+  showInactive: search.showInactive,
+  sort: search.sort,
+  page: search.page,
+  limit: LIMIT,
+});
+
+const pagination = resolvePaginationState("/lawyers", params.get("page"), result.totalPages);
+const isFiltered = hasActiveFilters(params, [
+  "query",
+  "search",
+  "practiceArea",
+  "state",
+  "city",
+  "experienceLevel",
+  "showInactive",
+]);
+const isSorted = params.has("sort") && search.sort !== "relevance";
+const noindex = isFiltered || isSorted || pagination.isOutOfRange || result.total === 0;
+const canonicalPath = isFiltered || isSorted ? "/lawyers" : pagination.canonicalPath;
+
+const pageTitle =
+  !isFiltered && !isSorted && !pagination.isOutOfRange && pagination.page > 1
+    ? `Find a Lawyer in Malaysia - Page ${pagination.page}`
+    : "Find a Lawyer in Malaysia";
+const pageDescription =
+  result.total > 0 && !isFiltered
+    ? `Search ${result.total.toLocaleString("en-MY")} Malaysian Bar registered lawyers across Malaysia. Filter by practice area, state, city, and years at the Bar.`
+    : "Search Malaysian Bar registered lawyers across Malaysia by practice area, state, city, and experience.";
+
+const userFacingAreas = flattenPracticeAreas().filter((area) => area.isUserFacing);
+const startPosition = (pagination.page - 1) * LIMIT + 1;
+const collectionSchema = !noindex
+  ? buildDirectoryCollectionSchema({
+      name: pageTitle,
+      description: pageDescription,
+      url: absoluteUrl(canonicalPath),
+      total: result.total,
+      startPosition,
+      items: result.lawyers.map((lawyer) => ({
+        name: formatPersonName(lawyer.name),
+        url: absoluteUrl(`/lawyers/${lawyer.slug}`),
+      })),
+    })
+  : null;
+---
+
+<BaseLayout title={pageTitle} description={pageDescription} canonical={canonicalPath} noindex={noindex}>
+  {collectionSchema && <JsonLd data={collectionSchema} />}
+
+  <div class="container mx-auto px-4 py-8">
+    <Breadcrumbs items={[{ label: "Lawyers", href: "/lawyers" }]} />
+
+    <header class="mb-6">
+      <h1 class="text-h1 text-foreground">Find a Lawyer in Malaysia</h1>
+      <p class="mt-2 text-muted-foreground">
+        Search Malaysian Bar registered Advocates &amp; Solicitors by name, firm, practice area, or location.
+      </p>
+
+      <nav aria-label="Browse lawyer hubs" class="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+        <a href="/lawyers/location" class="font-medium text-primary hover:underline">
+          Browse by state &amp; city
+        </a>
+        <a href="/lawyers/practice-area" class="font-medium text-primary hover:underline">
+          Browse by practice area
+        </a>
+        <a href="/lawyers/services" class="font-medium text-primary hover:underline">
+          Commissioners for Oaths, Notaries &amp; Peguam Syarie
+        </a>
+        <a href="/lawyers/language" class="font-medium text-primary hover:underline">
+          Browse by language
+        </a>
+        <a href="/lawyers/new" class="font-medium text-primary hover:underline">
+          Newly admitted lawyers
+        </a>
+      </nav>
+    </header>
+
+    <!-- Native HTML GET Filter Form (zero client framework) -->
+    <form
+      action="/lawyers"
+      method="get"
+      role="search"
+      aria-label="Filter lawyers"
+      class={`${card} mb-6 p-4`}
+    >
+      <div class="grid gap-3 md:grid-cols-2 lg:grid-cols-6">
+        <div class="lg:col-span-2">
+          <label for="lawyer-query" class="mb-1 block text-xs font-medium text-muted-foreground">
+            Search
+          </label>
+          <input
+            id="lawyer-query"
+            name="query"
+            type="search"
+            value={search.query}
+            placeholder="Name, firm, or keyword..."
+            class={input}
+          />
+        </div>
+
+        <div>
+          <label for="lawyer-state" class="mb-1 block text-xs font-medium text-muted-foreground">
+            State
+          </label>
+          <select id="lawyer-state" name="state" class={select}>
+            <option value="">All States</option>
+            {
+              MALAYSIAN_STATES.map((st) => (
+                <option value={st.name} selected={search.state === st.name}>
+                  {st.name}
+                </option>
+              ))
+            }
+          </select>
+        </div>
+
+        <div>
+          <label for="lawyer-area" class="mb-1 block text-xs font-medium text-muted-foreground">
+            Practice Area
+          </label>
+          <select id="lawyer-area" name="practiceArea" class={select}>
+            <option value="">All Practice Areas</option>
+            {
+              userFacingAreas.map((area) => (
+                <option value={area.slug} selected={search.practiceArea === area.slug}>
+                  {area.name}
+                </option>
+              ))
+            }
+          </select>
+        </div>
+
+        <div>
+          <label for="lawyer-exp" class="mb-1 block text-xs font-medium text-muted-foreground">
+            Experience
+          </label>
+          <select id="lawyer-exp" name="experienceLevel" class={select}>
+            <option value="">Any Experience</option>
+            {
+              Object.entries(EXPERIENCE_LEVELS).map(([value, meta]) => (
+                <option value={value} selected={search.experienceLevel === value}>
+                  {meta.label}
+                </option>
+              ))
+            }
+          </select>
+        </div>
+
+        <div>
+          <label for="lawyer-sort" class="mb-1 block text-xs font-medium text-muted-foreground">
+            Sort By
+          </label>
+          <select id="lawyer-sort" name="sort" class={select}>
+            <option value="relevance" selected={search.sort === "relevance"}>Relevance</option>
+            <option value="experience" selected={search.sort === "experience"}>Years at Bar</option>
+            <option value="newest" selected={search.sort === "newest"}>Most Recently Admitted</option>
+            <option value="name" selected={search.sort === "name"}>Name (A–Z)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
+        <p class="text-sm text-muted-foreground tabular-nums">
+          {result.total.toLocaleString("en-MY")} {result.total === 1 ? "lawyer" : "lawyers"} found
+          {result.totalPages > 1 && ` · Page ${pagination.page} of ${result.totalPages.toLocaleString("en-MY")}`}
+        </p>
+
+        <div class="flex items-center gap-2">
+          {
+            (isFiltered || isSorted) && (
+              <a href="/lawyers" class={button({ variant: "ghost", size: "sm" })}>
+                Reset filters
+              </a>
+            )
+          }
+          <button type="submit" class={button({ size: "sm" })}>
+            <Icon name="Search" class="size-4" />
+            Apply Filters
+          </button>
+        </div>
+      </div>
+    </form>
+
+    <!-- Results Grid -->
+    {
+      result.lawyers.length > 0 ? (
+        <>
+          <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {result.lawyers.map((lawyer) => <LawyerCard lawyer={lawyer} />)}
+          </div>
+
+          <Pagination
+            currentPage={pagination.page}
+            totalPages={result.totalPages}
+            basePath="/lawyers"
+            searchParams={params}
+          />
+        </>
+      ) : (
+        <div class={`${card} py-16 text-center`}>
+          <Icon name="SearchX" class="mx-auto size-10 text-muted-foreground" />
+          <h2 class="mt-4 text-lg font-semibold text-foreground">No lawyers matched your filters</h2>
+          <p class="mt-1 text-sm text-muted-foreground">
+            Try clearing a filter or browsing lawyers by Malaysian state or practice area.
+          </p>
+          <div class="mt-6 flex flex-wrap justify-center gap-3">
+            <a href="/lawyers" class={button()}>View All Lawyers</a>
+            <a href="/lawyers/location" class={button({ variant: "outline" })}>Browse by State</a>
+          </div>
+        </div>
+      )
+    }
+  </div>
+</BaseLayout>

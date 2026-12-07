@@ -1,0 +1,698 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Breadcrumbs, { type BreadcrumbItem } from "@/components/Breadcrumbs.astro";
+import Icon from "@/components/Icon.astro";
+import JsonLd from "@/components/JsonLd.astro";
+import LawyerCard from "@/components/LawyerCard.astro";
+import EnquiryForm from "@/components/forms/EnquiryForm.astro";
+import { badge, button, card, initials } from "@/lib/ui";
+import { absoluteUrl } from "@/lib/env";
+import { notFound } from "@/lib/http";
+import {
+  getFirmColleagues,
+  getLawyerBySlug,
+  getSimilarLawyers,
+} from "@/lib/db/queries/lawyers";
+import { getLawyerFirmHistory } from "@/lib/db/queries/firms";
+import { isLawyerProfileIndexable, isListableLawyer } from "@/lib/lawyers/listable";
+import { formatFirmName, formatPersonName } from "@/lib/utils/name-format";
+import {
+  firmPlaceLabel,
+  locationHubHref,
+  practiceAreaHref,
+  resolveFirmPlace,
+} from "@/lib/utils/firm-about";
+import { telHref } from "@/lib/utils/firm-contact";
+import { getCredentialHubForValue } from "@/lib/constants/credentials";
+import { credentialHubPath } from "@/lib/utils/credential-hub-seo";
+import { safeHttpUrl, safeImageUrl } from "@/lib/utils/json-ld";
+import { getLawyerMetaDescription, getLawyerMetaTitle } from "@/lib/utils/seo";
+import {
+  buildLawyerNeutralSummary,
+  buildLawyerProfileGraphSchema,
+  formatDisplayDate,
+  languageHubSlug,
+} from "@/lib/directory/helpers";
+import type { LawyerCardData } from "@/types/lawyer";
+
+const slug = Astro.params.slug;
+if (!slug) {
+  return notFound({ response: Astro.response as { status: number }, rewrite: (p) => Astro.rewrite(p) });
+}
+
+const lawyer = await getLawyerBySlug(slug);
+if (!lawyer) {
+  return notFound({ response: Astro.response as { status: number }, rewrite: (p) => Astro.rewrite(p) });
+}
+
+const [similarLawyers, firmHistory, firmColleagues] = await Promise.all([
+  getSimilarLawyers(slug, 6).catch(() => [] as LawyerCardData[]),
+  getLawyerFirmHistory(lawyer.id).catch(() => []),
+  lawyer.primaryFirmId
+    ? getFirmColleagues(lawyer.primaryFirmId, lawyer.id, 6).catch(() => [] as LawyerCardData[])
+    : Promise.resolve([] as LawyerCardData[]),
+]);
+
+const displayName = formatPersonName(lawyer.name);
+const displayFirmName = lawyer.firmName ? formatFirmName(lawyer.firmName) : null;
+const place = resolveFirmPlace(lawyer.state, lawyer.city);
+const locationLabel = firmPlaceLabel(lawyer.city, lawyer.state);
+const stateHubHref = locationHubHref(place, "state");
+const cityHubHref = locationHubHref(place, "city");
+
+const practiceAreaNames = lawyer.practiceAreas.map((pa) => pa.practiceArea.name);
+const pageTitle = getLawyerMetaTitle(displayName, displayFirmName, lawyer.city);
+const pageDescription = getLawyerMetaDescription({
+  name: displayName,
+  firmName: displayFirmName,
+  city: lawyer.city,
+  state: lawyer.state,
+  barAdmissionDate: lawyer.barAdmissionDate,
+  yearsAtBar: lawyer.yearsAtBar,
+  practiceAreas: practiceAreaNames,
+  credentials: lawyer.credentials,
+  bio: lawyer.bio,
+});
+
+const canonicalPath = `/lawyers/${lawyer.slug}`;
+const canonicalUrl = absoluteUrl(canonicalPath);
+const noindex = !isLawyerProfileIndexable({
+  ...lawyer,
+  practiceAreaCount: lawyer.practiceAreas.length,
+});
+
+const listable = isListableLawyer(lawyer);
+const photoUrl = safeImageUrl(lawyer.photo);
+const linkedinUrl = safeHttpUrl(lawyer.linkedin);
+const standingSourceUrl = safeHttpUrl(lawyer.standingSourceUrl);
+const phoneHref = telHref(lawyer.phone);
+const admissionDateLabel = formatDisplayDate(lawyer.barAdmissionDate, "long");
+
+// Hierarchical breadcrumbs: Home > Lawyers > [State] > [City] > [Lawyer Name]
+const breadcrumbs: BreadcrumbItem[] = [{ label: "Lawyers", href: "/lawyers" }];
+if (place.state && stateHubHref) {
+  breadcrumbs.push({ label: place.state.name, href: stateHubHref });
+}
+if (place.city && cityHubHref && place.city.name !== place.state?.name) {
+  breadcrumbs.push({ label: place.city.name, href: cityHubHref });
+}
+breadcrumbs.push({ label: displayName, href: canonicalPath });
+
+const neutralSummary = buildLawyerNeutralSummary({
+  name: displayName,
+  designation: lawyer.designation,
+  firmName: displayFirmName,
+  city: lawyer.city,
+  state: lawyer.state,
+  barAdmissionDate: lawyer.barAdmissionDate,
+  yearsAtBar: lawyer.yearsAtBar,
+  practiceAreas: practiceAreaNames,
+  credentials: lawyer.credentials,
+  languages: lawyer.languages,
+  qualification: lawyer.qualification,
+});
+
+const practiceLinks = lawyer.practiceAreas.map((entry) => ({
+  name: entry.practiceArea.name,
+  slug: entry.practiceArea.slug,
+  href: practiceAreaHref(entry.practiceArea, place),
+}));
+
+const credentialLinks = (lawyer.credentials ?? [])
+  .map((cred) => cred?.trim())
+  .filter((cred): cred is string => Boolean(cred))
+  .map((cred) => {
+    const hub = getCredentialHubForValue(cred);
+    return {
+      label: cred,
+      href: hub ? credentialHubPath(hub.slug, place.state?.slug, place.city?.slug) : null,
+    };
+  });
+
+const languages = (lawyer.languages ?? [])
+  .map((l) => l?.trim())
+  .filter((l): l is string => Boolean(l));
+
+const rankings = (lawyer.rankings ?? [])
+  .map((r) => r?.trim())
+  .filter((r): r is string => Boolean(r));
+
+const graphSchema = buildLawyerProfileGraphSchema(lawyer, canonicalUrl);
+
+const roleLabels: Record<string, string> = {
+  prosecution: "Prosecution",
+  defense: "Defense",
+  judge: "Judge",
+  other: "Counsel",
+};
+---
+
+<BaseLayout
+  title={pageTitle}
+  description={pageDescription}
+  canonical={canonicalPath}
+  noindex={noindex}
+  ogType="profile"
+  ogImage={photoUrl ?? "/og-default.png"}
+>
+  <JsonLd data={graphSchema} />
+
+  <div class="container mx-auto px-4 py-8">
+    <Breadcrumbs items={breadcrumbs} />
+
+    <div class="mx-auto max-w-4xl space-y-8">
+      <!-- Standing notice (if not active / in good standing) -->
+      {
+        (!listable || lawyer.standingNote) && (
+          <div class="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+            <div class="flex items-start gap-2.5">
+              <Icon name="AlertTriangle" class="mt-0.5 size-5 shrink-0 text-amber-700" />
+              <div class="space-y-1">
+                <p class="font-semibold">
+                  Bar Standing Notice
+                  {lawyer.barStatus && lawyer.barStatus !== "active" && ` (${lawyer.barStatus.replace(/_/g, " ")})`}
+                </p>
+                {lawyer.standingNote ? (
+                  <p>{lawyer.standingNote}</p>
+                ) : (
+                  <p>
+                    This record is marked as not currently in active practice according to directory records.
+                  </p>
+                )}
+                {standingSourceUrl && (
+                  <a
+                    href={standingSourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex items-center gap-1 font-medium underline"
+                  >
+                    View official source
+                  </a>
+                )}
+              </div>
+            </div>
+          </div>
+        )
+      }
+
+      <!-- Profile Header -->
+      <header class={`${card} p-6`}>
+        <div class="flex flex-col gap-5 sm:flex-row sm:items-start">
+          {
+            photoUrl ? (
+              <img
+                src={photoUrl}
+                alt={displayName}
+                width="96"
+                height="96"
+                loading="eager"
+                class="size-24 shrink-0 rounded-full border object-cover"
+              />
+            ) : (
+              <div
+                class="flex size-24 shrink-0 items-center justify-center rounded-full bg-primary/10 text-2xl font-semibold text-primary"
+                aria-hidden="true"
+              >
+                {initials(displayName)}
+              </div>
+            )
+          }
+
+          <div class="min-w-0 flex-1 space-y-2.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 class="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+                {displayName}
+              </h1>
+              {
+                lawyer.isVerified && (
+                  <span class={badge("success")}>
+                    <Icon name="BadgeCheck" class="size-3.5" />
+                    Bar Verified
+                  </span>
+                )
+              }
+              {
+                lawyer.subscriptionTier === "featured" && (
+                  <span class={badge("default")}>Featured</span>
+                )
+              }
+            </div>
+
+            <p class="text-base text-muted-foreground">
+              <span>{lawyer.designation?.trim() || "Advocate & Solicitor"}</span>
+              {
+                displayFirmName && (
+                  <>
+                    <span> at </span>
+                    {lawyer.firmSlug ? (
+                      <a href={`/firms/${lawyer.firmSlug}`} class="font-medium text-primary hover:underline">
+                        {displayFirmName}
+                      </a>
+                    ) : (
+                      <span class="font-medium text-foreground">{displayFirmName}</span>
+                    )}
+                  </>
+                )
+              }
+            </p>
+
+            <!-- Clickable Location & Bar Facts -->
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-muted-foreground">
+              {
+                (cityHubHref || stateHubHref || locationLabel) && (
+                  <span class="inline-flex items-center gap-1.5">
+                    <Icon name="MapPin" class="size-4 shrink-0" />
+                    {cityHubHref && place.city ? (
+                      <>
+                        <a href={cityHubHref} class="text-foreground hover:text-primary hover:underline">
+                          {place.city.name}
+                        </a>
+                        {stateHubHref && place.state && place.city.name !== place.state.name && (
+                          <>
+                            <span>, </span>
+                            <a href={stateHubHref} class="text-foreground hover:text-primary hover:underline">
+                              {place.state.name}
+                            </a>
+                          </>
+                        )}
+                      </>
+                    ) : stateHubHref && place.state ? (
+                      <a href={stateHubHref} class="text-foreground hover:text-primary hover:underline">
+                        {place.state.name}
+                      </a>
+                    ) : (
+                      <span>{locationLabel}</span>
+                    )}
+                  </span>
+                )
+              }
+
+              {
+                typeof lawyer.yearsAtBar === "number" && (
+                  <span class="inline-flex items-center gap-1.5 tabular-nums">
+                    <Icon name="Briefcase" class="size-4 shrink-0" />
+                    {lawyer.yearsAtBar < 1
+                      ? "Newly admitted (< 1 year at Bar)"
+                      : `${lawyer.yearsAtBar} ${lawyer.yearsAtBar === 1 ? "year" : "years"} at the Bar`}
+                  </span>
+                )
+              }
+
+              {
+                admissionDateLabel && (
+                  <span class="inline-flex items-center gap-1.5">
+                    <Icon name="Calendar" class="size-4 shrink-0" />
+                    Admitted {admissionDateLabel}
+                  </span>
+                )
+              }
+            </div>
+
+            <!-- Contact Actions (zero dead /enquiry 404 links) -->
+            <div class="flex flex-wrap items-center gap-2 pt-2">
+              {
+                phoneHref && lawyer.phone && (
+                  <a href={phoneHref} class={button({ variant: "outline", size: "sm" })}>
+                    <Icon name="Phone" class="size-4" />
+                    {lawyer.phone}
+                  </a>
+                )
+              }
+              {
+                lawyer.email && (
+                  <a href={`mailto:${lawyer.email}`} class={button({ variant: "outline", size: "sm" })}>
+                    <Icon name="Mail" class="size-4" />
+                    Email
+                  </a>
+                )
+              }
+              {
+                linkedinUrl && (
+                  <a
+                    href={linkedinUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class={button({ variant: "outline", size: "sm" })}
+                  >
+                    <Icon name="ExternalLink" class="size-4" />
+                    LinkedIn
+                  </a>
+                )
+              }
+              {
+                !lawyer.isClaimed && (
+                  <a href={`/claim/${lawyer.id}`} class={button({ variant: "secondary", size: "sm" })}>
+                    <Icon name="UserCheck" class="size-4" />
+                    Claim This Profile
+                  </a>
+                )
+              }
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Key Facts & Contact Summary -->
+      <section class={`${card} p-6`} aria-labelledby="lawyer-about-heading">
+        <h2 id="lawyer-about-heading" class="text-xl font-semibold text-foreground">
+          About {displayName}
+        </h2>
+        <p class="mt-3 leading-relaxed text-muted-foreground">{neutralSummary}</p>
+        {
+          lawyer.bio?.trim() && (
+            <div class="mt-4 border-t pt-4">
+              <p class="whitespace-pre-line leading-relaxed text-muted-foreground">
+                {lawyer.bio.trim()}
+              </p>
+            </div>
+          )
+        }
+
+        <dl class="mt-5 grid gap-4 border-t pt-5 text-sm sm:grid-cols-2">
+          {
+            lawyer.barMembershipNumber && (
+              <div>
+                <dt class="text-muted-foreground">Malaysian Bar Membership No.</dt>
+                <dd class="mt-0.5 font-medium text-foreground tabular-nums">
+                  {lawyer.barMembershipNumber}
+                </dd>
+              </div>
+            )
+          }
+          {
+            lawyer.address && (
+              <div class="sm:col-span-2">
+                <dt class="text-muted-foreground">Office Address</dt>
+                <dd class="mt-0.5 text-foreground">
+                  <address class="not-italic">{lawyer.address}</address>
+                </dd>
+              </div>
+            )
+          }
+          {
+            lawyer.qualification && (
+              <div>
+                <dt class="text-muted-foreground">Qualification</dt>
+                <dd class="mt-0.5 text-foreground">{lawyer.qualification}</dd>
+              </div>
+            )
+          }
+          {
+            languages.length > 0 && (
+              <div>
+                <dt class="text-muted-foreground">Languages</dt>
+                <dd class="mt-1 flex flex-wrap gap-1.5">
+                  {languages.map((lang) => (
+                    <a
+                      href={`/lawyers/language/${languageHubSlug(lang)}`}
+                      class={`${badge("secondary")} hover:bg-primary/15 hover:text-primary`}
+                    >
+                      {lang}
+                    </a>
+                  ))}
+                </dd>
+              </div>
+            )
+          }
+        </dl>
+      </section>
+
+      <!-- Practice Areas -->
+      {
+        practiceLinks.length > 0 && (
+          <section class={`${card} p-6`} aria-labelledby="lawyer-practice-heading">
+            <h2 id="lawyer-practice-heading" class="text-xl font-semibold text-foreground">
+              Practice Areas
+            </h2>
+            <div class="mt-3 flex flex-wrap gap-2">
+              {practiceLinks.map((area) =>
+                area.href ? (
+                  <a
+                    href={area.href}
+                    class={`${badge("secondary")} px-3 py-1 text-sm hover:bg-primary/15 hover:text-primary`}
+                  >
+                    {area.name}
+                  </a>
+                ) : (
+                  <span class={`${badge("secondary")} px-3 py-1 text-sm`}>{area.name}</span>
+                )
+              )}
+            </div>
+          </section>
+        )
+      }
+
+      <!-- Credentials & Appointments (linked to localized service hubs) -->
+      {
+        credentialLinks.length > 0 && (
+          <section class={`${card} p-6`} aria-labelledby="lawyer-credentials-heading">
+            <h2 id="lawyer-credentials-heading" class="text-xl font-semibold text-foreground">
+              Appointments &amp; Panels
+            </h2>
+            <div class="mt-3 flex flex-wrap gap-2">
+              {credentialLinks.map((cred) =>
+                cred.href ? (
+                  <a
+                    href={cred.href}
+                    class={`${badge("outline")} px-3 py-1 text-sm hover:border-primary/50 hover:text-primary`}
+                  >
+                    {cred.label}
+                  </a>
+                ) : (
+                  <span class={`${badge("outline")} px-3 py-1 text-sm`}>{cred.label}</span>
+                )
+              )}
+            </div>
+          </section>
+        )
+      }
+
+      <!-- Education -->
+      {
+        lawyer.education.length > 0 && (
+          <section class={`${card} p-6`} aria-labelledby="lawyer-education-heading">
+            <h2 id="lawyer-education-heading" class="text-xl font-semibold text-foreground">
+              Education
+            </h2>
+            <ul class="mt-3 space-y-3">
+              {lawyer.education.map((edu) => (
+                <li class="flex items-start justify-between gap-4 text-sm">
+                  <div>
+                    <p class="font-medium text-foreground">
+                      {edu.degree}
+                      {edu.field ? ` in ${edu.field}` : ""}
+                    </p>
+                    <p class="text-muted-foreground">{edu.institution}</p>
+                  </div>
+                  {edu.graduationYear && (
+                    <span class="shrink-0 text-muted-foreground tabular-nums">
+                      {edu.graduationYear}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )
+      }
+
+      <!-- Firm History -->
+      {
+        firmHistory.length > 0 && (
+          <section class={`${card} p-6`} aria-labelledby="lawyer-history-heading">
+            <h2 id="lawyer-history-heading" class="text-xl font-semibold text-foreground">
+              Firm History
+            </h2>
+            <ul class="mt-3 space-y-2.5 text-sm">
+              {firmHistory.map((item) => (
+                <li class="flex items-center justify-between gap-3">
+                  {item.firmSlug ? (
+                    <a
+                      href={`/firms/${item.firmSlug}`}
+                      class="font-medium text-primary hover:underline"
+                    >
+                      {formatFirmName(item.firmName)}
+                    </a>
+                  ) : (
+                    <span class="font-medium text-foreground">{formatFirmName(item.firmName)}</span>
+                  )}
+                  <span class={badge(item.isCurrent ? "success" : "outline")}>
+                    {item.isCurrent ? "Current" : "Previous"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )
+      }
+
+      <!-- Published Rankings (neutral attribution) -->
+      {
+        rankings.length > 0 && (
+          <section class={`${card} p-6`} aria-labelledby="lawyer-rankings-heading">
+            <h2 id="lawyer-rankings-heading" class="text-xl font-semibold text-foreground">
+              Published Directory Recognitions
+            </h2>
+            <ul class="mt-3 list-disc space-y-1 pl-5 text-sm text-foreground">
+              {rankings.map((item) => <li>{item}</li>)}
+            </ul>
+            <p class="mt-2 text-xs text-muted-foreground">
+              As published by the named legal directory. LawKita does not rank lawyers.
+            </p>
+          </section>
+        )
+      }
+
+      <!-- Verified Notable Cases (strictly verified & non-opt-out) -->
+      {
+        lawyer.cases.length > 0 && (
+          <section class={`${card} p-6`} aria-labelledby="lawyer-cases-heading">
+            <h2 id="lawyer-cases-heading" class="text-xl font-semibold text-foreground">
+              Recorded Notable Cases
+            </h2>
+            <ul class="mt-3 space-y-3">
+              {lawyer.cases.map((item) => (
+                <li class="rounded-lg border p-3.5 text-sm">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <a
+                      href={`/cases/${item.case.slug}`}
+                      class="font-medium text-primary hover:underline"
+                    >
+                      {item.case.title}
+                    </a>
+                    <span class={badge("secondary")}>
+                      {roleLabels[item.role] ?? item.role}
+                    </span>
+                  </div>
+                  {item.roleDescription && (
+                    <p class="mt-1 text-xs text-muted-foreground">{item.roleDescription}</p>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <p class="mt-3 text-xs text-muted-foreground">
+              Case appearances reflect verified public court and news records and do not imply endorsement or outcome assessment.
+            </p>
+          </section>
+        )
+      }
+
+      <!-- Inline Enquiry Island (for listable lawyers) -->
+      {
+        listable && (
+          <section id="enquiry" aria-label="Send an enquiry">
+            <EnquiryForm lawyerId={lawyer.id} lawyerName={displayName} />
+          </section>
+        )
+      }
+
+      <!-- Colleagues at Same Firm -->
+      {
+        firmColleagues.length > 0 && displayFirmName && (
+          <section class="space-y-4" aria-labelledby="colleagues-heading">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <h2 id="colleagues-heading" class="text-xl font-semibold text-foreground">
+                Colleagues at {displayFirmName}
+              </h2>
+              {lawyer.firmSlug && (
+                <a
+                  href={`/firms/${lawyer.firmSlug}`}
+                  class="text-sm font-medium text-primary hover:underline"
+                >
+                  View full firm roster
+                </a>
+              )}
+            </div>
+            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {firmColleagues.map((colleague) => <LawyerCard lawyer={colleague} />)}
+            </div>
+          </section>
+        )
+      }
+
+      <!-- Deterministic Ring-Hashed Similar Lawyers (0% orphans across 30k profiles) -->
+      {
+        similarLawyers.length > 0 && (
+          <section class="space-y-4" aria-labelledby="similar-lawyers-heading">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <h2 id="similar-lawyers-heading" class="text-xl font-semibold text-foreground">
+                {place.state ? `Other Lawyers in ${place.state.name}` : "Other Lawyers in Malaysia"}
+              </h2>
+              {stateHubHref && place.state && (
+                <a href={stateHubHref} class="text-sm font-medium text-primary hover:underline">
+                  All lawyers in {place.state.name}
+                </a>
+              )}
+            </div>
+            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {similarLawyers.map((peer) => <LawyerCard lawyer={peer} />)}
+            </div>
+          </section>
+        )
+      }
+
+      <!-- Upward Navigation Strip -->
+      <section class={`${card} p-5`} aria-labelledby="browse-more-heading">
+        <h2 id="browse-more-heading" class="text-base font-semibold text-foreground">
+          Explore Related Directories
+        </h2>
+        <ul class="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+          {
+            cityHubHref && place.city && (
+              <li>
+                <a href={cityHubHref} class="text-primary hover:underline">
+                  Lawyers in {place.city.name}
+                </a>
+              </li>
+            )
+          }
+          {
+            stateHubHref && place.state && (
+              <li>
+                <a href={stateHubHref} class="text-primary hover:underline">
+                  Lawyers in {place.state.name}
+                </a>
+              </li>
+            )
+          }
+          {
+            lawyer.firmSlug && displayFirmName && (
+              <li>
+                <a href={`/firms/${lawyer.firmSlug}`} class="text-primary hover:underline">
+                  {displayFirmName}
+                </a>
+              </li>
+            )
+          }
+          <li>
+            <a href="/lawyers/practice-area" class="text-primary hover:underline">
+              Browse by practice area
+            </a>
+          </li>
+          <li>
+            <a href="/lawyers/services" class="text-primary hover:underline">
+              Legal services &amp; appointments
+            </a>
+          </li>
+        </ul>
+      </section>
+
+      <!-- Claim Profile CTA -->
+      {
+        !lawyer.isClaimed && (
+          <div class={`${card} flex flex-col items-start justify-between gap-4 bg-muted/30 p-6 sm:flex-row sm:items-center`}>
+            <div>
+              <h2 class="text-base font-semibold text-foreground">Are you {displayName}?</h2>
+              <p class="mt-1 text-sm text-muted-foreground">
+                Claim this profile to verify your Malaysian Bar credentials and keep your contact details up to date.
+              </p>
+            </div>
+            <a href={`/claim/${lawyer.id}`} class={button({ size: "sm" })}>
+              Claim Profile
+            </a>
+          </div>
+        )
+      }
+    </div>
+  </div>
+</BaseLayout>

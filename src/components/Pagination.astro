@@ -1,0 +1,92 @@
+---
+/**
+ * Crawlable <a href> pagination bar. Zero client JavaScript.
+ * Page 1 links omit `?page=1` to keep canonicals clean.
+ */
+import Icon from "@/components/Icon.astro";
+import { button } from "@/lib/ui";
+import { buildPageHref, buildPaginationNumbers } from "@/lib/directory/helpers";
+
+interface Props {
+  currentPage: number;
+  totalPages: number;
+  basePath: string;
+  searchParams?: URLSearchParams;
+}
+
+const { currentPage, totalPages, basePath, searchParams } = Astro.props;
+const pages = buildPaginationNumbers(currentPage, totalPages);
+const hasPrev = currentPage > 1;
+const hasNext = currentPage < totalPages;
+---
+
+{
+  totalPages > 1 && (
+    <nav aria-label="Pagination" class="mt-8 flex flex-wrap items-center justify-center gap-1.5">
+      {hasPrev ? (
+        <a
+          href={buildPageHref(basePath, currentPage - 1, searchParams)}
+          rel="prev"
+          class={button({ variant: "outline", size: "sm" })}
+        >
+          <Icon name="ChevronLeft" class="size-4" />
+          <span>Previous</span>
+        </a>
+      ) : (
+        <span
+          aria-disabled="true"
+          class={button({ variant: "outline", size: "sm", class: "pointer-events-none opacity-50" })}
+        >
+          <Icon name="ChevronLeft" class="size-4" />
+          <span>Previous</span>
+        </span>
+      )}
+
+      <ol class="flex items-center gap-1">
+        {pages.map((item) => (
+          <li>
+            {item === "ellipsis" ? (
+              <span class="px-2 text-sm text-muted-foreground" aria-hidden="true">
+                &hellip;
+              </span>
+            ) : item === currentPage ? (
+              <span
+                aria-current="page"
+                class={button({ variant: "default", size: "sm", class: "min-w-8 tabular-nums" })}
+              >
+                {item}
+              </span>
+            ) : (
+              <a
+                href={buildPageHref(basePath, item, searchParams)}
+                class={button({ variant: "outline", size: "sm", class: "min-w-8 tabular-nums" })}
+                aria-label={`Page ${item}`}
+              >
+                {item}
+              </a>
+            )}
+          </li>
+        ))}
+      </ol>
+
+      {hasNext ? (
+        <a
+          href={buildPageHref(basePath, currentPage + 1, searchParams)}
+          rel="next"
+          class={button({ variant: "outline", size: "sm" })}
+        >
+          <span>Next</span>
+          <Icon name="ChevronRight" class="size-4" />
+        </a>
+      ) : (
+        <span
+          aria-disabled="true"
+          class={button({ variant: "outline", size: "sm", class: "pointer-events-none opacity-50" })}
+        >
+          <span>Next</span>
+          <Icon name="ChevronRight" class="size-4" />
+        </span>
+      )}
+    </nav>
+  )
+}

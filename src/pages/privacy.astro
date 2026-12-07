@@ -1,0 +1,96 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Breadcrumbs from "@/components/Breadcrumbs.astro";
+import JsonLd from "@/components/JsonLd.astro";
+import { absoluteUrl } from "@/lib/env";
+import { buildStaticPageSchema } from "@/lib/directory/helpers";
+
+const title = "Privacy Policy";
+const description =
+  "Learn how LawKita collects, uses, and protects personal data in compliance with Malaysia's Personal Data Protection Act 2010 (PDPA).";
+const canonicalPath = "/privacy";
+const pageSchema = buildStaticPageSchema({
+  type: "WebPage",
+  name: title,
+  description,
+  url: absoluteUrl(canonicalPath),
+});
+---
+
+<BaseLayout title={title} description={description} canonical={canonicalPath}>
+  <JsonLd data={pageSchema} />
+
+  <div class="container mx-auto px-4 py-8">
+    <Breadcrumbs items={[{ label: "Privacy Policy", href: canonicalPath }]} />
+
+    <article class="mx-auto max-w-3xl space-y-6 text-sm leading-relaxed text-muted-foreground">
+      <header class="border-b pb-6">
+        <h1 class="text-h1 text-foreground">Privacy Policy</h1>
+        <p class="mt-2">Last updated: December 2026</p>
+      </header>
+
+      <section class="space-y-2">
+        <h2 class="text-lg font-semibold text-foreground">1. Introduction</h2>
+        <p>
+          LawKita (&ldquo;we&rdquo;, &ldquo;our&rdquo;, or &ldquo;us&rdquo;) is committed to protecting personal data in accordance with the Personal Data Protection Act 2010 (Act 709) of Malaysia (PDPA). This Privacy Policy explains how we collect, use, disclose, and safeguard information when you visit lawkita.com and use our services.
+        </p>
+      </section>
+
+      <section class="space-y-2">
+        <h2 class="text-lg font-semibold text-foreground">2. Information We Collect</h2>
+        <ul class="list-disc space-y-1.5 pl-5">
+          <li><strong class="text-foreground">Account Information:</strong> Name, email address, and authentication credentials when you create an account to claim a profile.</li>
+          <li><strong class="text-foreground">Professional Directory Information:</strong> Publicly available Malaysian Bar membership details, firm name, office contact details, practice areas, credentials, and admission dates.</li>
+          <li><strong class="text-foreground">Communication Data:</strong> Contact details and messages submitted through our contact or lawyer enquiry forms.</li>
+          <li><strong class="text-foreground">Technical Logs:</strong> IP address, browser type, requested URLs, and security rate-limiting signals needed to protect the platform.</li>
+        </ul>
+      </section>
+
+      <section class="space-y-2">
+        <h2 class="text-lg font-semibold text-foreground">3. How We Use Information</h2>
+        <ul class="list-disc space-y-1.5 pl-5">
+          <li>Maintain an accurate directory of Malaysian Advocates &amp; Solicitors and law firms.</li>
+          <li>Verify lawyer profile claims against Malaysian Bar Council records.</li>
+          <li>Deliver enquiries submitted by visitors to the intended lawyer.</li>
+          <li>Prevent abuse, spam, and unauthorized access, and comply with Malaysian law.</li>
+        </ul>
+      </section>
+
+      <section class="space-y-2">
+        <h2 class="text-lg font-semibold text-foreground">4. Disclosure of Personal Data</h2>
+        <p>
+          We do not sell personal data to third parties. Information may be shared with the selected lawyer when you submit an enquiry, with infrastructure service providers (hosting and transactional email) bound by confidentiality obligations, or when required by Malaysian law or court order.
+        </p>
+      </section>
+
+      <section class="space-y-2">
+        <h2 class="text-lg font-semibold text-foreground">5. Your Rights Under PDPA 2010</h2>
+        <p>
+          Under Malaysia&apos;s PDPA, you may request access to, correction of, or withdrawal of consent for personal data held by LawKita. Lawyers may also request corrections to directory records or opt out of case-record associations at any time by emailing{" "}
+          <a href="mailto:privacy@lawkita.com" class="font-medium text-primary hover:underline">
+            privacy@lawkita.com
+          </a>
+          .
+        </p>
+      </section>
+
+      <section class="space-y-2">
+        <h2 class="text-lg font-semibold text-foreground">6. Data Security &amp; Retention</h2>
+        <p>
+          We apply HTTPS/TLS transport encryption, secure session handling, and strict access controls. Personal data is retained only as long as required for directory operations, account administration, or legal compliance.
+        </p>
+      </section>
+
+      <section class="space-y-2">
+        <h2 class="text-lg font-semibold text-foreground">7. Contact</h2>
+        <p>
+          For privacy enquiries or PDPA requests, email{" "}
+          <a href="mailto:privacy@lawkita.com" class="font-medium text-primary hover:underline">
+            privacy@lawkita.com
+          </a>{" "}
+          (Kuala Lumpur, Malaysia).
+        </p>
+      </section>
+    </article>
+  </div>
+</BaseLayout>

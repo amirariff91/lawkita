@@ -1,0 +1,86 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Breadcrumbs from "@/components/Breadcrumbs.astro";
+import JsonLd from "@/components/JsonLd.astro";
+import { absoluteUrl } from "@/lib/env";
+import { buildStaticPageSchema } from "@/lib/directory/helpers";
+
+const title = "Terms of Service";
+const description =
+  "Read the terms and conditions for using LawKita, Malaysia's lawyer directory, law firm index, and legal calculators platform.";
+const canonicalPath = "/terms";
+const pageSchema = buildStaticPageSchema({
+  type: "WebPage",
+  name: title,
+  description,
+  url: absoluteUrl(canonicalPath),
+});
+---
+
+<BaseLayout title={title} description={description} canonical={canonicalPath}>
+  <JsonLd data={pageSchema} />
+
+  <div class="container mx-auto px-4 py-8">
+    <Breadcrumbs items={[{ label: "Terms of Service", href: canonicalPath }]} />
+
+    <article class="mx-auto max-w-3xl space-y-6 text-sm leading-relaxed text-muted-foreground">
+      <header class="border-b pb-6">
+        <h1 class="text-h1 text-foreground">Terms of Service</h1>
+        <p class="mt-2">Last updated: December 2026</p>
+      </header>
+
+      <section class="space-y-2">
+        <h2 class="text-lg font-semibold text-foreground">1. Acceptance of Terms</h2>
+        <p>
+          By accessing or using LawKita at lawkita.com (&ldquo;the Service&rdquo;), you agree to be bound by these Terms of Service. If you do not agree to these Terms, please discontinue use of the Service.
+        </p>
+      </section>
+
+      <section class="space-y-2">
+        <h2 class="text-lg font-semibold text-foreground">2. Informational Purpose &amp; No Legal Advice</h2>
+        <p>
+          LawKita provides a neutral directory of Malaysian Advocates &amp; Solicitors and law firms, public-record case summaries, legal guides, and statutory fee/stamp-duty calculators for general informational purposes only. Nothing on LawKita constitutes legal advice or creates a solicitor-client relationship.
+        </p>
+      </section>
+
+      <section class="space-y-2">
+        <h2 class="text-lg font-semibold text-foreground">3. Lawyer Profile Claims</h2>
+        <p>
+          Advocates &amp; Solicitors who claim a profile represent that they are the individual named on the profile and hold valid admission under the Legal Profession Act 1976 (or applicable Sabah/Sarawak Ordinances). Claimed profiles must comply with the Legal Profession (Publicity) Rules 2001 and Malaysian Bar Council rulings.
+        </p>
+      </section>
+
+      <section class="space-y-2">
+        <h2 class="text-lg font-semibold text-foreground">4. Enquiries</h2>
+        <p>
+          Submitting an enquiry through LawKita shares your message with the selected lawyer. LawKita does not guarantee a response from any lawyer and is not a party to any engagement between you and a lawyer or law firm. Avoid submitting confidential or privileged documents in initial enquiries.
+        </p>
+      </section>
+
+      <section class="space-y-2">
+        <h2 class="text-lg font-semibold text-foreground">5. Acceptable Use</h2>
+        <p>
+          You agree not to misuse the Service, impersonate any legal professional, submit false claims or spam, interfere with platform availability, or scrape personal contact information for unsolicited bulk marketing.
+        </p>
+      </section>
+
+      <section class="space-y-2">
+        <h2 class="text-lg font-semibold text-foreground">6. Disclaimer &amp; Limitation of Liability</h2>
+        <p>
+          The Service is provided &ldquo;as is&rdquo; without warranties of any kind. While we take care to keep Bar records and statutory calculators accurate and up to date, you should confirm current practicing certificate status with the Malaysian Bar and verify stamp duty or legal fee quotes directly with your solicitor or LHDN. To the maximum extent permitted by Malaysian law, LawKita is not liable for indirect or consequential damages arising from use of the Service.
+        </p>
+      </section>
+
+      <section class="space-y-2">
+        <h2 class="text-lg font-semibold text-foreground">7. Governing Law &amp; Contact</h2>
+        <p>
+          These Terms are governed by the laws of Malaysia, and disputes are subject to the exclusive jurisdiction of the courts of Malaysia. For legal notices or questions, email{" "}
+          <a href="mailto:legal@lawkita.com" class="font-medium text-primary hover:underline">
+            legal@lawkita.com
+          </a>
+          .
+        </p>
+      </section>
+    </article>
+  </div>
+</BaseLayout>
