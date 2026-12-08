@@ -84,7 +84,7 @@ export interface PaginatedFirms {
   totalPages: number;
 }
 
-const HUB_LAWYER_SELECTION = {
+export const HUB_LAWYER_SELECTION = {
   id: lawyers.id,
   slug: lawyers.slug,
   name: lawyers.name,
@@ -171,7 +171,7 @@ export function toHubFirmItem(row: {
   };
 }
 
-async function hydrateHubLawyers(
+export async function hydrateHubLawyers(
   rows: Array<{
     id: string;
     slug: string;

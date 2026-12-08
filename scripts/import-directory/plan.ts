@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { normalizeAddress } from "@/lib/db/queries/firms";
 import type { firms, lawyers } from "@/lib/db/schema";
+import { RESERVED_FIRM_SLUGS, RESERVED_LAWYER_SLUGS } from "@/lib/directory/reserved-slugs";
 import { canFillLawyerField, hasScrapedValue } from "@/lib/lawyers/fill-rules";
 import type { FirmInput, LawyerInput } from "./data";
 import { WEAK_STANDING, hostMatches, keyId, primaryKey, type Entity, type ExternalId } from "./keys";
@@ -128,8 +129,9 @@ export function planImport(input: { firms: readonly FirmInput[]; lawyers: readon
   const { now, release, only, limit } = options;
   const firmById = new Map(existing.firms.map((row) => [row.id, row]));
   const lawyerById = new Map(existing.lawyers.map((row) => [row.id, row]));
-  const firmSlugs = new Set(existing.firms.map((row) => row.slug));
-  const lawyerSlugs = new Set(existing.lawyers.map((row) => row.slug));
+  // Static routes (/lawyers/browse, /firms/ranked, ...) shadow [slug], so never allocate their names.
+  const firmSlugs = new Set([...RESERVED_FIRM_SLUGS, ...existing.firms.map((row) => row.slug)]);
+  const lawyerSlugs = new Set([...RESERVED_LAWYER_SLUGS, ...existing.lawyers.map((row) => row.slug)]);
   const decisions = matchFirms(input.firms, existing.firms, existing.externalIds, only === "lawyers");
   const resolvedFirms = new Map<number, string>();
   const matchedFirms = new Map<number, string>();

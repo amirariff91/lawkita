@@ -4,7 +4,10 @@ import { join, relative } from "node:path";
 import { LEGAL_GUIDES } from "@/lib/content/guides";
 import { MALAYSIAN_STATUTES } from "@/lib/content/statutes";
 import { resolveCanonicalBankSlug } from "@/lib/db/queries/hubs";
+import { BROWSE_LETTERS, parseBrowseLetter } from "@/lib/directory/browse";
+import { RESERVED_FIRM_SLUGS, RESERVED_LAWYER_SLUGS } from "@/lib/directory/reserved-slugs";
 import { buildHreflangAlternates, MS_CALCULATORS } from "@/lib/i18n/ms";
+import { buildRobotsTxt } from "@/lib/seo/discovery";
 import {
   buildHubsEntriesFromSnapshot,
   buildMsHubsEntriesFromSnapshot,
@@ -243,6 +246,81 @@ describe("Cross-branch SEO integration invariants", () => {
     expect(hubView).not.toContain("hreflang");
     expect(hubView).toContain("resolvePaginationState(basePath, rawPage, result.totalPages)");
     expect(hubView).toContain("canonical={pagination.canonicalPath}");
+  });
+
+  test("A to Z browse pages are noindex navigation, 404 unknown letters, stay out of sitemaps and do not shadow profiles", () => {
+    const pagesDir = join(ROOT, "src/pages");
+    for (const kind of ["lawyers", "firms"] as const) {
+      const browsePages = walkAstroPages(join(pagesDir, kind, "browse")).map((f) => relative(pagesDir, f));
+      expect(browsePages).toEqual([`${kind}/browse/[letter].astro`, `${kind}/browse/index.astro`]);
+
+      const letterSrc = readFileSync(join(pagesDir, kind, "browse/[letter].astro"), "utf8");
+      expect(letterSrc).toContain("parseBrowseLetter(Astro.params.letter)");
+      expect(letterSrc, `${kind}/browse/[letter] must 404 unknown letters`).toMatch(
+        /if \(!letter\) \{\s*Astro\.response\.status = 404;\s*return Astro\.rewrite\("\/404"\)/
+      );
+      expect(letterSrc).toContain(`kind="${kind}"`);
+      expect(readFileSync(join(pagesDir, kind, "browse/index.astro"), "utf8")).toContain(`kind="${kind}"`);
+
+      // /lawyers and /firms carry the strip
+      expect(readFileSync(join(pagesDir, kind, "index.astro"), "utf8")).toContain(`<AzStrip kind="${kind}"`);
+    }
+
+    // Both views are noindex, self-canonical, and emit no JSON-LD beyond breadcrumbs
+    const letterView = readFileSync(join(ROOT, "src/components/browse/BrowseLetterPage.astro"), "utf8");
+    const indexView = readFileSync(join(ROOT, "src/components/browse/BrowseIndexPage.astro"), "utf8");
+    expect(letterView).toMatch(/<BaseLayout[^>]*canonical=\{pagination\.canonicalPath\}[^>]*noindex=\{true\}/);
+    expect(letterView).toContain("resolvePaginationState(basePath, rawPage, totalPages)");
+    expect(letterView).toContain('<AzStrip kind={kind} current={letter}');
+    expect(indexView).toMatch(/<BaseLayout[^>]*canonical=\{basePath\}[^>]*noindex=\{true\}/);
+    for (const view of [letterView, indexView]) {
+      expect(view).not.toContain("JsonLd");
+      expect(view).not.toContain("hreflang");
+    }
+    const strip = readFileSync(join(ROOT, "src/components/AzStrip.astro"), "utf8");
+    expect(strip).toContain('aria-current={letter === current ? "page" : undefined}');
+
+    // Unknown letters do not parse (so the route 404s)
+    for (const bad of ["A", "aa", "0", "09", "all", "browse", ""]) {
+      expect(parseBrowseLetter(bad)).toBeNull();
+    }
+    expect(BROWSE_LETTERS.map((l) => parseBrowseLetter(l))).toEqual([...BROWSE_LETTERS]);
+
+    // No browse URL in any sitemap shard: static, hubs, ms-hubs are built from data here;
+    // area-place, lawyers-N and firms-N are built only from hub paths and profile slugs.
+    const snapshot: HubCountsSnapshot = {
+      stateCounts: new Map(),
+      cityCounts: new Map(),
+      practiceAreaCounts: new Map(),
+      credentialSummary: null,
+      bankPanelCounts: [],
+      languageCounts: [],
+      listableMaxUpdatedAt: null,
+    };
+    const allLocs = [
+      ...buildStaticEntriesFromData("https://lawkita.com", []),
+      ...buildHubsEntriesFromSnapshot("https://lawkita.com", snapshot),
+      ...buildMsHubsEntriesFromSnapshot("https://lawkita.com", snapshot),
+    ].map((e) => e.loc);
+    expect(allLocs.length).toBeGreaterThan(0);
+    expect(allLocs.filter((loc) => loc.includes("/browse"))).toEqual([]);
+    expect(readFileSync(join(ROOT, "src/lib/seo/sitemap.ts"), "utf8")).not.toContain("browse");
+    expect(buildRobotsTxt("https://lawkita.com")).not.toMatch(/Disallow: \/(lawyers|firms)/);
+
+    // Static routes under /lawyers and /firms shadow [slug]: their names are reserved for the import
+    for (const [kind, reserved] of [
+      ["lawyers", RESERVED_LAWYER_SLUGS],
+      ["firms", RESERVED_FIRM_SLUGS],
+    ] as const) {
+      const staticNames = readdirSync(join(pagesDir, kind))
+        .filter((name) => !name.startsWith("[") && !name.startsWith("_") && name !== "index.astro")
+        .map((name) => name.replace(/\.astro$/, ""))
+        .sort();
+      expect([...reserved].sort(), `reserved ${kind} slugs must match src/pages/${kind}`).toEqual(staticNames);
+    }
+    expect(readFileSync(join(ROOT, "scripts/import-directory/plan.ts"), "utf8")).toContain(
+      "new Set([...RESERVED_LAWYER_SLUGS"
+    );
   });
 
   test("homepage bank panel links point directly to canonical bank slugs (zero internal 301 hops)", () => {

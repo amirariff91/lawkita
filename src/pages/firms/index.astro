@@ -1,5 +1,6 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
+import AzStrip from "@/components/AzStrip.astro";
 import Breadcrumbs from "@/components/Breadcrumbs.astro";
 import FirmCard from "@/components/FirmCard.astro";
 import Icon from "@/components/Icon.astro";
@@ -127,6 +128,8 @@ const hreflangAlternates =
           Browse by practice area
         </a>
       </nav>
+
+      <AzStrip kind="firms" class="mt-4" />
     </header>
 
     <!-- Native HTML GET Filter Form -->
