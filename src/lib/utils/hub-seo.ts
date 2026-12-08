@@ -24,6 +24,13 @@ export function isBankPanelHubIndexable(firmCount: number): boolean {
   return Number.isFinite(firmCount) && firmCount >= BANK_PANEL_MIN_FIRMS_FOR_INDEXING;
 }
 
+/** Firm location hubs reuse the bank panel firm gate: fewer than 5 listed firms is noindex. */
+export const FIRM_LOCATION_MIN_FIRMS_FOR_INDEXING = BANK_PANEL_MIN_FIRMS_FOR_INDEXING;
+
+export function isFirmLocationHubIndexable(firmCount: number): boolean {
+  return Number.isFinite(firmCount) && firmCount >= FIRM_LOCATION_MIN_FIRMS_FOR_INDEXING;
+}
+
 export function isLanguageHubIndexable(lawyerCount: number): boolean {
   return Number.isFinite(lawyerCount) && lawyerCount >= LANGUAGE_MIN_LAWYERS_FOR_INDEXING;
 }
@@ -163,6 +170,49 @@ export function buildBankPanelDescription(
   }
   return truncateForDescription(
     `Find ${bankName} panel law firms in ${where} for property conveyancing, loan documentation and refinancing. Confirm current panel status directly with the firm.`
+  );
+}
+
+function firmPlaceText(cityName: string | undefined, stateName: string): string {
+  if (!cityName) return stateName;
+  return cityName.toLowerCase() === stateName.toLowerCase() ? cityName : `${cityName}, ${stateName}`;
+}
+
+/** Title for `/firms/location/[state]` and `/[state]/[city]`. */
+export function buildFirmLocationHubTitle(
+  stateName: string,
+  cityName: string | undefined,
+  firmCount: number,
+  page = 1
+): string {
+  const place = firmPlaceText(cityName, stateName);
+  const short = cityName ?? stateName;
+  const candidates: string[] = [];
+  if (firmCount > 0) {
+    const n = firmCount.toLocaleString("en-MY");
+    const noun = firmCount === 1 ? "Law Firm" : "Law Firms";
+    if (!cityName) candidates.push(`${n} ${noun} in ${stateName}, Malaysia`);
+    candidates.push(`${n} ${noun} in ${place}`, `${n} ${noun} in ${short}`);
+  }
+  if (!cityName) candidates.push(`Law Firms in ${stateName}, Malaysia`);
+  candidates.push(`Law Firms in ${place}`, `Law Firms in ${short}`);
+  return pickFittingTitle(candidates, page);
+}
+
+export function buildFirmLocationHubDescription(
+  stateName: string,
+  cityName: string | undefined,
+  firmCount: number
+): string {
+  const place = firmPlaceText(cityName, stateName);
+  if (firmCount > 0) {
+    const noun = firmCount === 1 ? "law firm" : "law firms";
+    return truncateForDescription(
+      `Browse ${firmCount.toLocaleString("en-MY")} ${noun} in ${place}, Malaysia on LawKita, with listed lawyers, office addresses and contact details where recorded.`
+    );
+  }
+  return truncateForDescription(
+    `Browse law firms in ${place}, Malaysia on LawKita, with listed lawyers, office addresses and contact details where recorded.`
   );
 }
 

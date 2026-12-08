@@ -7,12 +7,16 @@ import {
   buildBilingualHreflang,
   buildCityHubDescription,
   buildCityHubTitle,
+  buildFirmLocationHubDescription,
+  buildFirmLocationHubTitle,
   buildHubCollectionSchema,
   buildLanguageHubDescription,
   buildLanguageHubTitle,
   buildStateHubDescription,
   buildStateHubTitle,
+  FIRM_LOCATION_MIN_FIRMS_FOR_INDEXING,
   isBankPanelHubIndexable,
+  isFirmLocationHubIndexable,
   isLanguageHubIndexable,
   isLocationHubIndexable,
   isPracticeAreaHubIndexable,
@@ -147,5 +151,49 @@ describe("buildBilingualHreflang", () => {
     );
     expect(oor[0].href).not.toContain("?page=");
     expect(oor[1].href).not.toContain("?page=");
+  });
+});
+
+describe("firm location hub SEO", () => {
+  test("gate reuses the bank panel 5-firm constant and fails closed", () => {
+    expect(FIRM_LOCATION_MIN_FIRMS_FOR_INDEXING).toBe(BANK_PANEL_MIN_FIRMS_FOR_INDEXING);
+    expect(isFirmLocationHubIndexable(4)).toBe(false);
+    expect(isFirmLocationHubIndexable(5)).toBe(true);
+    expect(isFirmLocationHubIndexable(Number.NaN)).toBe(false);
+    expect(isFirmLocationHubIndexable(Number.POSITIVE_INFINITY)).toBe(false);
+  });
+
+  test("titles fit the budget, carry page numbers, and never contain a pipe", () => {
+    const cases: [string, string | undefined, number, number][] = [
+      ["Selangor", undefined, 3055, 1],
+      ["Kuala Lumpur", "Kuala Lumpur City Centre", 2840, 1],
+      ["Negeri Sembilan", "Port Dickson", 12, 3],
+      ["Putrajaya", "Putrajaya", 29, 1],
+      ["Labuan", undefined, 0, 1],
+      ["Perlis", "Arau", 1, 1],
+    ];
+    for (const [state, city, count, page] of cases) {
+      const title = buildFirmLocationHubTitle(state, city, count, page);
+      expect(title.length).toBeLessThanOrEqual(TITLE_BUDGET);
+      expect(title).not.toContain("|");
+      expect(title).toContain(city ?? state);
+      if (page > 1) expect(title.endsWith(` - Page ${page}`)).toBe(true);
+    }
+    expect(buildFirmLocationHubTitle("Selangor", undefined, 3055)).toBe("3,055 Law Firms in Selangor, Malaysia");
+    expect(buildFirmLocationHubTitle("Putrajaya", "Putrajaya", 29)).toBe("29 Law Firms in Putrajaya");
+    expect(buildFirmLocationHubTitle("Perlis", "Arau", 1)).toBe("1 Law Firm in Arau, Perlis");
+    expect(buildFirmLocationHubTitle("Labuan", undefined, 0)).toBe("Law Firms in Labuan, Malaysia");
+  });
+
+  test("descriptions use the real count, stay within 155 characters and make no ranking claims", () => {
+    const withCount = buildFirmLocationHubDescription("Selangor", "Petaling Jaya", 1017);
+    expect(withCount).toContain("1,017 law firms in Petaling Jaya, Selangor");
+    expect(withCount.length).toBeLessThanOrEqual(155);
+    expect(buildFirmLocationHubDescription("Perlis", undefined, 1)).toContain("1 law firm in Perlis");
+    const empty = buildFirmLocationHubDescription("Labuan", undefined, 0);
+    expect(empty).not.toMatch(/\d/);
+    for (const text of [withCount, empty]) {
+      expect(text).not.toMatch(/\b(top|best|leading|rated|reviews?)\b/i);
+    }
   });
 });

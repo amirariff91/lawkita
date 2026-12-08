@@ -23,6 +23,7 @@ import {
 import { parseStrictPage, resolvePaginationState } from "@/lib/search/search-params";
 import { badge, card, container } from "@/lib/ui";
 import { credentialHubPath } from "@/lib/utils/credential-hub-seo";
+import { firmStateHubPath } from "@/lib/utils/firm-location-hubs";
 import {
   buildBilingualHreflang,
   buildHubCollectionSchema,
@@ -274,7 +275,7 @@ const hreflangAlternates = buildBilingualHreflang(
             <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
               <h2 class="text-lg font-semibold text-foreground">Law Firms in {state.name}</h2>
               <a
-                href={`/firms?state=${encodeURIComponent(state.name)}`}
+                href={firmStateHubPath(state.slug)}
                 class="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
               >
                 View all firms in {state.name}

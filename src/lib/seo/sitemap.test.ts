@@ -260,6 +260,65 @@ describe("sharded sitemap index & XML rendering", () => {
     expect(enByLoc.get("https://lawkita.com/firms/bank-panel/maybank")?.alternates).toBeUndefined();
     expect(enByLoc.get("https://lawkita.com/lawyers/language/mandarin")?.alternates).toBeUndefined();
   });
+
+  test("hubs.xml adds gated firm location hubs with real lastmod and no hreflang", () => {
+    const baseUrl = "https://lawkita.com";
+    const klDate = new Date("2026-11-05T00:00:00Z");
+    const pjDate = new Date("2026-10-01T00:00:00Z");
+    const base: HubCountsSnapshot = {
+      stateCounts: new Map(),
+      cityCounts: new Map(),
+      practiceAreaCounts: new Map(),
+      credentialSummary: null,
+      bankPanelCounts: [],
+      languageCounts: [],
+      listableMaxUpdatedAt: null,
+    };
+
+    // Older snapshots without firm counts (or a failed query) emit no firm hub URLs.
+    expect(buildHubsEntriesFromSnapshot(baseUrl, base)).toEqual([]);
+    expect(buildHubsEntriesFromSnapshot(baseUrl, { ...base, firmPlaceCounts: null })).toEqual([]);
+
+    const entries = buildHubsEntriesFromSnapshot(baseUrl, {
+      ...base,
+      firmPlaceCounts: [
+        { state: "Kuala Lumpur", city: "Kuala Lumpur", count: 2837, maxUpdatedAt: klDate },
+        { state: "Selangor", city: "Petaling Jaya", count: 1017, maxUpdatedAt: pjDate },
+        { state: "Selangor", city: "Sungai Besar", count: 4, maxUpdatedAt: pjDate }, // gated city
+        { state: "Labuan", city: "Labuan", count: 4, maxUpdatedAt: pjDate }, // gated state and city
+      ],
+    });
+    const byLoc = new Map(entries.map((e) => [e.loc, e]));
+    expect([...byLoc.keys()]).toEqual([
+      `${baseUrl}/firms/location`,
+      `${baseUrl}/firms/location/kuala-lumpur`,
+      `${baseUrl}/firms/location/kuala-lumpur/city-centre`,
+      `${baseUrl}/firms/location/selangor`,
+      `${baseUrl}/firms/location/selangor/petaling-jaya`,
+    ]);
+    expect(byLoc.get(`${baseUrl}/firms/location`)?.lastmod).toEqual(klDate);
+    expect(byLoc.get(`${baseUrl}/firms/location/selangor`)?.lastmod).toEqual(pjDate);
+    for (const entry of entries) {
+      expect(entry.alternates).toBeUndefined();
+      expect(entry.lastmod).toBeInstanceOf(Date);
+    }
+
+    // The index dates hubs.xml by the newer of listable lawyers and indexable firms.
+    const indexEntries = buildSitemapIndexEntries(baseUrl, {
+      firmCount: 1,
+      firmMaxUpdatedAt: klDate,
+      lawyerCount: 1,
+      lawyerMaxUpdatedAt: pjDate,
+      listableMaxUpdatedAt: pjDate,
+      caseMaxUpdatedAt: null,
+    });
+    expect(indexEntries.find((e) => e.loc.endsWith("/sitemaps/hubs.xml"))?.lastmod).toEqual(klDate);
+
+    const xml = renderUrlSetXml(entries);
+    expect((xml.match(/<url>/g) ?? []).length).toBe(5);
+    expect(xml).toContain("<lastmod>2026-11-05T00:00:00.000Z</lastmod>");
+    expect(xml).not.toContain("?state=");
+  });
 });
 
 describe("robots.txt, llms.txt & pricing.md", () => {

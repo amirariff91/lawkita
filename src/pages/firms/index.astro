@@ -7,7 +7,15 @@ import JsonLd from "@/components/JsonLd.astro";
 import Pagination from "@/components/Pagination.astro";
 import { button, card, input, select } from "@/lib/ui";
 import { absoluteUrl } from "@/lib/env";
+import HubLinkList, { type HubLinkItem } from "@/components/hubs/HubLinkList.astro";
 import { searchFirms } from "@/lib/db/queries/firms";
+import { getFirmPlaceSummary } from "@/lib/db/queries/firm-location-hubs";
+import {
+  firmCountForState,
+  firmLocationIndexPath,
+  firmStateHubPath,
+  type FirmPlaceSummary,
+} from "@/lib/utils/firm-location-hubs";
 import { MALAYSIAN_STATES } from "@/lib/constants/locations";
 import { flattenPracticeAreas } from "@/lib/constants/practice-areas";
 import {
@@ -23,15 +31,30 @@ const LIMIT = 21;
 const params = Astro.url.searchParams;
 const search = parseFirmSearch(params);
 
-const result = await searchFirms({
-  query: search.query || undefined,
-  state: search.state || undefined,
-  city: search.city || undefined,
-  practiceArea: search.practiceArea || undefined,
-  sort: search.sort,
-  page: search.page,
-  limit: LIMIT,
-});
+const emptyFirmSummary: FirmPlaceSummary = {
+  total: { count: 0, maxUpdatedAt: null },
+  states: new Map(),
+  cities: new Map(),
+};
+
+const [result, firmSummary] = await Promise.all([
+  searchFirms({
+    query: search.query || undefined,
+    state: search.state || undefined,
+    city: search.city || undefined,
+    practiceArea: search.practiceArea || undefined,
+    sort: search.sort,
+    page: search.page,
+    limit: LIMIT,
+  }),
+  getFirmPlaceSummary().catch(() => emptyFirmSummary),
+]);
+
+const stateHubLinks: HubLinkItem[] = MALAYSIAN_STATES.map((st) => ({
+  href: firmStateHubPath(st.slug),
+  label: st.name,
+  count: firmCountForState(firmSummary, st.slug),
+})).sort((a, b) => (b.count ?? 0) - (a.count ?? 0) || a.label.localeCompare(b.label));
 
 const pagination = resolvePaginationState("/firms", params.get("page"), result.totalPages);
 const isFiltered = hasActiveFilters(params, ["query", "state", "city", "practiceArea"]);
@@ -94,8 +117,11 @@ const hreflangAlternates =
         <a href="/firms/ranked" class="font-medium text-primary hover:underline">
           Directory-ranked &amp; network firms
         </a>
+        <a href={firmLocationIndexPath()} class="font-medium text-primary hover:underline">
+          Law firms by state &amp; city
+        </a>
         <a href="/lawyers/location" class="font-medium text-primary hover:underline">
-          Browse by state &amp; city
+          Lawyers by state &amp; city
         </a>
         <a href="/lawyers/practice-area" class="font-medium text-primary hover:underline">
           Browse by practice area
@@ -221,5 +247,13 @@ const hreflangAlternates =
         </div>
       )
     }
+
+    <div class="mt-10 border-t pt-6">
+      <HubLinkList
+        title="Browse Law Firms by State"
+        description="Every Malaysian state and federal territory, with the number of law firms listed in each."
+        items={stateHubLinks}
+      />
+    </div>
   </div>
 </BaseLayout>

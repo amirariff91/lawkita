@@ -8,6 +8,12 @@ import { badge, button, card } from "@/lib/ui";
 import { absoluteUrl } from "@/lib/env";
 import { notFound } from "@/lib/http";
 import { getFirmBySlug, getNearbyFirms, type NearbyFirm } from "@/lib/db/queries/firms";
+import { getFirmPlaceSummary } from "@/lib/db/queries/firm-location-hubs";
+import {
+  bestFirmHubLink,
+  firmStateHubPath,
+  resolveFirmHubPlace,
+} from "@/lib/utils/firm-location-hubs";
 import { formatFirmName } from "@/lib/utils/name-format";
 import {
   buildFirmAbout,
@@ -40,10 +46,23 @@ if (!firm) {
   return notFound({ response: Astro.response as { status: number }, rewrite: (p) => Astro.rewrite(p) });
 }
 
-const nearby = await getNearbyFirms(
-  { id: firm.id, slug: firm.slug, city: firm.city, state: firm.state },
-  6
-).catch(() => ({ scope: "state" as const, firms: [] as NearbyFirm[] }));
+const [nearby, firmPlaceSummary] = await Promise.all([
+  getNearbyFirms(
+    { id: firm.id, slug: firm.slug, city: firm.city, state: firm.state },
+    6
+  ).catch(() => ({ scope: "state" as const, firms: [] as NearbyFirm[] })),
+  getFirmPlaceSummary().catch(() => null),
+]);
+
+// Firm location hubs that list this firm: state always, city only when it passes the >= 5 gate.
+const firmHubPlace = resolveFirmHubPlace(firm.state, firm.city);
+const firmHubLink = firmPlaceSummary ? bestFirmHubLink(firmPlaceSummary, firmHubPlace) : null;
+const firmHubCrumbs = firmHubPlace.state
+  ? [
+      { label: firmHubPlace.state.name, href: firmStateHubPath(firmHubPlace.state.slug) },
+      ...(firmHubLink?.level === "city" ? [{ label: firmHubLink.label, href: firmHubLink.href }] : []),
+    ]
+  : [];
 
 const displayName = formatFirmName(firm.name);
 const location = firmPlaceLabel(firm.city, firm.state);
@@ -141,6 +160,7 @@ const firmSchema = buildFirmProfileSchema(firm, canonicalUrl);
     <Breadcrumbs
       items={[
         { label: "Law Firms", href: "/firms" },
+        ...firmHubCrumbs,
         { label: displayName, href: canonicalPath },
       ]}
     />
@@ -567,9 +587,20 @@ const firmSchema = buildFirmProfileSchema(firm, canonicalUrl);
       {
         nearby.firms.length > 0 && nearbyPlace && (
           <section class="space-y-3" aria-labelledby="firm-nearby-heading">
-            <h2 id="firm-nearby-heading" class="text-xl font-semibold text-foreground">
-              Other Law Firms in {nearbyPlace}
-            </h2>
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 id="firm-nearby-heading" class="text-xl font-semibold text-foreground">
+                Other Law Firms in {nearbyPlace}
+              </h2>
+              {firmHubLink && (
+                <a
+                  href={firmHubLink.href}
+                  class="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+                >
+                  All law firms in {firmHubLink.label}
+                  <Icon name="ArrowRight" class="size-4" />
+                </a>
+              )}
+            </div>
             <ul class="grid gap-3 sm:grid-cols-2">
               {nearby.firms.map((other) => (
                 <li>

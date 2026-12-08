@@ -3,7 +3,8 @@
  *
  * Shards:
  * - `static`       : Core pages, calculators, guides, statutes, report, published cases
- * - `hubs`         : States, cities, practice areas, credential services, bank panels, languages
+ * - `hubs`         : States, cities, practice areas, credential services, bank panels, languages,
+ *                    firm location hubs (`/firms/location/**`, >= 5 indexable firms)
  * - `area-place`   : Indexable practice area x location pages (>= 10 lawyers, capped at 5,000)
  * - `firms-N`      : Active/contactable firms (5,000 per shard)
  * - `lawyers-N`    : Indexable lawyer profiles (`indexableLawyerProfile`, 5,000 per shard)
@@ -22,6 +23,7 @@ import { db } from "@/lib/db";
 import { indexableFirmCondition } from "@/lib/db/visibility";
 import { cases, firms, lawyerPracticeAreas, lawyers, practiceAreas } from "@/lib/db/schema";
 import { getCredentialHubCountsByPlace } from "@/lib/db/queries/credential-hubs";
+import { getFirmPlaceCountRows } from "@/lib/db/queries/firm-location-hubs";
 import { getAreaPlaceCounts } from "@/lib/db/queries/practice-area-locations";
 import { getAppUrl } from "@/lib/env";
 import {
@@ -34,6 +36,11 @@ import { MALAYSIAN_STATUTES, STATUTES_VERIFIED_ON } from "@/lib/content/statutes
 import { VERIFIED_ON } from "@/lib/tools/rates";
 import { TOOLS } from "@/lib/tools/registry";
 import { isCredentialHubIndexable } from "@/lib/utils/credential-hub-seo";
+import {
+  firmLocationSitemapPaths,
+  summariseFirmPlaceCounts,
+  type FirmPlaceCountRow,
+} from "@/lib/utils/firm-location-hubs";
 import {
   areaPlaceSitemapPaths,
   summariseAreaPlaceCounts,
@@ -329,7 +336,11 @@ async function getSitemapIndexMeta(): Promise<SitemapIndexMeta> {
 export function buildSitemapIndexEntries(baseUrl: string, meta: SitemapIndexMeta): SitemapIndexEntry[] {
   const entries: SitemapIndexEntry[] = [
     { loc: `${baseUrl}/sitemaps/static.xml`, lastmod: meta.caseMaxUpdatedAt ?? VERIFIED_ON },
-    { loc: `${baseUrl}/sitemaps/hubs.xml`, lastmod: meta.listableMaxUpdatedAt },
+    // hubs.xml carries lawyer hubs and firm location hubs (indexable firms only).
+    {
+      loc: `${baseUrl}/sitemaps/hubs.xml`,
+      lastmod: maxDate(meta.listableMaxUpdatedAt, meta.firmMaxUpdatedAt),
+    },
     { loc: `${baseUrl}/sitemaps/area-place.xml`, lastmod: meta.listableMaxUpdatedAt },
     { loc: `${baseUrl}/sitemaps/ms-hubs.xml`, lastmod: meta.listableMaxUpdatedAt ?? VERIFIED_ON },
   ];
@@ -462,6 +473,8 @@ export interface HubCountsSnapshot {
   credentialSummary: ReturnType<typeof summariseCredentialHubCounts> | null;
   bankPanelCounts: { bank: string; state: string | null; count: number; maxUpdatedAt: Date | null }[];
   languageCounts: { language: string; state: string | null; count: number; maxUpdatedAt: Date | null }[];
+  /** Indexable firm counts per stored (state, city); null or absent when the query failed. */
+  firmPlaceCounts?: FirmPlaceCountRow[] | null;
   listableMaxUpdatedAt: Date | null;
 }
 
@@ -507,6 +520,7 @@ async function getHubCountsSnapshot(): Promise<HubCountsSnapshot> {
       bankPanelRows,
       languageRows,
       listableStats,
+      firmPlaceRows,
     ] = await Promise.all([
       safeQuery(
         () =>
@@ -579,6 +593,7 @@ async function getHubCountsSnapshot(): Promise<HubCountsSnapshot> {
             .where(listableLawyer),
         [{ maxUpdatedAt: null }]
       ),
+      safeQuery(() => getFirmPlaceCountRows(), null),
     ]);
 
     const stateCounts = new Map<string, { count: number; maxUpdatedAt: Date | null }>();
@@ -624,6 +639,7 @@ async function getHubCountsSnapshot(): Promise<HubCountsSnapshot> {
         count: Number(r.total),
         maxUpdatedAt: toDateOrNull(r.max_updated_at),
       })),
+      firmPlaceCounts: firmPlaceRows,
       listableMaxUpdatedAt: listableStats[0]?.maxUpdatedAt ?? null,
     };
   });
@@ -790,6 +806,18 @@ export function buildHubsEntriesFromSnapshot(
         lastmod: info.maxUpdatedAt,
         changefreq: "weekly",
         priority: 0.5,
+      });
+    }
+  }
+
+  // 6. Firm Location Hubs (index + state + canonical city, >= 5 indexable firms)
+  if (snapshot.firmPlaceCounts) {
+    for (const hub of firmLocationSitemapPaths(summariseFirmPlaceCounts(snapshot.firmPlaceCounts))) {
+      entries.push({
+        loc: `${baseUrl}${hub.path}`,
+        lastmod: hub.lastmod,
+        changefreq: "weekly",
+        priority: hub.priority,
       });
     }
   }
