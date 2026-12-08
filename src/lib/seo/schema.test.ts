@@ -147,6 +147,7 @@ describe("getLawyerGraphSchema", () => {
       state: "Perak",
       firmName: "Akberdin & Co",
       firmSlug: "akberdin-co",
+      isMalaysianBarMember: true,
       barMembershipNumber: "BC/T/1234",
       barAdmissionDate: new Date("2012-07-01T00:00:00Z"),
       qualification: "LL.B (Hons) University of Malaya",
@@ -200,7 +201,10 @@ describe("getLawyerGraphSchema", () => {
     assertValidLawKitaGraph(schema);
 
     const person = schema["@graph"].find((n) => n["@type"] === "Person");
-    expect(person?.["jobTitle"]).toBe("Advocate & Solicitor");
+    // No source supports Malaysian Bar membership: neutral title, no memberOf.
+    expect(person?.["jobTitle"]).toBe("Lawyer");
+    expect(person?.["memberOf"]).toBeUndefined();
+    expect(JSON.stringify(schema)).not.toContain("Malaysian Bar");
     expect(person?.["knowsLanguage"]).toBeUndefined();
     expect(person?.["worksFor"]).toBeUndefined();
     expect(person?.["address"]).toBeUndefined();

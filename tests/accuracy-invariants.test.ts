@@ -34,6 +34,18 @@ describe("accuracy invariants", () => {
     }
   });
 
+  test("copy that describes listed lawyers never calls them all Bar-registered", () => {
+    // The directory also lists Sabah and Sarawak advocates and Peguam Syarie.
+    // Allowed: general advice to "consult a Malaysian Bar-registered advocate and solicitor".
+    const allowed = new Set(["src/components/tools/ToolShell.astro", "src/pages/guides/[slug].astro"]);
+    const offenders = [...walk(join(ROOT, "src"), [".astro"]), ...walk(join(ROOT, "src", "lib"), [".ts"])]
+      .filter((file) => !file.endsWith(".test.ts"))
+      .filter((file) => /Bar[- ]registered/i.test(readFileSync(file, "utf8")))
+      .map((file) => relative(ROOT, file))
+      .filter((file) => !allowed.has(file));
+    expect(offenders).toEqual([]);
+  });
+
   test("the lawyer profile never hard-codes Malaysian Bar membership", () => {
     const helpers = readFileSync(join(ROOT, "src/lib/directory/helpers.ts"), "utf8");
     // memberOf and the Bar admission credential must sit behind the membership flag.

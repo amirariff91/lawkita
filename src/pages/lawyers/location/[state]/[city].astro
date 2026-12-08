@@ -188,8 +188,8 @@ const hreflangAlternates = buildBilingualHreflang(
       <p class="mt-3 text-base leading-relaxed text-muted-foreground">
         {
           result.total > 0
-            ? `LawKita lists ${result.total.toLocaleString("en-MY")} Bar-registered lawyers across ${stats.firmCount.toLocaleString("en-MY")} law firms in ${placeText}${stats.medianYearsAtBar !== null ? `, with a median of ${stats.medianYearsAtBar} years at the Bar` : ""}. Compare firm profiles, practice areas, and local legal appointments.`
-            : `Browse Bar-registered lawyers and law firms in ${placeText}, or explore all lawyers across ${state.name}.`
+            ? `LawKita lists ${result.total.toLocaleString("en-MY")} lawyers across ${stats.firmCount.toLocaleString("en-MY")} law firms in ${placeText}${stats.medianYearsAtBar !== null ? `, with a median of ${stats.medianYearsAtBar} years at the Bar` : ""}. Compare firm profiles, practice areas, and local legal appointments.`
+            : `Browse lawyers and law firms in ${placeText}, or explore all lawyers across ${state.name}.`
         }
       </p>
     </header>

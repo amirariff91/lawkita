@@ -50,15 +50,20 @@ export const PUBLIC_LAWYER_COLUMNS = {
   updatedAt: lawyers.updatedAt,
 } as const;
 
+/** Source jurisdiction strings that mean "Malaysian Bar" (exact match only). */
+export const MALAYSIAN_BAR_JURISDICTIONS = ["Malaysian Bar", "Johore Bar (Malaysian Bar)"] as const;
+
 /**
- * Whether the directory record supports the statement "member of the
- * Malaysian Bar": the profile is Bar-verified, or an imported source lists the
- * Malaysian Bar (or a State Bar Committee of it) as a jurisdiction. Sabah and
- * Sarawak advocates and Peguam Syarie belong to other bodies, so pages must
- * not state Malaysian Bar membership for them. Exposes one boolean derived
- * from `importData`; the raw column stays private.
+ * Whether a source supports the statement "member of the Malaysian Bar":
+ * the row was scraped from the Malaysian Bar Council directory, or an
+ * imported source lists one of `MALAYSIAN_BAR_JURISDICTIONS` exactly.
+ * Deliberately NOT derived from `is_verified`: a claim approval verifies the
+ * claimant, not which body they belong to. Sabah and Sarawak advocates and
+ * Peguam Syarie belong to other bodies. Unknown means false (the page then
+ * says nothing about membership). Exposes one boolean; the raw `scraped_data`
+ * and `import_data` columns stay private.
  */
-export const malaysianBarMemberSql = sql<boolean>`(${lawyers.isVerified} OR coalesce((${lawyers.importData} -> 'jurisdictions')::text LIKE '%Malaysian Bar%', false))`;
+export const malaysianBarMemberSql = sql<boolean>`(coalesce(${lawyers.scrapedData} ->> 'source' = 'malaysian_bar_council', false) OR coalesce(jsonb_exists_any(${lawyers.importData} -> 'jurisdictions', ARRAY['Malaysian Bar', 'Johore Bar (Malaysian Bar)']), false))`;
 
 /**
  * The professional title the imported source records for the lawyer, limited

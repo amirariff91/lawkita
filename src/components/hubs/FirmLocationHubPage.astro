@@ -5,6 +5,7 @@
  * `>= 5` firm indexation gate shared with bank panel hubs, strict
  * self-canonical pagination, and links to city hubs and the lawyer location hubs.
  */
+import DataAsOfNote from "@/components/hubs/DataAsOfNote.astro";
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import Breadcrumbs, { type BreadcrumbItem } from "@/components/Breadcrumbs.astro";
 import Icon from "@/components/Icon.astro";
@@ -133,6 +134,9 @@ const schema = buildHubCollectionSchema({
             : `No law firms in ${placeText} are listed on LawKita yet.`
         }
       </p>
+      <DataAsOfNote
+        note="Bank panel names on firm cards are self-declared by firms. Confirm panel status with your banker and the firm."
+      />
     </header>
 
     <div class="mt-8 space-y-10">

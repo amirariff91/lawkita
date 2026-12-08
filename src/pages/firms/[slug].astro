@@ -674,7 +674,7 @@ const firmSchema = buildFirmProfileSchema(firm, canonicalUrl);
   document.querySelectorAll<HTMLAnchorElement>("a[data-contact-method]").forEach((link) => {
     link.addEventListener("click", () => {
       const method = link.dataset.contactMethod ?? "";
-      if (METHODS.has(method)) pushDataLayerEvent({ event: "firm_website_click", method });
+      if (METHODS.has(method)) pushDataLayerEvent({ event: "firm_contact_click", method });
     });
   });
 </script>

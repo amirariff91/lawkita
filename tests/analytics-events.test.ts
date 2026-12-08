@@ -20,11 +20,11 @@ const ALLOWED_EVENTS: Record<string, readonly string[]> = {
   claim_completed: ["claim_flow"],
   badge_copied: ["badge_format", "badge_theme"],
   lawyer_contact_click: ["method"],
-  firm_website_click: ["method"],
+  firm_contact_click: ["method"],
   calculator_submit: ["tool"],
 };
 
-const NEW_EVENTS = ["lawyer_contact_click", "firm_website_click", "calculator_submit", "claim_completed"];
+const NEW_EVENTS = ["lawyer_contact_click", "firm_contact_click", "calculator_submit", "claim_completed"];
 
 /** Keys that would carry personal data or identify a person, whatever the event. */
 const FORBIDDEN_KEYS = /^(name|email|phone|tel|url|href|link|destination|user_?id|lawyer_?id|firm_?id|id|slug|amount|value|price|code)$/i;
@@ -115,7 +115,7 @@ describe("analytics events are zero-PII and allow-listed", () => {
     }
   });
 
-  test("lawyer_contact_click, firm_website_click, calculator_submit and claim_completed are wired", () => {
+  test("lawyer_contact_click, firm_contact_click, calculator_submit and claim_completed are wired", () => {
     for (const event of NEW_EVENTS) {
       expect({ event, wired: sites.some((s) => s.event === event) }).toEqual({ event, wired: true });
     }
@@ -144,7 +144,7 @@ describe("analytics events are zero-PII and allow-listed", () => {
   test("contact click methods are a fixed vocabulary, matched by the page's own allow-list", () => {
     const pages = {
       "src/pages/lawyers/[slug].astro": { event: "lawyer_contact_click", methods: ["phone", "email", "website", "linkedin"] },
-      "src/pages/firms/[slug].astro": { event: "firm_website_click", methods: ["phone", "email", "website"] },
+      "src/pages/firms/[slug].astro": { event: "firm_contact_click", methods: ["phone", "email", "website"] },
     };
     for (const [path, { event, methods }] of Object.entries(pages)) {
       const code = readFileSync(join(ROOT, path), "utf8");

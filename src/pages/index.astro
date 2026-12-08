@@ -90,8 +90,8 @@ const firmCountFormatted = stats.firmCount > 0 ? stats.firmCount.toLocaleString(
 const pageTitle = "Find a Lawyer or Law Firm in Malaysia";
 const pageDescription =
   lawyerCountFormatted && firmCountFormatted
-    ? `Search ${lawyerCountFormatted} Malaysian Bar registered lawyers and ${firmCountFormatted} law firms by practice area, city, bank panel, and language. Free stamp duty and SRO 2023 calculators.`
-    : "Search Malaysian Bar registered lawyers and law firms by practice area, state, city, bank panel, and language. Free Malaysian stamp duty and SRO 2023 legal fee calculators.";
+    ? `Search ${lawyerCountFormatted} lawyers and ${firmCountFormatted} law firms by practice area, city, bank panel, and language. Free stamp duty and SRO 2023 calculators.`
+    : "Search lawyers and law firms by practice area, state, city, bank panel, and language. Free Malaysian stamp duty and SRO 2023 legal fee calculators.";
 const hreflangAlternates = buildBilingualHreflang("/", "/ms");
 ---
 
@@ -119,7 +119,7 @@ const hreflangAlternates = buildBilingualHreflang("/", "/ms");
             {
               lawyerCountFormatted && firmCountFormatted
                 ? `Search ${lawyerCountFormatted} Advocates & Solicitors across ${firmCountFormatted} law firms in all ${stats.stateCount || 16} Malaysian states and territories.`
-                : "Search Malaysian Bar registered Advocates & Solicitors and law firms across every state and territory in Malaysia."
+                : "Search lawyers and law firms across every state and territory in Malaysia."
             }
           </p>
 

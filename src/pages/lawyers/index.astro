@@ -56,8 +56,8 @@ const pageTitle =
     : "Find a Lawyer in Malaysia";
 const pageDescription =
   result.total > 0 && !isFiltered
-    ? `Search ${result.total.toLocaleString("en-MY")} Malaysian Bar registered lawyers across Malaysia. Filter by practice area, state, city, and years at the Bar.`
-    : "Search Malaysian Bar registered lawyers across Malaysia by practice area, state, city, and experience.";
+    ? `Search ${result.total.toLocaleString("en-MY")} lawyers across Malaysia. Filter by practice area, state, city, and years at the Bar.`
+    : "Search lawyers across Malaysia by practice area, state, city, and experience.";
 
 const userFacingAreas = flattenPracticeAreas().filter((area) => area.isUserFacing);
 const startPosition = (pagination.page - 1) * LIMIT + 1;
@@ -95,7 +95,7 @@ const hreflangAlternates =
     <header class="mb-6">
       <h1 class="text-h1 text-foreground">Find a Lawyer in Malaysia</h1>
       <p class="mt-2 text-muted-foreground">
-        Search Malaysian Bar registered Advocates &amp; Solicitors by name, firm, practice area, or location.
+        Search lawyers by name, firm, practice area, or location.
       </p>
 
       <nav aria-label="Browse lawyer hubs" class="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">

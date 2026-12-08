@@ -223,6 +223,10 @@ export interface LawyerGraphInput {
   state?: string | null;
   firmName?: string | null;
   firmSlug?: string | null;
+  /** Only true when a source supports Malaysian Bar membership. Defaults to false. */
+  isMalaysianBarMember?: boolean;
+  /** Title recorded by the source ("Advocate (Sabah)", "Peguam Syarie", ...). */
+  professionalTitle?: string | null;
   barMembershipNumber?: string | null;
   barAdmissionDate?: Date | string | null;
   qualification?: string | null;
@@ -269,7 +273,16 @@ export function getLawyerGraphSchema(input: LawyerGraphInput): JsonLdGraph {
 
   const credentialNodes: Record<string, unknown>[] = [];
   const admissionDate = toIsoDateOnly(input.barAdmissionDate);
-  if (admissionDate || input.barMembershipNumber?.trim()) {
+  const isMember = input.isMalaysianBarMember === true;
+  if (!isMember && admissionDate) {
+    credentialNodes.push({
+      "@type": "EducationalOccupationalCredential",
+      credentialCategory: "Professional Admission",
+      name: input.professionalTitle?.trim() || "Admission to legal practice",
+      dateCreated: admissionDate,
+    });
+  }
+  if (isMember && (admissionDate || input.barMembershipNumber?.trim())) {
     credentialNodes.push(
       stripRecord({
         "@type": "EducationalOccupationalCredential",
@@ -318,7 +331,10 @@ export function getLawyerGraphSchema(input: LawyerGraphInput): JsonLdGraph {
     "@id": personId,
     name: input.name,
     url: lawyerUrl,
-    jobTitle: input.designation?.trim() || "Advocate & Solicitor",
+    jobTitle:
+      input.designation?.trim() ||
+      input.professionalTitle?.trim() ||
+      (isMember ? "Advocate & Solicitor" : "Lawyer"),
     description: input.description,
     image: resolveSafeImage(input.photo),
     identifier: input.barMembershipNumber,
@@ -327,11 +343,13 @@ export function getLawyerGraphSchema(input: LawyerGraphInput): JsonLdGraph {
     sameAs: sameAs.length > 0 ? sameAs : undefined,
     address: addressNode,
     worksFor: worksForNode,
-    memberOf: {
-      "@type": "Organization",
-      name: "Malaysian Bar",
-      url: MALAYSIAN_BAR_URL,
-    },
+    memberOf: isMember
+      ? {
+          "@type": "Organization",
+          name: "Malaysian Bar",
+          url: MALAYSIAN_BAR_URL,
+        }
+      : undefined,
     alumniOf: alumniOf.length > 0 ? alumniOf : undefined,
     hasCredential: credentialNodes.length > 0 ? credentialNodes : undefined,
     knowsAbout: knowsAbout.length > 0 ? knowsAbout : undefined,
