@@ -20,7 +20,9 @@ COPY . .
 RUN bun run build
 
 # Stage 4: Production runtime
-FROM node:22-alpine AS runner
+# Pinned: astro 7 needs node >= 22.23.4, and a floating tag can resolve to an
+# older cached image on the build host.
+FROM node:22.23.5-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 ENV ASTRO_TELEMETRY_DISABLED=1
