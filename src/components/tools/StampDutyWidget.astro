@@ -159,6 +159,7 @@ const buyerTypes = Object.entries(BUYER_TYPE_LABELS) as [BuyerType, string][];
 </div>
 
 <script>
+  import { trackCalculatorSubmit } from "@/lib/tools/analytics";
   import { formatRM, parseAmountInput } from "@/lib/tools/format";
   import { stampDutyWithExemption, type BuyerType, type CalcResult } from "@/lib/tools/stamp-duty";
 
@@ -270,6 +271,7 @@ const buyerTypes = Object.entries(BUYER_TYPE_LABELS) as [BuyerType, string][];
           renderTable("Loan Agreement Stamp Duty", res.loanPayable, res.standardLoan, res.exemptionApplied),
         );
       }
+      trackCalculatorSubmit("stamp-duty-calculator");
     };
 
     priceInput.addEventListener("input", update);

@@ -135,6 +135,7 @@ const initialTerm = calculateTerminationBenefit({ monthlyWages: 3_000, yearsOfSe
 </div>
 
 <script>
+  import { trackCalculatorSubmit } from "@/lib/tools/analytics";
   import {
     calculateNoticePeriod,
     calculateOvertime,
@@ -240,6 +241,7 @@ const initialTerm = calculateTerminationBenefit({ monthlyWages: 3_000, yearsOfSe
         : `Not eligible under ${term.statutoryClause}: requires at least 12 months of continuous service.`;
 
       warningEl.classList.toggle("hidden", !ot.exceedsOvertimeWageThreshold);
+      trackCalculatorSubmit("employment-act-calculator");
     };
 
     for (const el of [wagesInput, hoursInput, yearsInput, normalInput, restInput, phInput]) {

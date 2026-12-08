@@ -312,7 +312,7 @@ const roleLabels: Record<string, string> = {
             <div class="flex flex-wrap items-center gap-2 pt-2">
               {
                 phoneHref && lawyer.phone && (
-                  <a href={phoneHref} class={button({ variant: "outline", size: "sm" })}>
+                  <a href={phoneHref} data-contact-method="phone" class={button({ variant: "outline", size: "sm" })}>
                     <Icon name="Phone" class="size-4" />
                     {lawyer.phone}
                   </a>
@@ -320,7 +320,11 @@ const roleLabels: Record<string, string> = {
               }
               {
                 lawyer.email && (
-                  <a href={`mailto:${lawyer.email}`} class={button({ variant: "outline", size: "sm" })}>
+                  <a
+                    href={`mailto:${lawyer.email}`}
+                    data-contact-method="email"
+                    class={button({ variant: "outline", size: "sm" })}
+                  >
                     <Icon name="Mail" class="size-4" />
                     Email
                   </a>
@@ -332,6 +336,7 @@ const roleLabels: Record<string, string> = {
                     href={linkedinUrl}
                     target="_blank"
                     rel="noopener noreferrer"
+                    data-contact-method="linkedin"
                     class={button({ variant: "outline", size: "sm" })}
                   >
                     <Icon name="ExternalLink" class="size-4" />
@@ -696,3 +701,16 @@ const roleLabels: Record<string, string> = {
     </div>
   </div>
 </BaseLayout>
+
+<script>
+  import { pushDataLayerEvent } from "@/lib/auth-helpers";
+
+  // Analytics: zero PII. Only the contact method; never the number, address, URL or lawyer.
+  const METHODS = new Set(["phone", "email", "website", "linkedin"]);
+  document.querySelectorAll<HTMLAnchorElement>("a[data-contact-method]").forEach((link) => {
+    link.addEventListener("click", () => {
+      const method = link.dataset.contactMethod ?? "";
+      if (METHODS.has(method)) pushDataLayerEvent({ event: "lawyer_contact_click", method });
+    });
+  });
+</script>

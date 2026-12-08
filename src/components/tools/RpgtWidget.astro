@@ -126,6 +126,7 @@ const initial = calculateRpgt({
 </div>
 
 <script>
+  import { trackCalculatorSubmit } from "@/lib/tools/analytics";
   import { formatRM, parseAmountInput } from "@/lib/tools/format";
   import { calculateRpgt, type RpgtDisposerType } from "@/lib/tools/rpgt";
 
@@ -221,6 +222,7 @@ const initial = calculateRpgt({
         res.retentionPercent > 0
           ? `Under Section 21B of the RPGT Act 1976, the buyer's solicitor retains ${res.retentionPercent}% of the disposal consideration (${formatRM(res.retentionSum)}) and remits it to LHDN within 60 days. Any excess retention is refunded after LHDN's final assessment.`
           : "No Section 21B retention sum applies for an exempt disposal (file CKHT 3 with LHDN within 60 days of disposal to notify the exemption).";
+      trackCalculatorSubmit("rpgt-calculator");
     };
 
     sellInput.addEventListener("input", update);

@@ -119,6 +119,7 @@ const initial = purchaseCostEstimate({ price: 500_000, loanAmount: 450_000, buye
 </div>
 
 <script>
+  import { trackCalculatorSubmit } from "@/lib/tools/analytics";
   import { formatRM, parseAmountInput } from "@/lib/tools/format";
   import { purchaseCostEstimate } from "@/lib/tools/legal-fees";
   import { loanStampDuty, motStampDuty, type BuyerType, type CalcResult } from "@/lib/tools/stamp-duty";
@@ -224,6 +225,7 @@ const initial = purchaseCostEstimate({ price: 500_000, loanAmount: 450_000, buye
           "SRO 2023 applies to Peninsular Malaysia only. Sabah, Sarawak & Labuan follow separate state remuneration orders; consult a local conveyancing lawyer for a legal fee quote.";
         breakdownEl.appendChild(buildItemBlock("Stamp duty: Memorandum of Transfer", mot, false));
         if (loanDuty) breakdownEl.appendChild(buildItemBlock("Stamp duty: loan agreement", loanDuty, false));
+        trackCalculatorSubmit("legal-fees-calculator");
         return;
       }
 
@@ -234,6 +236,7 @@ const initial = purchaseCostEstimate({ price: 500_000, loanAmount: 450_000, buye
       for (const item of est.items) {
         breakdownEl.appendChild(buildItemBlock(item.label, item.result, item.isCeiling));
       }
+      trackCalculatorSubmit("legal-fees-calculator");
     };
 
     priceInput.addEventListener("input", update);
