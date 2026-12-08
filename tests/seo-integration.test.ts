@@ -49,9 +49,9 @@ describe("Cross-branch SEO integration invariants", () => {
     else delete process.env.NEXT_PUBLIC_APP_URL;
   });
 
-  test("all 15 /ms/** pages pass lang='ms-MY' and hreflang onto BaseLayout without duplicate head tags", () => {
+  test("all 19 /ms/** pages pass lang='ms-MY' and hreflang onto BaseLayout without duplicate head tags", () => {
     const msPages = walkAstroPages(join(ROOT, "src/pages/ms"));
-    expect(msPages).toHaveLength(15);
+    expect(msPages).toHaveLength(19);
 
     for (const file of msPages) {
       const rel = relative(ROOT, file);

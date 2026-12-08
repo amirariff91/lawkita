@@ -1,0 +1,403 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Icon from "@/components/Icon.astro";
+import {
+  MS_STATES,
+  MS_UI,
+  buildHreflangAlternates,
+  buildMsCalculatorSchema,
+  formatMsIsoDate,
+  getMsCalculatorByMsSlug,
+} from "@/lib/i18n/ms";
+import { MS_EA_NOTICE_TIERS, msLegalBasis, msSourceLabel, msStatutoryClause } from "@/lib/i18n/ms-tools";
+import {
+  EA_METADATA,
+  calculateNoticePeriod,
+  calculateOvertime,
+  calculateTerminationBenefit,
+} from "@/lib/tools/employment-act";
+import { formatRM } from "@/lib/tools/format";
+import { VERIFIED_ON } from "@/lib/tools/rates";
+import { badge, card, input, label } from "@/lib/ui";
+import MsBreadcrumbs from "../_components/MsBreadcrumbs.astro";
+import MsFaqSection from "../_components/MsFaqSection.astro";
+import MsHead from "../_components/MsHead.astro";
+import MsLocaleNav from "../_components/MsLocaleNav.astro";
+
+const calc = getMsCalculatorByMsSlug("akta-kerja")!;
+const initialOt = calculateOvertime({
+  monthlyWages: 3_000,
+  normalHoursPerDay: 8,
+  normalDayHours: 10,
+  restDayHours: 4,
+  publicHolidayHours: 0,
+});
+const initialNotice = calculateNoticePeriod(3);
+const initialTerm = calculateTerminationBenefit({ monthlyWages: 3_000, yearsOfService: 3 });
+---
+
+<BaseLayout
+  title={calc.metaTitle}
+  description={calc.description}
+  canonical={calc.msPath}
+  lang="ms-MY"
+  hreflang={buildHreflangAlternates(calc.enPath, calc.msPath)}
+>
+  <Fragment slot="head">
+    <MsHead jsonLd={buildMsCalculatorSchema(calc)} />
+  </Fragment>
+
+  <MsLocaleNav currentPath={calc.msPath} enPath={calc.enPath} />
+
+  <div class="container mx-auto max-w-5xl px-4 py-8">
+    <MsBreadcrumbs
+      items={[
+        { label: "Kalkulator", href: "/ms/kalkulator" },
+        { label: "Kalkulator Akta Kerja 1955", href: calc.msPath },
+      ]}
+    />
+
+    <header class="max-w-3xl">
+      <span class={badge("secondary")}>
+        Pekerjaan &amp; Buruh · Kadar terakhir disahkan: {formatMsIsoDate(VERIFIED_ON)}
+      </span>
+      <h1 class="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">{calc.name}</h1>
+      <p class="mt-3 rounded-xl border bg-muted/40 p-4 text-sm leading-relaxed text-foreground">
+        {calc.directAnswer}
+      </p>
+    </header>
+
+    <section
+      class="mt-8 grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      aria-label="Kalkulator Akta Kerja 1955"
+      data-widget="ms-employment-act"
+    >
+      <div class={`${card} p-5`}>
+        <h2 class="mb-4 text-lg font-semibold">Butiran pekerjaan</h2>
+        <form class="space-y-4" aria-label="Input kalkulator Akta Kerja 1955">
+          <div class="space-y-1.5">
+            <label for="ms-ea-wages" class={label}>Gaji kasar bulanan (RM)</label>
+            <input
+              id="ms-ea-wages"
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
+              value="3,000"
+              class={`${input} tabular-nums`}
+            />
+            <p class="text-xs text-muted-foreground">
+              Perlindungan bayaran kerja lebih masa dan faedah penamatan berkanun terpakai secara automatik kepada pekerja
+              bergaji RM4,000 sebulan atau kurang (dan pekerja manual tanpa mengira gaji).
+            </p>
+          </div>
+
+          <div class="grid gap-3 sm:grid-cols-2">
+            <div class="space-y-1.5">
+              <label for="ms-ea-hours" class={label}>Jam kerja biasa sehari</label>
+              <input id="ms-ea-hours" type="number" min="1" max="12" step="0.5" value="8" class={`${input} tabular-nums`} />
+            </div>
+            <div class="space-y-1.5">
+              <label for="ms-ea-years" class={label}>Tempoh perkhidmatan (tahun)</label>
+              <input id="ms-ea-years" type="number" min="0" max="60" step="0.25" value="3" class={`${input} tabular-nums`} />
+            </div>
+          </div>
+
+          <fieldset class="space-y-3 rounded-lg border p-3.5">
+            <legend class="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Jam kerja lebih masa
+            </legend>
+            <div class="grid gap-3 sm:grid-cols-3">
+              <div class="space-y-1">
+                <label for="ms-ea-ot-normal" class="text-xs font-medium">Hari biasa (1.5x)</label>
+                <input id="ms-ea-ot-normal" type="number" min="0" max="200" step="0.5" value="10" class={`${input} tabular-nums`} />
+              </div>
+              <div class="space-y-1">
+                <label for="ms-ea-ot-rest" class="text-xs font-medium">Hari rehat (2.0x)</label>
+                <input id="ms-ea-ot-rest" type="number" min="0" max="200" step="0.5" value="4" class={`${input} tabular-nums`} />
+              </div>
+              <div class="space-y-1">
+                <label for="ms-ea-ot-ph" class="text-xs font-medium">Hari kelepasan am (3.0x)</label>
+                <input id="ms-ea-ot-ph" type="number" min="0" max="200" step="0.5" value="0" class={`${input} tabular-nums`} />
+              </div>
+            </div>
+          </fieldset>
+        </form>
+      </div>
+
+      <div class={`${card} space-y-5 p-5`} aria-live="polite">
+        <div class="grid gap-3 border-b pb-4 sm:grid-cols-3">
+          <div>
+            <p class="text-xs text-muted-foreground">Jumlah Bayaran Lebih Masa</p>
+            <p class="mt-0.5 text-2xl font-bold tabular-nums" data-field="ot-total">{formatRM(initialOt.totalOvertimePay)}</p>
+          </div>
+          <div>
+            <p class="text-xs text-muted-foreground">Notis Berkanun (s.12)</p>
+            <p class="mt-0.5 text-2xl font-bold tabular-nums" data-field="notice-weeks">{initialNotice.minimumWeeks} minggu</p>
+          </div>
+          <div>
+            <p class="text-xs text-muted-foreground">Faedah Penamatan</p>
+            <p class="mt-0.5 text-2xl font-bold tabular-nums" data-field="term-total">{formatRM(initialTerm.totalBenefit)}</p>
+          </div>
+        </div>
+
+        <div class="space-y-3 text-sm">
+          <div class="space-y-1.5 rounded-md border p-3.5">
+            <h3 class="font-semibold">1. Pecahan Bayaran Lebih Masa (s.60I / s.60A / s.60 / s.60D)</h3>
+            <p class="text-xs text-muted-foreground" data-field="orp-hrp">
+              ORP (Gaji ÷ 26): {formatRM(initialOt.orp)}/hari · HRP (ORP ÷ {initialOt.normalHoursPerDay} jam): {formatRM(initialOt.hrp)}/jam
+            </p>
+            <ul class="mt-1.5 space-y-1 text-xs" data-field="ot-lines">
+              <li class="flex justify-between">
+                <span>Kerja lebih masa hari biasa (1.5× HRP)</span>
+                <span class="font-medium tabular-nums">{formatRM(initialOt.normalDayPay)}</span>
+              </li>
+              <li class="flex justify-between">
+                <span>Kerja lebih masa hari rehat melebihi jam kerja biasa (2.0× HRP)</span>
+                <span class="font-medium tabular-nums">{formatRM(initialOt.restDayPay)}</span>
+              </li>
+              <li class="flex justify-between">
+                <span>Kerja lebih masa hari kelepasan am melebihi jam kerja biasa (3.0× HRP)</span>
+                <span class="font-medium tabular-nums">{formatRM(initialOt.publicHolidayPay)}</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="space-y-1 rounded-md border p-3.5">
+            <h3 class="font-semibold">2. Tempoh Notis Minimum Berkanun (s.12(2))</h3>
+            <p class="text-xs text-muted-foreground" data-field="notice-detail">
+              {initialNotice.minimumWeeks} minggu ({MS_EA_NOTICE_TIERS[initialNotice.minimumWeeks]};{" "}
+              {msStatutoryClause(initialNotice.statutoryClause)}). Tempoh notis kontraktual mestilah sama panjang bagi
+              majikan dan pekerja.
+            </p>
+          </div>
+
+          <div class="space-y-1 rounded-md border p-3.5">
+            <h3 class="font-semibold">3. Faedah Penamatan &amp; Pemberhentian Sementara (Peraturan-Peraturan 1980)</h3>
+            <p class="text-xs text-muted-foreground" data-field="term-detail">
+              {initialTerm.daysPerYear} hari/tahun × {initialTerm.totalEntitlementDays} hari keseluruhan pada kadar gaji
+              harian sebenar {formatRM(initialTerm.trueDailyWage)} (gaji tahunan ÷ 365) = {formatRM(initialTerm.totalBenefit)}.
+            </p>
+          </div>
+
+          <p class="hidden rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900" data-field="threshold-warning">
+            Notis: Gaji bulanan melebihi RM4,000. Di bawah Jadual Pertama Akta Kerja 1955 (sebagaimana dipinda pada 2023),
+            bayaran kerja lebih masa berkanun dan faedah penamatan 1980 meliputi secara automatik pekerja bergaji ≤ RM4,000
+            sebulan atau pekerja manual. Pekerja bukan manual yang bergaji lebih tinggi hendaklah menyemak kontrak pekerjaan
+            mereka.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class={`${card} mt-10 bg-muted/30 p-6`}>
+      <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h2 class="text-base font-semibold">
+            Berdepan masalah gaji lebih masa yang tidak dibayar, pemberhentian pekerja atau pembuangan kerja tanpa alasan yang
+            adil?
+          </h2>
+          <p class="mt-1 text-sm text-muted-foreground">
+            Dapatkan nasihat peguam pekerjaan yang berdaftar dengan Majlis Peguam Malaysia berkenaan tuntutan pembuangan kerja
+            tanpa sebab atau alasan yang adil di bawah s.20 Akta Perhubungan Perusahaan 1967 (tempoh pemfailan 60 hari) atau
+            pertikaian di Mahkamah Buruh.
+          </p>
+        </div>
+        <a
+          href="/ms/peguam/bidang/employment-law"
+          class="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+        >
+          Cari Peguam Pekerjaan &amp; Buruh
+          <Icon name="ArrowRight" class="size-4" />
+        </a>
+      </div>
+      <div class="mt-4 flex flex-wrap gap-2 border-t pt-4">
+        {
+          MS_STATES.slice(0, 6).map((st) => (
+            <a
+              href={`/ms/peguam/lokasi/${st.slug}`}
+              class="rounded-md border bg-background px-3 py-1.5 text-xs font-medium hover:border-primary hover:text-primary"
+            >
+              Peguam di {st.msName}
+            </a>
+          ))
+        }
+      </div>
+    </section>
+
+    <section class="mt-10 space-y-4" aria-labelledby="ms-ea-how-heading">
+      <h2 id="ms-ea-how-heading" class="text-2xl font-bold tracking-tight">Cara Angka Ini Dikira</h2>
+      <div class="grid gap-4 md:grid-cols-2">
+        <div class="overflow-x-auto rounded-md border">
+          <table class="w-full text-sm">
+            <thead class="bg-muted/50">
+              <tr class="text-left">
+                <th class="px-3 py-2 font-medium">Kategori kerja lebih masa</th>
+                <th class="px-3 py-2 font-medium">Kadar berkanun</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="border-t"><td class="px-3 py-2">Hari kerja biasa (s.60A(3))</td><td class="px-3 py-2 tabular-nums">1.5× HRP</td></tr>
+              <tr class="border-t"><td class="px-3 py-2">Hari rehat melebihi jam kerja biasa (s.60(3)(c))</td><td class="px-3 py-2 tabular-nums">2.0× HRP</td></tr>
+              <tr class="border-t"><td class="px-3 py-2">Hari kelepasan am melebihi jam kerja biasa (s.60D(3)(aa))</td><td class="px-3 py-2 tabular-nums">3.0× HRP</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="overflow-x-auto rounded-md border">
+          <table class="w-full text-sm">
+            <thead class="bg-muted/50">
+              <tr class="text-left">
+                <th class="px-3 py-2 font-medium">Tempoh perkhidmatan</th>
+                <th class="px-3 py-2 font-medium">Notis (s.12)</th>
+                <th class="px-3 py-2 font-medium">Penamatan (Per. 6)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="border-t"><td class="px-3 py-2">Kurang daripada 12 bulan</td><td class="px-3 py-2">4 minggu</td><td class="px-3 py-2">Tidak layak</td></tr>
+              <tr class="border-t"><td class="px-3 py-2">1 hingga kurang daripada 2 tahun</td><td class="px-3 py-2">4 minggu</td><td class="px-3 py-2">10 hari / tahun</td></tr>
+              <tr class="border-t"><td class="px-3 py-2">2 hingga kurang daripada 5 tahun</td><td class="px-3 py-2">6 minggu</td><td class="px-3 py-2">15 hari / tahun</td></tr>
+              <tr class="border-t"><td class="px-3 py-2">5 tahun dan ke atas</td><td class="px-3 py-2">8 minggu</td><td class="px-3 py-2">20 hari / tahun</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <p class="text-xs text-muted-foreground">
+        Asas berkanun: {msLegalBasis(EA_METADATA.legalBasis)}. Terakhir disahkan pada {formatMsIsoDate(EA_METADATA.verifiedOn)}
+        berdasarkan{" "}
+        {
+          EA_METADATA.sources.map((src, i) => (
+            <>
+              {i > 0 && " dan "}
+              <a href={src.url} target="_blank" rel="noopener noreferrer" class="underline underline-offset-2">
+                {msSourceLabel(src.label)}
+              </a>
+            </>
+          ))
+        }
+        .
+      </p>
+    </section>
+
+    <MsFaqSection title="Soalan Lazim Akta Kerja 1955" faqs={calc.faqs} emitSchema={false} />
+
+    <aside class="mt-8 rounded-lg border bg-muted/40 p-4 text-xs leading-relaxed text-muted-foreground">
+      <strong>{MS_UI.calculatorGeneralNoticeLead}</strong> {MS_UI.calculatorGeneralNotice}
+    </aside>
+  </div>
+</BaseLayout>
+
+<script>
+  import { MS_EA_NOTICE_TIERS, msStatutoryClause } from "@/lib/i18n/ms-tools";
+  import {
+    calculateNoticePeriod,
+    calculateOvertime,
+    calculateTerminationBenefit,
+  } from "@/lib/tools/employment-act";
+  import { formatRM, parseAmountInput } from "@/lib/tools/format";
+
+  document.querySelectorAll<HTMLElement>('[data-widget="ms-employment-act"]').forEach((root) => {
+    const wagesInput = root.querySelector<HTMLInputElement>("#ms-ea-wages");
+    const hoursInput = root.querySelector<HTMLInputElement>("#ms-ea-hours");
+    const yearsInput = root.querySelector<HTMLInputElement>("#ms-ea-years");
+    const normalInput = root.querySelector<HTMLInputElement>("#ms-ea-ot-normal");
+    const restInput = root.querySelector<HTMLInputElement>("#ms-ea-ot-rest");
+    const phInput = root.querySelector<HTMLInputElement>("#ms-ea-ot-ph");
+
+    const otTotalEl = root.querySelector<HTMLElement>('[data-field="ot-total"]');
+    const noticeWeeksEl = root.querySelector<HTMLElement>('[data-field="notice-weeks"]');
+    const termTotalEl = root.querySelector<HTMLElement>('[data-field="term-total"]');
+    const orpHrpEl = root.querySelector<HTMLElement>('[data-field="orp-hrp"]');
+    const otLinesEl = root.querySelector<HTMLElement>('[data-field="ot-lines"]');
+    const noticeDetailEl = root.querySelector<HTMLElement>('[data-field="notice-detail"]');
+    const termDetailEl = root.querySelector<HTMLElement>('[data-field="term-detail"]');
+    const warningEl = root.querySelector<HTMLElement>('[data-field="threshold-warning"]');
+    const form = root.querySelector<HTMLFormElement>("form");
+
+    if (
+      !wagesInput ||
+      !hoursInput ||
+      !yearsInput ||
+      !normalInput ||
+      !restInput ||
+      !phInput ||
+      !otTotalEl ||
+      !noticeWeeksEl ||
+      !termTotalEl ||
+      !orpHrpEl ||
+      !otLinesEl ||
+      !noticeDetailEl ||
+      !termDetailEl ||
+      !warningEl
+    ) {
+      return;
+    }
+    form?.addEventListener("submit", (e) => e.preventDefault());
+
+    const update = () => {
+      const wages = parseAmountInput(wagesInput.value);
+      const normalHoursPerDay = Number(hoursInput.value);
+      const yearsOfService = Number(yearsInput.value);
+      const normalDayHours = Math.max(0, Number(normalInput.value) || 0);
+      const restDayHours = Math.max(0, Number(restInput.value) || 0);
+      const publicHolidayHours = Math.max(0, Number(phInput.value) || 0);
+
+      if (
+        wages === null ||
+        !Number.isFinite(normalHoursPerDay) ||
+        normalHoursPerDay <= 0 ||
+        normalHoursPerDay > 12 ||
+        !Number.isFinite(yearsOfService) ||
+        yearsOfService < 0
+      ) {
+        otTotalEl.textContent = "—";
+        noticeWeeksEl.textContent = "—";
+        termTotalEl.textContent = "—";
+        return;
+      }
+
+      const ot = calculateOvertime({
+        monthlyWages: wages,
+        normalHoursPerDay,
+        normalDayHours,
+        restDayHours,
+        publicHolidayHours,
+      });
+      const notice = calculateNoticePeriod(yearsOfService);
+      const term = calculateTerminationBenefit({ monthlyWages: wages, yearsOfService });
+
+      otTotalEl.textContent = formatRM(ot.totalOvertimePay);
+      noticeWeeksEl.textContent = `${notice.minimumWeeks} minggu`;
+      termTotalEl.textContent = term.eligible ? formatRM(term.totalBenefit) : "RM0 (kurang 12 bulan)";
+      orpHrpEl.textContent = `ORP (Gaji ÷ 26): ${formatRM(ot.orp)}/hari · HRP (ORP ÷ ${ot.normalHoursPerDay} jam): ${formatRM(ot.hrp)}/jam`;
+
+      otLinesEl.innerHTML = "";
+      for (const [text, amount] of [
+        [`Kerja lebih masa hari biasa (${normalDayHours} jam × 1.5× HRP)`, ot.normalDayPay],
+        [`Kerja lebih masa hari rehat (${restDayHours} jam × 2.0× HRP)`, ot.restDayPay],
+        [`Kerja lebih masa hari kelepasan am (${publicHolidayHours} jam × 3.0× HRP)`, ot.publicHolidayPay],
+      ] as const) {
+        const li = document.createElement("li");
+        li.className = "flex justify-between";
+        const span1 = document.createElement("span");
+        span1.textContent = text;
+        const span2 = document.createElement("span");
+        span2.className = "tabular-nums font-medium";
+        span2.textContent = formatRM(amount);
+        li.append(span1, span2);
+        otLinesEl.appendChild(li);
+      }
+
+      noticeDetailEl.textContent = `${notice.minimumWeeks} minggu (${MS_EA_NOTICE_TIERS[notice.minimumWeeks]}; ${msStatutoryClause(notice.statutoryClause)}). Tempoh notis kontraktual mestilah sama bagi kedua-dua pihak.`;
+      termDetailEl.textContent = term.eligible
+        ? `${term.daysPerYear} hari/tahun (${term.totalEntitlementDays} hari keseluruhan) pada kadar gaji harian sebenar ${formatRM(term.trueDailyWage)} (gaji tahunan ÷ 365) = ${formatRM(term.totalBenefit)} (${msStatutoryClause(term.statutoryClause)}).`
+        : `Tidak layak di bawah ${msStatutoryClause(term.statutoryClause)}: memerlukan sekurang-kurangnya 12 bulan perkhidmatan berterusan.`;
+
+      warningEl.classList.toggle("hidden", !ot.exceedsOvertimeWageThreshold);
+    };
+
+    for (const el of [wagesInput, hoursInput, yearsInput, normalInput, restInput, phInput]) {
+      el.addEventListener("input", update);
+    }
+  });
+</script>

@@ -101,6 +101,7 @@ export const TOOLS: ToolDefinition[] = [
       "Compute ORP/HRP overtime pay (1.5x/2x/3x), statutory notice periods under s.12, and termination or lay-off benefits under the 1980 Regulations.",
     practiceAreaSlug: "employment-law",
     practiceAreaLabel: "Employment Lawyers",
+    msPath: "/ms/kalkulator/akta-kerja",
   },
   {
     slug: "lad-calculator",
@@ -117,6 +118,7 @@ export const TOOLS: ToolDefinition[] = [
       "Calculate 10% per annum daily Liquidated Ascertained Damages (LAD) for late vacant possession and Schedule H common facilities under the HDA 1966.",
     practiceAreaSlug: "property-real-estate",
     practiceAreaLabel: "Property & Real Estate Lawyers",
+    msPath: "/ms/kalkulator/lad",
   },
   {
     slug: "rpgt-calculator",
@@ -133,6 +135,7 @@ export const TOOLS: ToolDefinition[] = [
       "Estimate Real Property Gains Tax under Schedule 5 (citizen/PR, Malaysian company, foreign seller) with Schedule 4 RM10,000/10% exemption and s.21B retention sum.",
     practiceAreaSlug: "conveyancing",
     practiceAreaLabel: "Conveyancing Lawyers",
+    msPath: "/ms/kalkulator/cukai-keuntungan-harta-tanah",
   },
   {
     slug: "estate-distribution-calculator",
@@ -149,6 +152,7 @@ export const TOOLS: ToolDefinition[] = [
       "Work out exact fractional and RM estate shares for non-Muslims dying without a will in Peninsular Malaysia and Sarawak under Distribution Act 1958 s.6.",
     practiceAreaSlug: "wills-estate",
     practiceAreaLabel: "Wills & Probate Lawyers",
+    msPath: "/ms/kalkulator/pembahagian-pusaka",
   },
 ];
 

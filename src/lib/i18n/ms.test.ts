@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { CREDENTIAL_HUBS } from "@/lib/constants/credentials";
 import { MALAYSIAN_STATES, getCityBySlug, getStateBySlug } from "@/lib/constants/locations";
 import { PRACTICE_AREAS } from "@/lib/constants/practice-areas";
@@ -151,17 +153,74 @@ describe("Bahasa Malaysia (ms-MY) i18n taxonomy & copy coverage", () => {
     }
   });
 
-  test("covers all 3 core calculators matching English tool paths within title/desc budgets", () => {
-    expect(MS_CALCULATORS).toHaveLength(3);
+  test("covers all 7 calculators matching English tool paths within title/desc budgets", () => {
+    expect(MS_CALCULATORS).toHaveLength(7);
+    expect(MS_CALCULATORS).toHaveLength(TOOLS.length);
     const toolPaths = new Set(TOOLS.map((t) => t.path));
 
     for (const calc of MS_CALCULATORS) {
       expect(toolPaths.has(calc.enPath)).toBe(true);
-      expect(calc.msPath.startsWith("/ms/kalkulator/")).toBe(true);
+      expect(calc.msPath).toBe(`/ms/kalkulator/${calc.msSlug}`);
       expect(calc.metaTitle.length).toBeLessThanOrEqual(MS_TITLE_BUDGET);
       expect(calc.description.length).toBeLessThanOrEqual(MS_DESCRIPTION_BUDGET);
       expect(calc.directAnswer.length).toBeGreaterThan(60);
       expect(calc.faqs.length).toBeGreaterThanOrEqual(4);
+    }
+  });
+
+  test("the four newer calculators pair with their English tools on the agreed BM slugs", () => {
+    const expected: [string, string][] = [
+      ["/tools/employment-act-calculator", "/ms/kalkulator/akta-kerja"],
+      ["/tools/lad-calculator", "/ms/kalkulator/lad"],
+      ["/tools/rpgt-calculator", "/ms/kalkulator/cukai-keuntungan-harta-tanah"],
+      ["/tools/estate-distribution-calculator", "/ms/kalkulator/pembahagian-pusaka"],
+    ];
+    for (const [enPath, msPath] of expected) {
+      expect(MS_CALCULATORS.find((c) => c.enPath === enPath)?.msPath).toBe(msPath);
+    }
+  });
+
+  test("every English tool declares the same BM path as its MS_CALCULATORS entry (EN side of hreflang)", () => {
+    for (const tool of TOOLS) {
+      const calc = MS_CALCULATORS.find((c) => c.enPath === tool.path);
+      expect(calc, `${tool.path} has no BM calculator`).toBeDefined();
+      expect(tool.msPath).toBe(calc!.msPath);
+      expect(calc!.enSlug).toBe(tool.slug);
+    }
+  });
+
+  test("each BM calculator page renders its result from the same calculation module as its English widget", () => {
+    const root = join(import.meta.dir, "..", "..", "..");
+    const pairs: { msSlug: string; widget: string; module: string; fn?: string }[] = [
+      { msSlug: "duti-setem", widget: "StampDutyWidget", module: "@/lib/tools/stamp-duty" },
+      { msSlug: "yuran-guaman", widget: "LegalFeesWidget", module: "@/lib/tools/legal-fees", fn: "purchaseCostEstimate" },
+      { msSlug: "duti-setem-sewa", widget: "TenancyStampDutyWidget", module: "@/lib/tools/stamp-duty", fn: "tenancyStampDuty" },
+      { msSlug: "akta-kerja", widget: "EmploymentActWidget", module: "@/lib/tools/employment-act", fn: "calculateOvertime" },
+      { msSlug: "lad", widget: "LadWidget", module: "@/lib/tools/lad", fn: "calculateLad" },
+      { msSlug: "cukai-keuntungan-harta-tanah", widget: "RpgtWidget", module: "@/lib/tools/rpgt", fn: "calculateRpgt" },
+      {
+        msSlug: "pembahagian-pusaka",
+        widget: "EstateDistributionWidget",
+        module: "@/lib/tools/estate-distribution",
+        fn: "calculateEstateDistribution",
+      },
+    ];
+    expect(pairs).toHaveLength(MS_CALCULATORS.length);
+
+    for (const pair of pairs) {
+      const page = readFileSync(join(root, "src/pages/ms/kalkulator", `${pair.msSlug}.astro`), "utf8");
+      const widget = readFileSync(join(root, "src/components/tools", `${pair.widget}.astro`), "utf8");
+      const [, frontmatter = "", template = ""] = page.split("---");
+      const script = /<script>([\s\S]*?)<\/script>/.exec(template)?.[1] ?? "";
+
+      expect(widget).toContain(`from "${pair.module}"`);
+      expect(frontmatter, `${pair.msSlug} server render`).toContain(`from "${pair.module}"`);
+      expect(script, `${pair.msSlug} client script`).toContain(`from "${pair.module}"`);
+      if (pair.fn) {
+        expect(widget).toContain(`${pair.fn}(`);
+        expect(frontmatter).toContain(`${pair.fn}(`);
+        expect(script).toContain(`${pair.fn}(`);
+      }
     }
   });
 
@@ -216,8 +275,8 @@ describe("Reciprocal hreflang & static BM hub path integrity", () => {
     delete process.env.NEXT_PUBLIC_APP_URL;
     try {
       const paths = getMsStaticHubPaths();
-      // 7 core + 3 calculators + 16 states + 30 cities + 20 L1 areas + 5 services + 80 service*state = 161
-      expect(paths).toHaveLength(161);
+      // 7 core + 7 calculators + 16 states + 30 cities + 20 L1 areas + 5 services + 80 service*state = 165
+      expect(paths).toHaveLength(165);
 
       const seenEn = new Set<string>();
       const seenMs = new Set<string>();
