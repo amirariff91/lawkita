@@ -1,5 +1,6 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
+import AzStrip from "@/components/AzStrip.astro";
 import Breadcrumbs from "@/components/Breadcrumbs.astro";
 import Icon from "@/components/Icon.astro";
 import JsonLd from "@/components/JsonLd.astro";
@@ -115,6 +116,8 @@ const hreflangAlternates =
           Newly admitted lawyers
         </a>
       </nav>
+
+      <AzStrip kind="lawyers" class="mt-4" />
     </header>
 
     <!-- Native HTML GET Filter Form (zero client framework) -->

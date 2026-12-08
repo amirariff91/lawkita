@@ -1,0 +1,45 @@
+---
+/**
+ * One row of A to Z links into `/lawyers/browse/[letter]` or
+ * `/firms/browse/[letter]`. The current letter is marked `aria-current="page"`.
+ */
+import {
+  BROWSE_LETTERS,
+  browseLetterLabel,
+  browseLetterPath,
+  type BrowseKind,
+  type BrowseLetter,
+} from "@/lib/directory/browse";
+
+interface Props {
+  kind: BrowseKind;
+  current?: BrowseLetter | null;
+  class?: string;
+}
+
+const { kind, current = null, class: className = "" } = Astro.props;
+const label = kind === "lawyers" ? "Browse lawyers by name, A to Z" : "Browse law firms by name, A to Z";
+---
+
+<nav aria-label={label} class={className}>
+  <p class="mb-1.5 text-xs font-medium text-muted-foreground">{label}</p>
+  <ul class="flex flex-wrap gap-1 text-sm">
+    {
+      BROWSE_LETTERS.map((letter) => (
+        <li>
+          <a
+            href={browseLetterPath(kind, letter)}
+            aria-current={letter === current ? "page" : undefined}
+            class={`inline-flex h-8 min-w-8 items-center justify-center rounded-md border px-1.5 font-medium tabular-nums transition-colors ${
+              letter === current
+                ? "border-primary bg-primary text-primary-foreground"
+                : "text-primary hover:bg-secondary"
+            }`}
+          >
+            {browseLetterLabel(letter)}
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</nav>

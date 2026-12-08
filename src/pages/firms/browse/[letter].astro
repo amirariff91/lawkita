@@ -1,0 +1,12 @@
+---
+import BrowseLetterPage from "@/components/browse/BrowseLetterPage.astro";
+import { parseBrowseLetter } from "@/lib/directory/browse";
+
+const letter = parseBrowseLetter(Astro.params.letter);
+if (!letter) {
+  Astro.response.status = 404;
+  return Astro.rewrite("/404");
+}
+---
+
+<BrowseLetterPage kind="firms" letter={letter} />

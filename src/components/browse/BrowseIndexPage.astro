@@ -1,0 +1,84 @@
+---
+/**
+ * Shared view for /lawyers/browse and /firms/browse: the A to Z strip and the
+ * number of listed lawyers or firms under each letter. `noindex, follow`,
+ * self-canonical, never in the sitemap.
+ */
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import AzStrip from "@/components/AzStrip.astro";
+import Breadcrumbs, { type BreadcrumbItem } from "@/components/Breadcrumbs.astro";
+import { getFirmLetterCounts, getLawyerLetterCounts } from "@/lib/db/queries/browse";
+import {
+  BROWSE_LETTERS,
+  browseIndexPath,
+  browseLetterLabel,
+  browseLetterPath,
+  buildBrowseIndexDescription,
+  buildBrowseIndexTitle,
+  type BrowseKind,
+  type BrowseLetter,
+} from "@/lib/directory/browse";
+import { card, container } from "@/lib/ui";
+
+interface Props {
+  kind: BrowseKind;
+}
+
+const { kind } = Astro.props;
+const basePath = browseIndexPath(kind);
+
+let counts: Map<BrowseLetter, number> | null = null;
+try {
+  counts = kind === "lawyers" ? await getLawyerLetterCounts() : await getFirmLetterCounts();
+} catch (err) {
+  console.error(`browse ${basePath}: counts query failed`, err);
+}
+
+const title = buildBrowseIndexTitle(kind);
+const description = buildBrowseIndexDescription(kind);
+const nounOne = kind === "lawyers" ? "lawyer" : "law firm";
+const nounMany = kind === "lawyers" ? "lawyers" : "law firms";
+
+const crumbs: BreadcrumbItem[] = [
+  kind === "lawyers" ? { label: "Lawyers", href: "/lawyers" } : { label: "Law Firms", href: "/firms" },
+  { label: "A to Z", href: basePath },
+];
+---
+
+<BaseLayout title={title} description={description} canonical={basePath} noindex={true}>
+  <div class={`${container} py-8`}>
+    <Breadcrumbs items={crumbs} />
+
+    <header class="max-w-3xl">
+      <h1 class="text-3xl font-bold tracking-tight text-foreground">{title}</h1>
+      <p class="mt-3 text-base leading-relaxed text-muted-foreground">{description}</p>
+    </header>
+
+    <AzStrip kind={kind} class="mt-6" />
+
+    {
+      counts && (
+        <section class="mt-8">
+          <h2 class="mb-4 text-lg font-semibold text-foreground">
+            {kind === "lawyers" ? "Lawyers" : "Law firms"} listed under each letter
+          </h2>
+          <ul class={`${card} grid gap-x-6 gap-y-1 p-5 text-sm sm:grid-cols-3 lg:grid-cols-5`}>
+            {BROWSE_LETTERS.map((letter) => {
+              const n = counts.get(letter) ?? 0;
+              return (
+                <li class="flex items-baseline justify-between gap-3 py-1">
+                  <a href={browseLetterPath(kind, letter)} class="font-medium text-primary hover:underline">
+                    {browseLetterLabel(letter)}
+                  </a>
+                  <span class="text-muted-foreground tabular-nums">
+                    {n.toLocaleString("en-MY")} {n === 1 ? nounOne : nounMany}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )
+    }
+  </div>
+</BaseLayout>
