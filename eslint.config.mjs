@@ -179,7 +179,7 @@ const lawkitaPlugin = {
 
 export default [
   {
-    ignores: ["dist/**", ".astro/**", ".next/**", "legacy/**", "node_modules/**", "drizzle/**"],
+    ignores: ["dist/**", ".astro/**", "node_modules/**", "drizzle/**"],
   },
   ...tseslint.configs.recommended,
   ...astro.configs.recommended,
