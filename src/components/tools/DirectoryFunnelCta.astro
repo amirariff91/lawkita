@@ -1,0 +1,68 @@
+---
+import Icon from "@/components/Icon.astro";
+import { button, card } from "@/lib/ui";
+
+interface Props {
+  heading: string;
+  description: string;
+  practiceAreaSlug: string;
+  practiceAreaLabel: string;
+  showBankPanelCta?: boolean;
+}
+
+const { heading, description, practiceAreaSlug, practiceAreaLabel, showBankPanelCta = false } = Astro.props;
+
+const TOP_STATES = [
+  { name: "Kuala Lumpur", slug: "kuala-lumpur" },
+  { name: "Selangor", slug: "selangor" },
+  { name: "Penang", slug: "penang" },
+  { name: "Johor", slug: "johor" },
+  { name: "Perak", slug: "perak" },
+  { name: "Sabah", slug: "sabah" },
+  { name: "Sarawak", slug: "sarawak" },
+] as const;
+---
+
+<section aria-labelledby="directory-cta-heading" class={`${card} mt-8 p-6 bg-secondary/40`}>
+  <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+    <div class="space-y-1.5">
+      <h2 id="directory-cta-heading" class="text-lg font-semibold tracking-tight">{heading}</h2>
+      <p class="max-w-2xl text-sm text-muted-foreground">{description}</p>
+    </div>
+    <div class="flex flex-wrap gap-2 shrink-0">
+      <a href={`/lawyers/practice-area/${practiceAreaSlug}`} class={button({ variant: "default", size: "sm" })}>
+        Find {practiceAreaLabel}
+        <Icon name="ArrowRight" class="size-4" />
+      </a>
+      {
+        showBankPanelCta && (
+          <a href="/firms/bank-panel" class={button({ variant: "outline", size: "sm" })}>
+            Bank Panel Law Firms
+          </a>
+        )
+      }
+    </div>
+  </div>
+
+  <div class="mt-4 border-t pt-4">
+    <p class="text-xs font-medium text-muted-foreground mb-2">Browse lawyers by state:</p>
+    <div class="flex flex-wrap gap-2">
+      {
+        TOP_STATES.map((st) => (
+          <a
+            href={`/lawyers/practice-area/${practiceAreaSlug}/${st.slug}`}
+            class="inline-flex items-center rounded-md border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
+          >
+            {practiceAreaLabel} in {st.name}
+          </a>
+        ))
+      }
+      <a
+        href="/lawyers/location"
+        class="inline-flex items-center rounded-md border bg-background px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-accent"
+      >
+        All 16 States →
+      </a>
+    </div>
+  </div>
+</section>

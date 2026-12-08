@@ -1,0 +1,336 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Icon from "@/components/Icon.astro";
+import {
+  MS_STATES,
+  MS_UI,
+  buildHreflangAlternates,
+  buildMsCalculatorSchema,
+  formatMsBandLabel,
+  formatMsIsoDate,
+  formatMsPercentRateLabel,
+  getMsCalculatorByMsSlug,
+} from "@/lib/i18n/ms";
+import { formatRM } from "@/lib/tools/format";
+import { purchaseCostEstimate } from "@/lib/tools/legal-fees";
+import { SRO_LOAN, SRO_SALE_AND_PURCHASE, VERIFIED_ON } from "@/lib/tools/rates";
+import { badge, card, input, label, select } from "@/lib/ui";
+import MsBreadcrumbs from "../_components/MsBreadcrumbs.astro";
+import MsFaqSection from "../_components/MsFaqSection.astro";
+import MsHead from "../_components/MsHead.astro";
+import MsLocaleNav from "../_components/MsLocaleNav.astro";
+
+const calc = getMsCalculatorByMsSlug("yuran-guaman")!;
+const defaultPrice = 500_000;
+const defaultLoan = 450_000;
+const initial = purchaseCostEstimate({ price: defaultPrice, loanAmount: defaultLoan, buyer: "local" });
+
+const itemLabels: Record<string, string> = {
+  "spa-fee": "Yuran guaman: Perjanjian Jual Beli (SPA)",
+  "loan-fee": "Yuran guaman: Perjanjian Pinjaman",
+  "mot-duty": "Duti setem: Surat Cara Pindah Milik (MOT)",
+  "loan-duty": "Duti setem: Perjanjian Pinjaman",
+};
+---
+
+<BaseLayout
+  title={calc.metaTitle}
+  description={calc.description}
+  canonical={calc.msPath}
+  lang="ms-MY"
+  hreflang={buildHreflangAlternates(calc.enPath, calc.msPath)}
+>
+  <Fragment slot="head">
+    <MsHead jsonLd={buildMsCalculatorSchema(calc)} />
+  </Fragment>
+
+  <MsLocaleNav currentPath={calc.msPath} enPath={calc.enPath} />
+
+  <div class="container mx-auto max-w-5xl px-4 py-8">
+    <MsBreadcrumbs
+      items={[
+        { label: "Kalkulator", href: "/ms/kalkulator" },
+        { label: "Yuran Guaman SRO 2023", href: calc.msPath },
+      ]}
+    />
+
+    <header class="max-w-3xl">
+      <span class={badge("secondary")}>
+        Disahkan pada {formatMsIsoDate(VERIFIED_ON)} · SRO 2023 (Semenanjung Malaysia)
+      </span>
+      <h1 class="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">{calc.name}</h1>
+      <p class="mt-3 rounded-xl border bg-muted/40 p-4 text-sm leading-relaxed text-foreground">
+        {calc.directAnswer}
+      </p>
+    </header>
+
+    <section class="mt-8 grid gap-6 lg:grid-cols-12" aria-label="Kalkulator Yuran Guaman SRO 2023">
+      <div class={`${card} space-y-5 p-6 lg:col-span-5`}>
+        <div>
+          <label for="ms-lf-price" class={label}>Harga Hartanah / SPA (RM)</label>
+          <p class="mt-1 text-xs text-muted-foreground">
+            Digunakan untuk mengira skala yuran guaman SPA dan duti setem MOT.
+          </p>
+          <input
+            id="ms-lf-price"
+            type="text"
+            inputmode="decimal"
+            value="500,000"
+            class={`${input} mt-2`}
+            autocomplete="off"
+          />
+        </div>
+
+        <div>
+          <label for="ms-lf-loan" class={label}>Jumlah Pinjaman (RM)</label>
+          <p class="mt-1 text-xs text-muted-foreground">
+            Masukkan 0 jika pembelian tunai tanpa pinjaman.
+          </p>
+          <input
+            id="ms-lf-loan"
+            type="text"
+            inputmode="decimal"
+            value="450,000"
+            class={`${input} mt-2`}
+            autocomplete="off"
+          />
+        </div>
+
+        <div>
+          <label for="ms-lf-buyer" class={label}>Kategori Pembeli (untuk Duti Setem MOT)</label>
+          <select id="ms-lf-buyer" class={`${select} mt-2`}>
+            <option value="local" selected>
+              Warganegara Malaysia, PR atau Syarikat Malaysia
+            </option>
+            <option value="foreign-residential">Pembeli Warga Asing — Hartanah Kediaman (8%)</option>
+            <option value="foreign-non-residential">Pembeli Warga Asing — Bukan Kediaman (4%)</option>
+          </select>
+        </div>
+
+        <p id="ms-lf-error" class="hidden rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive" role="alert"></p>
+      </div>
+
+      <div class={`${card} p-6 lg:col-span-7`} aria-live="polite">
+        <div class="grid gap-4 sm:grid-cols-3">
+          <div class="rounded-lg border bg-muted/30 p-4">
+            <p class="text-xs text-muted-foreground">Jumlah Yuran Guaman</p>
+            <p id="ms-lf-fees-total" class="mt-1 text-xl font-bold text-foreground">
+              {formatRM(initial.legalFees)}
+            </p>
+          </div>
+          <div class="rounded-lg border bg-muted/30 p-4">
+            <p class="text-xs text-muted-foreground">Jumlah Duti Setem</p>
+            <p id="ms-lf-duty-total" class="mt-1 text-xl font-bold text-foreground">
+              {formatRM(initial.stampDuty)}
+            </p>
+          </div>
+          <div class="rounded-lg border border-primary/30 bg-primary/5 p-4">
+            <p class="text-xs font-medium text-primary">Anggaran Keseluruhan</p>
+            <p id="ms-lf-grand-total" class="mt-1 text-xl font-bold text-primary">
+              {formatRM(initial.total)}
+            </p>
+          </div>
+        </div>
+
+        <div class="mt-6">
+          <h2 class="text-sm font-semibold text-foreground">Ringkasan Komponen Kos</h2>
+          <div class="mt-2 overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="border-b text-muted-foreground">
+                <tr>
+                  <th class="py-2 pr-3 font-medium">Komponen</th>
+                  <th class="py-2 text-right font-medium">Anggaran (RM)</th>
+                </tr>
+              </thead>
+              <tbody id="ms-lf-items" class="divide-y">
+                {
+                  initial.items.map((item) => (
+                    <tr>
+                      <td class="py-2.5 pr-3">{itemLabels[item.key] ?? item.label}</td>
+                      <td class="py-2.5 text-right font-medium">
+                        {item.isCeiling ? `Sehingga ${formatRM(item.result.total)}` : formatRM(item.result.total)}
+                      </td>
+                    </tr>
+                  ))
+                }
+              </tbody>
+            </table>
+          </div>
+          <p id="ms-lf-negotiable-note" class="mt-3 hidden text-xs text-muted-foreground">
+            Nota: Bahagian nilai melebihi RM7,500,000 adalah boleh dirunding sehingga siling 1% di bawah SRO 2023.
+          </p>
+          <p class="mt-3 text-xs text-muted-foreground">
+            Anggaran tidak termasuk Cukai Perkhidmatan (SST) atas yuran guaman, bayaran carian hakmilik, pendaftaran Pejabat Tanah, dan perbelanjaan luar jangka (disbursements).
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="mt-10 grid gap-6 md:grid-cols-2">
+      <div class={`${card} p-5`}>
+        <h2 class="text-base font-semibold">Jadual Skala Yuran Guaman SRO 2023</h2>
+        <p class="mt-1 text-xs text-muted-foreground">
+          {SRO_SALE_AND_PURCHASE.legalBasis} · Berkuat kuasa {formatMsIsoDate(SRO_SALE_AND_PURCHASE.effectiveFrom)}
+        </p>
+        <div class="mt-3 overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="border-b text-muted-foreground">
+              <tr>
+                <th class="py-2 pr-3 font-medium">Jalur Harga / Pinjaman</th>
+                <th class="py-2 text-right font-medium">Kadar Skala</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y">
+              {
+                SRO_SALE_AND_PURCHASE.bands.map((band, idx) => {
+                  const prev = idx === 0 ? 0 : (SRO_SALE_AND_PURCHASE.bands[idx - 1]?.upTo ?? 0);
+                  return (
+                    <tr>
+                      <td class="py-2 pr-3">{formatMsBandLabel(prev, band.upTo, idx === 0)}</td>
+                      <td class="py-2 text-right font-medium">
+                        {formatMsPercentRateLabel(band.percent, band.negotiable)}
+                      </td>
+                    </tr>
+                  );
+                })
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="mt-2.5 text-xs text-muted-foreground">
+          Yuran minimum berkanun: {formatRM(SRO_SALE_AND_PURCHASE.minimumFee)} bagi SPA dan {formatRM(SRO_LOAN.minimumFee)} bagi perjanjian pinjaman.
+        </p>
+      </div>
+
+      <div class={`${card} space-y-3 p-5`}>
+        <h2 class="text-base font-semibold">Skop &amp; Rujukan Rasmi</h2>
+        <p class="text-xs leading-relaxed text-muted-foreground">
+          Jadual Pertama (SPA) dan Jadual Ketiga (Perjanjian Pinjaman) di bawah Perintah Saraan Peguamcara 2023
+          terpakai bagi hartanah di <strong>Semenanjung Malaysia</strong> sahaja. Urusan di Sabah dan Sarawak tertakluk kepada jadual yuran negeri masing-masing.
+        </p>
+        <ul class="space-y-1.5 text-xs text-muted-foreground">
+          {
+            SRO_SALE_AND_PURCHASE.crossCheck.map((ref) => (
+              <li>
+                <a href={ref.url} target="_blank" rel="noopener noreferrer" class="text-primary hover:underline">
+                  {ref.label}
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+    </section>
+
+    <section class={`${card} mt-10 bg-muted/30 p-6`}>
+      <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <h2 class="text-base font-semibold">Cari Peguam Hartanah &amp; Pemindahmilikan</h2>
+          <p class="mt-1 text-sm text-muted-foreground">
+            Layari peguam pemindahmilikan berdaftar dan firma guaman di negeri anda untuk sebut harga penuh SPA dan pinjaman.
+          </p>
+        </div>
+        <a
+          href="/ms/peguam/bidang/property-real-estate"
+          class="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+        >
+          Cari Peguam Hartanah
+          <Icon name="ArrowRight" class="size-4" />
+        </a>
+      </div>
+      <div class="mt-4 flex flex-wrap gap-2">
+        {
+          MS_STATES.slice(0, 6).map((st) => (
+            <a
+              href={`/ms/peguam/lokasi/${st.slug}`}
+              class="rounded-md border bg-background px-3 py-1 text-xs font-medium hover:border-primary hover:text-primary"
+            >
+              Peguam di {st.msName}
+            </a>
+          ))
+        }
+      </div>
+    </section>
+
+    <MsFaqSection title="Soalan Lazim Yuran Guaman SRO 2023" faqs={calc.faqs} emitSchema={false} />
+
+    <p class="mt-8 text-xs leading-relaxed text-muted-foreground">{MS_UI.calculatorDisclaimer}</p>
+  </div>
+</BaseLayout>
+
+<script>
+  import { formatRM, parseAmountInput } from "@/lib/tools/format";
+  import { purchaseCostEstimate } from "@/lib/tools/legal-fees";
+  import type { BuyerType } from "@/lib/tools/stamp-duty";
+
+  const priceInput = document.getElementById("ms-lf-price") as HTMLInputElement | null;
+  const loanInput = document.getElementById("ms-lf-loan") as HTMLInputElement | null;
+  const buyerSelect = document.getElementById("ms-lf-buyer") as HTMLSelectElement | null;
+  const errorBox = document.getElementById("ms-lf-error");
+  const feesTotalEl = document.getElementById("ms-lf-fees-total");
+  const dutyTotalEl = document.getElementById("ms-lf-duty-total");
+  const grandTotalEl = document.getElementById("ms-lf-grand-total");
+  const itemsEl = document.getElementById("ms-lf-items");
+  const negotiableNoteEl = document.getElementById("ms-lf-negotiable-note");
+
+  const LABELS: Record<string, string> = {
+    "spa-fee": "Yuran guaman: Perjanjian Jual Beli (SPA)",
+    "loan-fee": "Yuran guaman: Perjanjian Pinjaman",
+    "mot-duty": "Duti setem: Surat Cara Pindah Milik (MOT)",
+    "loan-duty": "Duti setem: Perjanjian Pinjaman",
+  };
+
+  function parseOptionalZero(raw: string): number | null {
+    const trimmed = raw.trim().toLowerCase().replace(/^rm/, "").replace(/[\s,]/g, "");
+    if (trimmed === "" || trimmed === "0" || trimmed === "0.00") return 0;
+    return parseAmountInput(raw);
+  }
+
+  function render() {
+    if (!priceInput || !loanInput || !buyerSelect) return;
+    const price = parseAmountInput(priceInput.value);
+    const loan = parseOptionalZero(loanInput.value);
+    const buyer = buyerSelect.value as BuyerType;
+
+    if (price === null || loan === null) {
+      if (errorBox) {
+        errorBox.textContent = "Sila masukkan harga hartanah dan jumlah pinjaman yang sah.";
+        errorBox.classList.remove("hidden");
+      }
+      return;
+    }
+
+    errorBox?.classList.add("hidden");
+    const est = purchaseCostEstimate({ price, loanAmount: loan, buyer });
+    const hasCeiling = est.items.some((i) => i.isCeiling);
+
+    if (feesTotalEl) feesTotalEl.textContent = formatRM(est.legalFees);
+    if (dutyTotalEl) dutyTotalEl.textContent = formatRM(est.stampDuty);
+    if (grandTotalEl) grandTotalEl.textContent = formatRM(est.total);
+
+    if (itemsEl) {
+      itemsEl.replaceChildren();
+      for (const item of est.items) {
+        const tr = document.createElement("tr");
+        const tdLabel = document.createElement("td");
+        tdLabel.className = "py-2.5 pr-3";
+        tdLabel.textContent = LABELS[item.key] ?? item.label;
+
+        const tdAmount = document.createElement("td");
+        tdAmount.className = "py-2.5 text-right font-medium";
+        tdAmount.textContent = item.isCeiling
+          ? `Sehingga ${formatRM(item.result.total)}`
+          : formatRM(item.result.total);
+
+        tr.append(tdLabel, tdAmount);
+        itemsEl.append(tr);
+      }
+    }
+
+    negotiableNoteEl?.classList.toggle("hidden", !hasCeiling);
+  }
+
+  priceInput?.addEventListener("input", render);
+  loanInput?.addEventListener("input", render);
+  buyerSelect?.addEventListener("change", render);
+</script>

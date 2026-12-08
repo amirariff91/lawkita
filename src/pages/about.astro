@@ -1,0 +1,209 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Breadcrumbs from "@/components/Breadcrumbs.astro";
+import Icon from "@/components/Icon.astro";
+import JsonLd from "@/components/JsonLd.astro";
+import { button, card } from "@/lib/ui";
+import { absoluteUrl } from "@/lib/env";
+import { getHomepageStats, type HomepageStats } from "@/lib/db/queries/lawyers";
+import { MALAYSIAN_STATES } from "@/lib/constants/locations";
+import { buildStaticPageSchema } from "@/lib/directory/helpers";
+
+const EMPTY_STATS: HomepageStats = {
+  lawyerCount: 0,
+  firmCount: 0,
+  activeFirmCount: 0,
+  stateCount: MALAYSIAN_STATES.length,
+  practiceAreaCount: 0,
+  newlyAdmittedCount: 0,
+};
+
+const stats = await getHomepageStats().catch(() => EMPTY_STATS);
+
+const title = "About LawKita";
+const description =
+  "Learn about LawKita's mission to make Malaysian legal information transparent and accessible through a verified directory of Advocates & Solicitors, law firms, and free statutory calculators.";
+const canonicalPath = "/about";
+const pageSchema = buildStaticPageSchema({
+  type: "AboutPage",
+  name: title,
+  description,
+  url: absoluteUrl(canonicalPath),
+});
+
+const steps = [
+  {
+    icon: "Search" as const,
+    title: "Search",
+    description:
+      "Browse lawyers and law firms by state, city, practice area, credential appointment, language, or bank panel.",
+  },
+  {
+    icon: "Scale" as const,
+    title: "Compare Factual Records",
+    description:
+      "Review verified Bar admission dates, firm history, practice areas, languages, and public court case records without subjective pay-to-rank scores.",
+  },
+  {
+    icon: "MessageSquare" as const,
+    title: "Connect Directly",
+    description:
+      "Contact the lawyer or law firm directly using published office details or send an enquiry to a claimed profile.",
+  },
+];
+
+const values = [
+  {
+    icon: "ShieldCheck" as const,
+    title: "Neutral, Verified Data",
+    description:
+      "Directory records reflect publicly available Malaysian Bar Council information and official legal directories. We never publish win/loss records or unverified ratings.",
+  },
+  {
+    icon: "Users" as const,
+    title: "Public Accessibility",
+    description:
+      "Every search feature, lawyer profile, legal guide, and statutory calculator on LawKita is free for the Malaysian public to use.",
+  },
+  {
+    icon: "BookOpen" as const,
+    title: "Practical Malaysian Tools",
+    description:
+      "Our free stamp duty, SRO 2023 legal fee, tenancy, and statutory calculators cite official LHDN, AGC, and Malaysian Bar sources.",
+  },
+  {
+    icon: "Building2" as const,
+    title: "Supporting Legal Professionals",
+    description:
+      "Advocates & Solicitors can claim and verify their profiles to maintain accurate practice details and connect with prospective clients.",
+  },
+];
+---
+
+<BaseLayout title={title} description={description} canonical={canonicalPath}>
+  <JsonLd data={pageSchema} />
+
+  <div class="container mx-auto px-4 py-8">
+    <Breadcrumbs items={[{ label: "About Us", href: canonicalPath }]} />
+
+    <div class="mx-auto max-w-4xl space-y-12">
+      <header class="space-y-4 text-center">
+        <div class="mx-auto inline-flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+          <Icon name="Scale" class="size-7" />
+        </div>
+        <h1 class="text-h1 text-foreground">About LawKita</h1>
+        <p class="mx-auto max-w-2xl text-lg text-muted-foreground">
+          Making Malaysian legal discovery clearer, faster, and more transparent for the public and the legal profession.
+        </p>
+      </header>
+
+      <!-- Mission -->
+      <section class={`${card} space-y-4 p-6 md:p-8`} aria-labelledby="mission-heading">
+        <h2 id="mission-heading" class="text-h2 text-foreground">Our Mission</h2>
+        <p class="leading-relaxed text-muted-foreground">
+          LawKita bridges the gap between Malaysians seeking legal help and qualified Advocates &amp; Solicitors across all 16 states and federal territories. Finding a lawyer or checking whether a firm handles conveyancing, family law, employment disputes, or bank loan panels should not require navigating outdated PDFs or opaque forms.
+        </p>
+        <p class="leading-relaxed text-muted-foreground">
+          We present factual, neutral directory records alongside free Malaysian statutory calculators and plain-language legal references so visitors can make informed decisions before reaching out to a legal professional.
+        </p>
+      </section>
+
+      <!-- Live Directory Coverage -->
+      {
+        (stats.lawyerCount > 0 || stats.firmCount > 0) && (
+          <section class="rounded-xl bg-primary p-8 text-primary-foreground" aria-label="Directory coverage">
+            <dl class="grid grid-cols-2 gap-6 text-center md:grid-cols-4">
+              <div>
+                <dt class="text-xs font-medium uppercase tracking-wide text-primary-foreground/80">
+                  Listed Lawyers
+                </dt>
+                <dd class="nums-stat mt-1 text-3xl">
+                  {stats.lawyerCount.toLocaleString("en-MY")}
+                </dd>
+              </div>
+              <div>
+                <dt class="text-xs font-medium uppercase tracking-wide text-primary-foreground/80">
+                  Law Firms
+                </dt>
+                <dd class="nums-stat mt-1 text-3xl">
+                  {stats.firmCount.toLocaleString("en-MY")}
+                </dd>
+              </div>
+              <div>
+                <dt class="text-xs font-medium uppercase tracking-wide text-primary-foreground/80">
+                  States &amp; Territories
+                </dt>
+                <dd class="nums-stat mt-1 text-3xl">
+                  {stats.stateCount || MALAYSIAN_STATES.length}
+                </dd>
+              </div>
+              <div>
+                <dt class="text-xs font-medium uppercase tracking-wide text-primary-foreground/80">
+                  Practice Areas
+                </dt>
+                <dd class="nums-stat mt-1 text-3xl">
+                  {stats.practiceAreaCount}
+                </dd>
+              </div>
+            </dl>
+          </section>
+        )
+      }
+
+      <!-- How It Works -->
+      <section aria-labelledby="how-heading">
+        <h2 id="how-heading" class="text-h2 text-center text-foreground">How LawKita Works</h2>
+        <div class="mt-6 grid gap-5 md:grid-cols-3">
+          {
+            steps.map((step, index) => (
+              <div class={`${card} p-6 text-center`}>
+                <div class="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+                  <Icon name={step.icon} class="size-6" />
+                </div>
+                <p class="text-xs font-semibold uppercase tracking-wide text-primary">
+                  Step {index + 1}
+                </p>
+                <h3 class="mt-1 text-lg font-semibold text-foreground">{step.title}</h3>
+                <p class="mt-2 text-sm text-muted-foreground">{step.description}</p>
+              </div>
+            ))
+          }
+        </div>
+      </section>
+
+      <!-- Principles -->
+      <section aria-labelledby="principles-heading">
+        <h2 id="principles-heading" class="text-h2 text-center text-foreground">Our Principles</h2>
+        <div class="mt-6 grid gap-5 sm:grid-cols-2">
+          {
+            values.map((val) => (
+              <div class={`${card} p-6`}>
+                <div class="mb-3 inline-flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                  <Icon name={val.icon} class="size-5" />
+                </div>
+                <h3 class="text-base font-semibold text-foreground">{val.title}</h3>
+                <p class="mt-2 text-sm leading-relaxed text-muted-foreground">{val.description}</p>
+              </div>
+            ))
+          }
+        </div>
+      </section>
+
+      <!-- Explore CTA -->
+      <section class={`${card} bg-muted/30 p-8 text-center`}>
+        <h2 class="text-h2 text-foreground">Explore LawKita</h2>
+        <p class="mx-auto mt-2 max-w-xl text-sm text-muted-foreground">
+          Search the directory, calculate Malaysian property stamp duty and legal fees, or read our annual analysis of the Malaysian Bar.
+        </p>
+        <div class="mt-6 flex flex-wrap justify-center gap-3">
+          <a href="/lawyers" class={button()}>Find a Lawyer</a>
+          <a href="/firms" class={button({ variant: "outline" })}>Browse Law Firms</a>
+          <a href="/tools" class={button({ variant: "outline" })}>Legal Calculators</a>
+          <a href="/reports/malaysian-bar-2026" class={button({ variant: "ghost" })}>
+            Malaysian Bar Report 2026
+          </a>
+        </div>
+      </section>
+    </div>
+  </div>
+</BaseLayout>

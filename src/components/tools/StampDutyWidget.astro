@@ -1,0 +1,282 @@
+---
+import { formatRM } from "@/lib/tools/format";
+import { BUYER_TYPE_LABELS, stampDutyWithExemption, type BuyerType } from "@/lib/tools/stamp-duty";
+import { card, input as inputClass, label as labelClass, select as selectClass } from "@/lib/ui";
+
+const initial = stampDutyWithExemption({
+  price: 500_000,
+  loanAmount: 450_000,
+  buyer: "local",
+  firstTimeBuyer: false,
+});
+
+const buyerTypes = Object.entries(BUYER_TYPE_LABELS) as [BuyerType, string][];
+---
+
+<div class="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" data-widget="stamp-duty">
+  <div class={`${card} p-5`}>
+    <h2 class="text-lg font-semibold mb-4">Property &amp; financing details</h2>
+    <form class="space-y-4" data-form="stamp-duty" aria-label="Stamp duty and MOT inputs">
+      <div class="space-y-1.5">
+        <label for="sd-price" class={labelClass}>Property price or market value (RM)</label>
+        <input
+          id="sd-price"
+          name="price"
+          type="text"
+          inputmode="decimal"
+          autocomplete="off"
+          value="500,000"
+          placeholder="500,000"
+          class={`${inputClass} tabular-nums`}
+        />
+        <p class="text-xs text-muted-foreground">
+          Enter the purchase price or market valuation, whichever is higher. LHDN assesses duty on the higher figure.
+        </p>
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="sd-loan" class={labelClass}>
+          Loan amount (RM) <span class="font-normal text-muted-foreground">(optional)</span>
+        </label>
+        <input
+          id="sd-loan"
+          name="loan"
+          type="text"
+          inputmode="decimal"
+          autocomplete="off"
+          value="450,000"
+          placeholder="Leave blank for cash purchase"
+          class={`${inputClass} tabular-nums`}
+        />
+        <p class="text-xs text-muted-foreground">Leave blank or 0 for a cash purchase without financing.</p>
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="sd-buyer" class={labelClass}>Buyer category</label>
+        <select id="sd-buyer" name="buyer" class={selectClass}>
+          {
+            buyerTypes.map(([value, text]) => (
+              <option value={value} selected={value === "local"}>
+                {text}
+              </option>
+            ))
+          }
+        </select>
+      </div>
+
+      <div class="rounded-lg border bg-secondary/40 p-3">
+        <label class="flex items-start gap-2.5 text-sm cursor-pointer">
+          <input
+            id="sd-first-time"
+            name="firstTimeBuyer"
+            type="checkbox"
+            class="mt-0.5 size-4 rounded border-input accent-primary"
+          />
+          <span>
+            <span class="font-medium text-foreground">First-time Malaysian citizen homebuyer</span>
+            <span class="block text-xs text-muted-foreground">
+              Applies 100% MOT &amp; loan stamp duty exemption for qualifying residential homes up to RM500,000 under
+              the applicable Stamp Duty (Exemption) Order.
+            </span>
+          </span>
+        </label>
+      </div>
+    </form>
+  </div>
+
+  <div class={`${card} p-5 space-y-5`} aria-live="polite" data-output="stamp-duty">
+    <div class="border-b pb-4">
+      <p class="text-xs uppercase tracking-wide text-muted-foreground">Estimated payable stamp duty</p>
+      <p class="mt-1 text-3xl font-bold tabular-nums text-foreground" data-field="total">
+        {formatRM(initial.totalPayable)}
+      </p>
+      <p class="mt-1 text-xs text-muted-foreground" data-field="exemption-note">
+        {initial.exemptionReason}
+      </p>
+    </div>
+
+    <div class="space-y-4" data-field="breakdown">
+      {
+        initial.standardMot && (
+          <div>
+            <h3 class="text-sm font-semibold mb-1.5">
+              Memorandum of Transfer (MOT): <span class="tabular-nums">{formatRM(initial.motPayable)}</span>
+            </h3>
+            <div class="overflow-x-auto rounded-md border">
+              <table class="w-full text-xs">
+                <thead class="bg-muted/50">
+                  <tr class="text-left">
+                    <th class="px-2.5 py-1.5 font-medium">Band</th>
+                    <th class="px-2.5 py-1.5 font-medium">Rate</th>
+                    <th class="px-2.5 py-1.5 text-right font-medium">Duty</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {initial.standardMot.lines.map((line) => (
+                    <tr class="border-t">
+                      <td class="px-2.5 py-1.5">{line.label}</td>
+                      <td class="px-2.5 py-1.5 text-muted-foreground">{line.rateLabel}</td>
+                      <td class="px-2.5 py-1.5 text-right tabular-nums font-medium">{formatRM(line.amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )
+      }
+      {
+        initial.standardLoan && (
+          <div>
+            <h3 class="text-sm font-semibold mb-1.5">
+              Loan Agreement Stamp Duty: <span class="tabular-nums">{formatRM(initial.loanPayable)}</span>
+            </h3>
+            <div class="overflow-x-auto rounded-md border">
+              <table class="w-full text-xs">
+                <thead class="bg-muted/50">
+                  <tr class="text-left">
+                    <th class="px-2.5 py-1.5 font-medium">Base</th>
+                    <th class="px-2.5 py-1.5 font-medium">Rate</th>
+                    <th class="px-2.5 py-1.5 text-right font-medium">Duty</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {initial.standardLoan.lines.map((line) => (
+                    <tr class="border-t">
+                      <td class="px-2.5 py-1.5">{line.label}</td>
+                      <td class="px-2.5 py-1.5 text-muted-foreground">{line.rateLabel}</td>
+                      <td class="px-2.5 py-1.5 text-right tabular-nums font-medium">{formatRM(line.amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )
+      }
+    </div>
+  </div>
+</div>
+
+<script>
+  import { trackCalculatorSubmit } from "@/lib/tools/analytics";
+  import { formatRM, parseAmountInput } from "@/lib/tools/format";
+  import { stampDutyWithExemption, type BuyerType, type CalcResult } from "@/lib/tools/stamp-duty";
+
+  function renderTable(title: string, payable: number, result: CalcResult, exempted: boolean): HTMLElement {
+    const wrap = document.createElement("div");
+    const h3 = document.createElement("h3");
+    h3.className = "text-sm font-semibold mb-1.5";
+    h3.textContent = exempted
+      ? `${title}: ${formatRM(payable)} (standard ${formatRM(result.total)} exempted)`
+      : `${title}: ${formatRM(payable)}`;
+    wrap.appendChild(h3);
+
+    const scroller = document.createElement("div");
+    scroller.className = "overflow-x-auto rounded-md border";
+    const table = document.createElement("table");
+    table.className = "w-full text-xs";
+
+    const thead = document.createElement("thead");
+    thead.className = "bg-muted/50";
+    const headRow = document.createElement("tr");
+    headRow.className = "text-left";
+    for (const [label, align] of [
+      ["Band", ""],
+      ["Rate", ""],
+      ["Duty", "text-right"],
+    ]) {
+      const th = document.createElement("th");
+      th.className = `px-2.5 py-1.5 font-medium ${align}`;
+      th.textContent = label;
+      headRow.appendChild(th);
+    }
+    thead.appendChild(headRow);
+    table.appendChild(thead);
+
+    const tbody = document.createElement("tbody");
+    for (const line of result.lines) {
+      const tr = document.createElement("tr");
+      tr.className = "border-t";
+      const td1 = document.createElement("td");
+      td1.className = "px-2.5 py-1.5";
+      td1.textContent = line.label;
+      const td2 = document.createElement("td");
+      td2.className = "px-2.5 py-1.5 text-muted-foreground";
+      td2.textContent = line.rateLabel;
+      const td3 = document.createElement("td");
+      td3.className = "px-2.5 py-1.5 text-right tabular-nums font-medium";
+      td3.textContent = formatRM(line.amount);
+      tr.append(td1, td2, td3);
+      tbody.appendChild(tr);
+    }
+    if (result.minimumApplied && result.minimumAmount) {
+      const tr = document.createElement("tr");
+      tr.className = "border-t bg-muted/30";
+      const td1 = document.createElement("td");
+      td1.colSpan = 2;
+      td1.className = "px-2.5 py-1.5 text-muted-foreground";
+      td1.textContent = "Minimum statutory stamp duty (s.36CB)";
+      const td2 = document.createElement("td");
+      td2.className = "px-2.5 py-1.5 text-right tabular-nums font-medium";
+      td2.textContent = formatRM(result.minimumAmount);
+      tr.append(td1, td2);
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    scroller.appendChild(table);
+    wrap.appendChild(scroller);
+    return wrap;
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-widget="stamp-duty"]').forEach((root) => {
+    const priceInput = root.querySelector<HTMLInputElement>("#sd-price");
+    const loanInput = root.querySelector<HTMLInputElement>("#sd-loan");
+    const buyerSelect = root.querySelector<HTMLSelectElement>("#sd-buyer");
+    const firstTimeBox = root.querySelector<HTMLInputElement>("#sd-first-time");
+    const totalEl = root.querySelector<HTMLElement>('[data-field="total"]');
+    const noteEl = root.querySelector<HTMLElement>('[data-field="exemption-note"]');
+    const breakdownEl = root.querySelector<HTMLElement>('[data-field="breakdown"]');
+    const form = root.querySelector<HTMLFormElement>("form");
+
+    if (!priceInput || !loanInput || !buyerSelect || !firstTimeBox || !totalEl || !noteEl || !breakdownEl) return;
+    form?.addEventListener("submit", (e) => e.preventDefault());
+
+    const update = () => {
+      const price = parseAmountInput(priceInput.value);
+      const loan = parseAmountInput(loanInput.value);
+      const buyer = buyerSelect.value as BuyerType;
+      const firstTimeBuyer = firstTimeBox.checked;
+
+      breakdownEl.innerHTML = "";
+      if (price === null && loan === null) {
+        totalEl.textContent = "—";
+        noteEl.textContent = "Enter a property price or loan amount to calculate Malaysian stamp duty.";
+        return;
+      }
+
+      const res = stampDutyWithExemption({ price, loanAmount: loan, buyer, firstTimeBuyer });
+      totalEl.textContent = formatRM(res.totalPayable);
+      noteEl.textContent = res.exemptionApplied
+        ? `Exemption applied — you save ${formatRM(res.totalSaved)}. ${res.exemptionReason}`
+        : res.exemptionReason;
+
+      if (res.standardMot) {
+        breakdownEl.appendChild(
+          renderTable("Memorandum of Transfer (MOT)", res.motPayable, res.standardMot, res.exemptionApplied),
+        );
+      }
+      if (res.standardLoan) {
+        breakdownEl.appendChild(
+          renderTable("Loan Agreement Stamp Duty", res.loanPayable, res.standardLoan, res.exemptionApplied),
+        );
+      }
+      trackCalculatorSubmit("stamp-duty-calculator");
+    };
+
+    priceInput.addEventListener("input", update);
+    loanInput.addEventListener("input", update);
+    buyerSelect.addEventListener("change", update);
+    firstTimeBox.addEventListener("change", update);
+  });
+</script>

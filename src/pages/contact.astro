@@ -1,0 +1,136 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Breadcrumbs from "@/components/Breadcrumbs.astro";
+import Icon from "@/components/Icon.astro";
+import JsonLd from "@/components/JsonLd.astro";
+import ContactForm from "@/components/forms/ContactForm.astro";
+import { card } from "@/lib/ui";
+import { absoluteUrl } from "@/lib/env";
+import { buildStaticPageSchema } from "@/lib/directory/helpers";
+
+const title = "Contact Us";
+const description =
+  "Get in touch with the LawKita team for directory profile corrections, lawyer claims, media enquiries, or platform support in Malaysia.";
+const canonicalPath = "/contact";
+const pageSchema = buildStaticPageSchema({
+  type: "ContactPage",
+  name: title,
+  description,
+  url: absoluteUrl(canonicalPath),
+});
+
+const contactItems = [
+  {
+    icon: "Mail" as const,
+    title: "Email",
+    lines: [
+      { label: "General support", text: "support@lawkita.com", href: "mailto:support@lawkita.com" },
+      { label: "For lawyers & firms", text: "lawyers@lawkita.com", href: "mailto:lawyers@lawkita.com" },
+    ],
+  },
+  {
+    icon: "MapPin" as const,
+    title: "Location",
+    lines: [{ label: "Office", text: "Kuala Lumpur, Malaysia", href: null }],
+  },
+  {
+    icon: "Clock" as const,
+    title: "Response Time",
+    lines: [{ label: "Support hours", text: "We typically respond within 1–2 Malaysian business days.", href: null }],
+  },
+];
+---
+
+<BaseLayout title={title} description={description} canonical={canonicalPath}>
+  <JsonLd data={pageSchema} />
+
+  <div class="container mx-auto px-4 py-8">
+    <Breadcrumbs items={[{ label: "Contact", href: canonicalPath }]} />
+
+    <div class="mx-auto max-w-5xl space-y-8">
+      <header class="max-w-2xl">
+        <h1 class="text-h1 text-foreground">Contact LawKita</h1>
+        <p class="mt-2 text-muted-foreground">
+          Questions about a directory listing, claiming a Malaysian Bar profile, or reporting a data correction? Reach out to our team.
+        </p>
+      </header>
+
+      <div class="grid gap-8 lg:grid-cols-3">
+        <!-- Contact Form -->
+        <section class={`${card} p-6 lg:col-span-2`} aria-labelledby="contact-form-heading">
+          <h2 id="contact-form-heading" class="text-xl font-semibold text-foreground">
+            Send Us a Message
+          </h2>
+          <p class="mt-1 text-sm text-muted-foreground">
+            Please note that LawKita is a directory and cannot provide legal advice. For legal representation, contact a listed Advocate &amp; Solicitor directly.
+          </p>
+          <div class="mt-6">
+            <ContactForm />
+          </div>
+          <p class="mt-4 text-xs text-muted-foreground">
+            You can also email us directly at{" "}
+            <a href="mailto:support@lawkita.com" class="font-medium text-primary hover:underline">
+              support@lawkita.com
+            </a>
+            .
+          </p>
+        </section>
+
+        <!-- Direct Contact Cards -->
+        <aside class="space-y-4">
+          {
+            contactItems.map((item) => (
+              <div class={`${card} p-5`}>
+                <div class="flex items-start gap-3.5">
+                  <div class="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                    <Icon name={item.icon} class="size-5" />
+                  </div>
+                  <div class="space-y-1 text-sm">
+                    <h2 class="font-semibold text-foreground">{item.title}</h2>
+                    {item.lines.map((line) => (
+                      <p class="text-muted-foreground">
+                        {line.href ? (
+                          <a href={line.href} class="text-primary hover:underline">
+                            {line.text}
+                          </a>
+                        ) : (
+                          line.text
+                        )}
+                      </p>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ))
+          }
+
+          <div class={`${card} p-5`}>
+            <h2 class="text-sm font-semibold text-foreground">Quick Links</h2>
+            <ul class="mt-3 space-y-2 text-sm">
+              <li>
+                <a href="/claim" class="text-primary hover:underline">
+                  Claim a lawyer profile
+                </a>
+              </li>
+              <li>
+                <a href="/lawyers" class="text-primary hover:underline">
+                  Search Malaysian lawyers
+                </a>
+              </li>
+              <li>
+                <a href="/privacy" class="text-primary hover:underline">
+                  Privacy Policy (PDPA)
+                </a>
+              </li>
+              <li>
+                <a href="/terms" class="text-primary hover:underline">
+                  Terms of Service
+                </a>
+              </li>
+            </ul>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+</BaseLayout>

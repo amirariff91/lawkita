@@ -1,0 +1,54 @@
+---
+import { absoluteUrl } from "@/lib/env";
+import { button, card } from "@/lib/ui";
+import type { ToolDefinition } from "@/lib/tools/registry";
+
+interface Props {
+  tool: ToolDefinition;
+  height?: number;
+}
+
+const { tool, height = 560 } = Astro.props;
+const embedUrl = absoluteUrl(tool.embedPath);
+const canonicalUrl = absoluteUrl(tool.path);
+const snippet = `<iframe src="${embedUrl}" title="${tool.name} — LawKita" width="100%" height="${height}" style="border:1px solid #e5e7eb;border-radius:12px;max-width:760px;" loading="lazy"></iframe>\n<p style="font-size:12px;margin-top:6px;">Powered by <a href="${canonicalUrl}" target="_blank" rel="noopener">LawKita ${tool.shortName}</a></p>`;
+---
+
+<section aria-labelledby="embed-heading" class={`${card} mt-8 p-5`}>
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div>
+      <h2 id="embed-heading" class="text-base font-semibold">Embed this calculator on your website</h2>
+      <p class="mt-0.5 text-xs text-muted-foreground">
+        Free for Malaysian property blogs, RENs, HR portals, and finance guides. Always up to date with statutory rates.
+      </p>
+    </div>
+    <div class="flex items-center gap-2">
+      <a href={tool.embedPath} target="_blank" rel="noopener" class={button({ variant: "outline", size: "sm" })}>
+        Preview widget
+      </a>
+      <button type="button" data-copy-embed={snippet} class={button({ variant: "secondary", size: "sm" })}>
+        Copy embed code
+      </button>
+    </div>
+  </div>
+  <pre class="mt-3 overflow-x-auto rounded-md border bg-muted/50 p-3 text-xs leading-relaxed text-foreground"><code>{snippet}</code></pre>
+</section>
+
+<script>
+  document.querySelectorAll<HTMLButtonElement>("[data-copy-embed]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const code = btn.dataset.copyEmbed;
+      if (!code) return;
+      try {
+        await navigator.clipboard.writeText(code);
+        const orig = btn.textContent;
+        btn.textContent = "Copied!";
+        setTimeout(() => {
+          btn.textContent = orig;
+        }, 2000);
+      } catch {
+        // Fallback: no-op if clipboard blocked
+      }
+    });
+  });
+</script>

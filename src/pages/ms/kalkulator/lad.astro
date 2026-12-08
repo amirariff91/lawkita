@@ -1,0 +1,381 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Icon from "@/components/Icon.astro";
+import {
+  MS_STATES,
+  MS_UI,
+  buildHreflangAlternates,
+  buildMsCalculatorSchema,
+  formatMsIsoDate,
+  getMsCalculatorByMsSlug,
+} from "@/lib/i18n/ms";
+import { msLegalBasis, msSourceLabel } from "@/lib/i18n/ms-tools";
+import { formatRM } from "@/lib/tools/format";
+import { LAD_METADATA, calculateLad } from "@/lib/tools/lad";
+import { VERIFIED_ON } from "@/lib/tools/rates";
+import { badge, card, input, label, select } from "@/lib/ui";
+import MsBreadcrumbs from "../_components/MsBreadcrumbs.astro";
+import MsFaqSection from "../_components/MsFaqSection.astro";
+import MsHead from "../_components/MsHead.astro";
+import MsLocaleNav from "../_components/MsLocaleNav.astro";
+
+const calc = getMsCalculatorByMsSlug("lad")!;
+const initial = calculateLad({
+  spaPrice: 600_000,
+  delayDays: 180,
+  schedule: "schedule-h",
+  commonFacilitiesDelayDays: 0,
+});
+---
+
+<BaseLayout
+  title={calc.metaTitle}
+  description={calc.description}
+  canonical={calc.msPath}
+  lang="ms-MY"
+  hreflang={buildHreflangAlternates(calc.enPath, calc.msPath)}
+>
+  <Fragment slot="head">
+    <MsHead jsonLd={buildMsCalculatorSchema(calc)} />
+  </Fragment>
+
+  <MsLocaleNav currentPath={calc.msPath} enPath={calc.enPath} />
+
+  <div class="container mx-auto max-w-5xl px-4 py-8">
+    <MsBreadcrumbs
+      items={[
+        { label: "Kalkulator", href: "/ms/kalkulator" },
+        { label: "Kalkulator LAD (Akta 118)", href: calc.msPath },
+      ]}
+    />
+
+    <header class="max-w-3xl">
+      <span class={badge("secondary")}>
+        Hartanah &amp; Pemindahmilikan · Kadar terakhir disahkan: {formatMsIsoDate(VERIFIED_ON)}
+      </span>
+      <h1 class="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">{calc.name}</h1>
+      <p class="mt-3 rounded-xl border bg-muted/40 p-4 text-sm leading-relaxed text-foreground">
+        {calc.directAnswer}
+      </p>
+    </header>
+
+    <section
+      class="mt-8 grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      aria-label="Kalkulator LAD"
+      data-widget="ms-lad"
+    >
+      <div class={`${card} p-5`}>
+        <h2 class="mb-4 text-lg font-semibold">Butiran SPA &amp; kelewatan penyerahan</h2>
+        <form class="space-y-4" aria-label="Input kalkulator LAD Akta Pemajuan Perumahan 1966">
+          <div class="space-y-1.5">
+            <label for="ms-lad-price" class={label}>Harga belian SPA (RM)</label>
+            <input
+              id="ms-lad-price"
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
+              value="600,000"
+              class={`${input} tabular-nums`}
+            />
+            <p class="text-xs text-muted-foreground">Gunakan harga belian kasar yang dinyatakan dalam SPA berkanun.</p>
+          </div>
+
+          <div class="space-y-1.5">
+            <label for="ms-lad-schedule" class={label}>Jenis hartanah (jadual Akta Pemajuan Perumahan 1966)</label>
+            <select id="ms-lad-schedule" class={select}>
+              <option value="schedule-h" selected>Strata: Kondominium / Pangsapuri / Kediaman Servis (Jadual H, 36 bulan)</option>
+              <option value="schedule-g">Bertanah: Teres / Berkembar / Banglo (Jadual G, 24 bulan)</option>
+            </select>
+          </div>
+
+          <div class="grid gap-3 sm:grid-cols-2">
+            <div class="space-y-1.5">
+              <label for="ms-lad-days" class={label}>Kelewatan milikan kosong (hari)</label>
+              <input id="ms-lad-days" type="number" min="0" max="5000" step="1" value="180" class={`${input} tabular-nums`} />
+            </div>
+            <div class="space-y-1.5" data-field="common-wrap">
+              <label for="ms-lad-common-days" class={label}>Kelewatan kemudahan bersama (hari)</label>
+              <input id="ms-lad-common-days" type="number" min="0" max="5000" step="1" value="0" class={`${input} tabular-nums`} />
+            </div>
+          </div>
+
+          <details class="rounded-lg border p-3 text-xs">
+            <summary class="cursor-pointer font-medium text-foreground">
+              Kira bilangan hari lewat daripada tarikh tempahan/SPA &amp; tarikh penyerahan
+            </summary>
+            <div class="mt-3 grid gap-3 sm:grid-cols-2">
+              <div class="space-y-1">
+                <label for="ms-lad-start-date" class="font-medium">Tarikh bayaran tempahan atau tarikh SPA</label>
+                <input id="ms-lad-start-date" type="date" class={input} />
+              </div>
+              <div class="space-y-1">
+                <label for="ms-lad-handover-date" class="font-medium">Tarikh notis penyerahan milikan kosong</label>
+                <input id="ms-lad-handover-date" type="date" class={input} />
+              </div>
+            </div>
+            <p class="mt-2 text-muted-foreground" data-field="date-note">
+              Berdasarkan <em>PJD Regency [2021] 2 MLJ 60</em>, tempoh masa boleh bermula dari tarikh bayaran tempahan jika
+              bayaran itu dibuat sebelum SPA. Dengan memasukkan kedua-dua tarikh, tarikh akhir berkanun dan bilangan hari lewat
+              di atas akan dikira secara automatik.
+            </p>
+          </details>
+        </form>
+      </div>
+
+      <div class={`${card} space-y-5 p-5`} aria-live="polite">
+        <div class="border-b pb-4">
+          <p class="text-xs uppercase tracking-wide text-muted-foreground">Anggaran pampasan LAD</p>
+          <p class="mt-1 text-3xl font-bold tabular-nums text-foreground" data-field="total">
+            {formatRM(initial.totalLad)}
+          </p>
+          <p class="mt-1 text-xs text-muted-foreground" data-field="daily-rate">
+            Kadar harian milikan kosong: {formatRM(initial.dailyRate)}/hari (10% setahun ÷ 365 hari)
+          </p>
+        </div>
+
+        <div class="overflow-x-auto rounded-md border">
+          <table class="w-full text-xs">
+            <thead class="bg-muted/50">
+              <tr class="text-left">
+                <th class="px-2.5 py-1.5 font-medium">Komponen</th>
+                <th class="px-2.5 py-1.5 font-medium">Formula</th>
+                <th class="px-2.5 py-1.5 text-right font-medium">Amaun</th>
+              </tr>
+            </thead>
+            <tbody data-field="rows">
+              <tr class="border-t">
+                <td class="px-2.5 py-1.5">Kelewatan Penyerahan Milikan Kosong ({initial.delayDays} hari)</td>
+                <td class="px-2.5 py-1.5 text-muted-foreground">10% × {formatRM(initial.spaPrice)} × {initial.delayDays} ÷ 365</td>
+                <td class="px-2.5 py-1.5 text-right font-medium tabular-nums">{formatRM(initial.vacantPossessionLad)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p class="rounded-md bg-secondary/40 p-3 text-xs text-muted-foreground" data-field="tribunal-note">
+          Anggaran ini berada dalam had bidang kuasa kewangan RM50,000 Tribunal Tuntutan Pembeli Rumah (TTPR), dengan syarat
+          tuntutan difailkan dalam tempoh 12 bulan dari tarikh Perakuan Siap dan Pematuhan (CCC) atau tamat tempoh liabiliti
+          kecacatan.
+        </p>
+      </div>
+    </section>
+
+    <section class={`${card} mt-10 bg-muted/30 p-6`}>
+      <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h2 class="text-base font-semibold">Pemaju enggan membayar LAD atau tuntutan melebihi RM50,000?</h2>
+          <p class="mt-1 text-sm text-muted-foreground">
+            Dapatkan nasihat peguam hartanah yang berdaftar dengan Majlis Peguam Malaysia untuk mengesahkan tarikh tempahan
+            anda, tempoh pengecualian PKP, atau memfailkan tuntutan sivil bagi kelewatan penyerahan milikan kosong.
+          </p>
+        </div>
+        <a
+          href="/ms/peguam/bidang/property-real-estate"
+          class="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+        >
+          Cari Peguam Hartanah
+          <Icon name="ArrowRight" class="size-4" />
+        </a>
+      </div>
+      <div class="mt-4 flex flex-wrap gap-2 border-t pt-4">
+        {
+          MS_STATES.slice(0, 6).map((st) => (
+            <a
+              href={`/ms/peguam/lokasi/${st.slug}`}
+              class="rounded-md border bg-background px-3 py-1.5 text-xs font-medium hover:border-primary hover:text-primary"
+            >
+              Peguam di {st.msName}
+            </a>
+          ))
+        }
+      </div>
+    </section>
+
+    <section class="mt-10 space-y-4" aria-labelledby="ms-lad-how-heading">
+      <h2 id="ms-lad-how-heading" class="text-2xl font-bold tracking-tight">Cara Angka Ini Dikira</h2>
+      <div class="overflow-x-auto rounded-md border">
+        <table class="w-full text-sm">
+          <thead class="bg-muted/50">
+            <tr class="text-left">
+              <th class="px-3 py-2 font-medium">Jadual berkanun</th>
+              <th class="px-3 py-2 font-medium">Tempoh siap</th>
+              <th class="px-3 py-2 font-medium">LAD milikan kosong</th>
+              <th class="px-3 py-2 font-medium">LAD kemudahan bersama</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="border-t">
+              <td class="px-3 py-2 font-medium">Jadual G (Bertanah)</td>
+              <td class="px-3 py-2">24 bulan</td>
+              <td class="px-3 py-2">10% setahun secara harian atas harga SPA</td>
+              <td class="px-3 py-2 text-muted-foreground">Tidak berkenaan</td>
+            </tr>
+            <tr class="border-t">
+              <td class="px-3 py-2 font-medium">Jadual H (Strata)</td>
+              <td class="px-3 py-2">36 bulan</td>
+              <td class="px-3 py-2">10% setahun secara harian atas harga SPA</td>
+              <td class="px-3 py-2">10% setahun secara harian atas 20% terakhir harga SPA</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="text-xs text-muted-foreground">
+        Asas berkanun: {msLegalBasis(LAD_METADATA.legalBasis)}. Terakhir disahkan pada {formatMsIsoDate(LAD_METADATA.verifiedOn)}
+        berdasarkan{" "}
+        {
+          LAD_METADATA.sources.map((src, i) => (
+            <>
+              {i > 0 && " dan "}
+              <a href={src.url} target="_blank" rel="noopener noreferrer" class="underline underline-offset-2">
+                {msSourceLabel(src.label)}
+              </a>
+            </>
+          ))
+        }
+        .
+      </p>
+    </section>
+
+    <MsFaqSection title="Soalan Lazim LAD Kelewatan Penyerahan Hartanah" faqs={calc.faqs} emitSchema={false} />
+
+    <aside class="mt-8 rounded-lg border bg-muted/40 p-4 text-xs leading-relaxed text-muted-foreground">
+      <strong>{MS_UI.calculatorGeneralNoticeLead}</strong> {MS_UI.calculatorGeneralNotice}
+    </aside>
+  </div>
+</BaseLayout>
+
+<script>
+  import { formatRM, parseAmountInput } from "@/lib/tools/format";
+  import {
+    addMonthsToIsoDate,
+    calculateLad,
+    daysBetweenIsoDates,
+    HDA_SCHEDULE_MONTHS,
+    type HdaSchedule,
+  } from "@/lib/tools/lad";
+
+  document.querySelectorAll<HTMLElement>('[data-widget="ms-lad"]').forEach((root) => {
+    const priceInput = root.querySelector<HTMLInputElement>("#ms-lad-price");
+    const scheduleSelect = root.querySelector<HTMLSelectElement>("#ms-lad-schedule");
+    const daysInput = root.querySelector<HTMLInputElement>("#ms-lad-days");
+    const commonDaysInput = root.querySelector<HTMLInputElement>("#ms-lad-common-days");
+    const commonWrap = root.querySelector<HTMLElement>('[data-field="common-wrap"]');
+    const startDateInput = root.querySelector<HTMLInputElement>("#ms-lad-start-date");
+    const handoverDateInput = root.querySelector<HTMLInputElement>("#ms-lad-handover-date");
+    const dateNoteEl = root.querySelector<HTMLElement>('[data-field="date-note"]');
+    const totalEl = root.querySelector<HTMLElement>('[data-field="total"]');
+    const dailyRateEl = root.querySelector<HTMLElement>('[data-field="daily-rate"]');
+    const rowsEl = root.querySelector<HTMLTableSectionElement>('[data-field="rows"]');
+    const tribunalEl = root.querySelector<HTMLElement>('[data-field="tribunal-note"]');
+    const form = root.querySelector<HTMLFormElement>("form");
+
+    if (
+      !priceInput ||
+      !scheduleSelect ||
+      !daysInput ||
+      !commonDaysInput ||
+      !commonWrap ||
+      !totalEl ||
+      !dailyRateEl ||
+      !rowsEl ||
+      !tribunalEl
+    ) {
+      return;
+    }
+    form?.addEventListener("submit", (e) => e.preventDefault());
+
+    const syncFromDates = () => {
+      if (!startDateInput?.value || !handoverDateInput?.value) return;
+      try {
+        const sched = scheduleSelect.value as HdaSchedule;
+        const expected = addMonthsToIsoDate(startDateInput.value, HDA_SCHEDULE_MONTHS[sched]);
+        const computedDays = daysBetweenIsoDates(expected, handoverDateInput.value);
+        daysInput.value = String(computedDays);
+        if (dateNoteEl) {
+          dateNoteEl.textContent = `Tarikh akhir siap berkanun (${HDA_SCHEDULE_MONTHS[sched]} bulan): ${expected}. Kelewatan dikira: ${computedDays} hari.`;
+        }
+      } catch {
+        // Abaikan tarikh yang belum lengkap
+      }
+    };
+
+    const update = () => {
+      const price = parseAmountInput(priceInput.value);
+      const schedule = scheduleSelect.value as HdaSchedule;
+      const delayDays = Math.floor(Number(daysInput.value));
+      const commonDays = Math.floor(Number(commonDaysInput.value) || 0);
+
+      commonWrap.classList.toggle("opacity-50", schedule !== "schedule-h");
+      commonDaysInput.disabled = schedule !== "schedule-h";
+
+      rowsEl.innerHTML = "";
+      if (price === null || !Number.isInteger(delayDays) || delayDays < 0) {
+        totalEl.textContent = "—";
+        dailyRateEl.textContent = "Masukkan harga SPA yang sah dan bilangan hari lewat yang tidak negatif.";
+        return;
+      }
+
+      const res = calculateLad({
+        spaPrice: price,
+        delayDays,
+        schedule,
+        commonFacilitiesDelayDays: Math.max(0, commonDays),
+      });
+
+      totalEl.textContent = formatRM(res.totalLad);
+      dailyRateEl.textContent =
+        schedule === "schedule-h"
+          ? `Milikan kosong: ${formatRM(res.dailyRate)}/hari · Kemudahan bersama (20% terakhir): ${formatRM(res.commonFacilitiesDailyRate)}/hari`
+          : `Kadar harian milikan kosong: ${formatRM(res.dailyRate)}/hari (10% setahun ÷ 365 hari)`;
+
+      const addRow = (c1: string, c2: string, c3: string) => {
+        const tr = document.createElement("tr");
+        tr.className = "border-t";
+        const td1 = document.createElement("td");
+        td1.className = "px-2.5 py-1.5";
+        td1.textContent = c1;
+        const td2 = document.createElement("td");
+        td2.className = "px-2.5 py-1.5 text-muted-foreground";
+        td2.textContent = c2;
+        const td3 = document.createElement("td");
+        td3.className = "px-2.5 py-1.5 text-right tabular-nums font-medium";
+        td3.textContent = c3;
+        tr.append(td1, td2, td3);
+        rowsEl.appendChild(tr);
+      };
+
+      addRow(
+        `Kelewatan Penyerahan Milikan Kosong (${res.delayDays} hari)`,
+        `10% × ${formatRM(res.spaPrice)} × ${res.delayDays} ÷ 365`,
+        formatRM(res.vacantPossessionLad),
+      );
+      if (res.commonFacilitiesDelayDays > 0) {
+        addRow(
+          `Kelewatan Kemudahan Bersama (${res.commonFacilitiesDelayDays} hari)`,
+          `10% × 20% × ${formatRM(res.spaPrice)} × ${res.commonFacilitiesDelayDays} ÷ 365`,
+          formatRM(res.commonFacilitiesLad),
+        );
+      }
+
+      tribunalEl.textContent = res.exceedsTribunalLimit
+        ? "Anggaran ini melebihi had bidang kuasa kewangan RM50,000 Tribunal Tuntutan Pembeli Rumah (TTPR). Tuntutan melebihi RM50,000 lazimnya difailkan di Mahkamah Sesyen atau Mahkamah Tinggi (melainkan kedua-dua pihak bersetuju secara bertulis terhadap bidang kuasa Tribunal)."
+        : "Anggaran ini berada dalam had bidang kuasa kewangan RM50,000 Tribunal Tuntutan Pembeli Rumah (TTPR), dengan syarat tuntutan difailkan dalam tempoh 12 bulan dari tarikh CCC atau tamat tempoh liabiliti kecacatan.";
+    };
+
+    startDateInput?.addEventListener("change", () => {
+      syncFromDates();
+      update();
+    });
+    handoverDateInput?.addEventListener("change", () => {
+      syncFromDates();
+      update();
+    });
+    scheduleSelect.addEventListener("change", () => {
+      syncFromDates();
+      update();
+    });
+    priceInput.addEventListener("input", update);
+    daysInput.addEventListener("input", update);
+    commonDaysInput.addEventListener("input", update);
+  });
+</script>

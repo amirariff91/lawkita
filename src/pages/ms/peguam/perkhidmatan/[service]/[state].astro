@@ -1,0 +1,240 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Icon from "@/components/Icon.astro";
+import { listCredentialHubLawyers } from "@/lib/db/queries/credential-hubs";
+import {
+  MS_SERVICES,
+  MS_STATES,
+  MS_UI,
+  buildHreflangAlternates,
+  buildMsCollectionSchema,
+  buildMsServiceDescription,
+  buildMsServiceTitle,
+  formatMsNumber,
+  getMsServiceByAlias,
+  getMsServiceByMsSlug,
+  getMsStateBySlug,
+  msNotFound,
+} from "@/lib/i18n/ms";
+import { resolvePaginationState } from "@/lib/search/search-params";
+import { badge, card } from "@/lib/ui";
+import { formatPersonName } from "@/lib/utils/name-format";
+import { isHubPageIndexable } from "@/lib/utils/seo";
+import MsBreadcrumbs from "../../../_components/MsBreadcrumbs.astro";
+import MsFaqSection from "../../../_components/MsFaqSection.astro";
+import MsHead from "../../../_components/MsHead.astro";
+import MsLawyerCard from "../../../_components/MsLawyerCard.astro";
+import MsLocaleNav from "../../../_components/MsLocaleNav.astro";
+import MsPagination from "../../../_components/MsPagination.astro";
+
+const serviceSlug = Astro.params.service ?? "";
+const stateSlug = Astro.params.state ?? "";
+const state = getMsStateBySlug(stateSlug);
+const service = getMsServiceByMsSlug(serviceSlug);
+if (!service && state) {
+  const aliasMatch = getMsServiceByAlias(serviceSlug);
+  if (aliasMatch) {
+    return Astro.redirect(`/ms/peguam/perkhidmatan/${aliasMatch.msSlug}/${state.slug}${Astro.url.search}`, 301);
+  }
+}
+if (!service || !state) return msNotFound(Astro);
+
+const BASE_PATH = `/ms/peguam/perkhidmatan/${service.msSlug}/${state.slug}`;
+const EN_BASE_PATH = `/lawyers/services/${service.enSlug}/${state.slug}`;
+const LIMIT = 20;
+
+const rawPage = Astro.url.searchParams.get("page");
+const prePage = resolvePaginationState(BASE_PATH, rawPage, 500);
+
+let result = {
+  lawyers: [] as Awaited<ReturnType<typeof listCredentialHubLawyers>>["lawyers"],
+  total: 0,
+  page: prePage.page,
+  totalPages: 0,
+};
+let queryFailed = false;
+
+try {
+  result = await listCredentialHubLawyers({
+    credentials: service.credentials,
+    stateName: state.dbName,
+    page: prePage.page,
+    limit: LIMIT,
+  });
+} catch {
+  // Fail closed when count query fails
+  queryFailed = true;
+}
+
+const pagination = resolvePaginationState(BASE_PATH, rawPage, result.totalPages);
+const indexable = !queryFailed && !pagination.isOutOfRange && isHubPageIndexable(result.total);
+const canonicalPath = pagination.canonicalPath;
+const enCanonicalPath =
+  !pagination.isOutOfRange && pagination.page > 1
+    ? `${EN_BASE_PATH}?page=${pagination.page}`
+    : EN_BASE_PATH;
+
+const title = buildMsServiceTitle(service, state, result.total, pagination.page);
+const description = buildMsServiceDescription(service, state, result.total);
+const otherStates = MS_STATES.filter((s) => s.slug !== state.slug);
+const otherServices = MS_SERVICES.filter((s) => s.msSlug !== service.msSlug);
+
+const collectionSchema = buildMsCollectionSchema({
+  name: `${service.searchLead} di ${state.msName}`,
+  description,
+  path: canonicalPath,
+  total: result.total,
+  startPosition: (pagination.page - 1) * LIMIT + 1,
+  items: result.lawyers.map((lawyer) => ({
+    name: formatPersonName(lawyer.name),
+    path: `/lawyers/${lawyer.slug}`,
+  })),
+});
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  canonical={canonicalPath}
+  noindex={!indexable}
+  lang="ms-MY"
+  hreflang={buildHreflangAlternates(enCanonicalPath, canonicalPath)}
+>
+  <Fragment slot="head">
+    <MsHead jsonLd={collectionSchema} />
+  </Fragment>
+
+  <MsLocaleNav currentPath={BASE_PATH} enPath={EN_BASE_PATH} />
+
+  <div class="container mx-auto max-w-6xl px-4 py-8">
+    <MsBreadcrumbs
+      items={[
+        { label: "Peguam", href: "/ms/peguam" },
+        { label: "Perkhidmatan Khas", href: "/ms/peguam/perkhidmatan" },
+        { label: service.msName, href: `/ms/peguam/perkhidmatan/${service.msSlug}` },
+        { label: state.msName, href: BASE_PATH },
+      ]}
+    />
+
+    <header class="max-w-3xl">
+      <div class="flex flex-wrap items-center gap-2">
+        <a href={`/ms/peguam/lokasi/${state.slug}`} class={badge("secondary")}>{state.msName}</a>
+        {result.total > 0 && <span class={badge("outline")}>{MS_UI.lawyersCount(result.total)}</span>}
+      </div>
+      <h1 class="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
+        {service.searchLead} di {state.msName}
+      </h1>
+      <p class="mt-3 rounded-xl border bg-muted/40 p-4 text-sm leading-relaxed text-foreground">
+        {service.directAnswer}
+      </p>
+    </header>
+
+    <section class="mt-8" aria-labelledby="ms-svc-state-heading">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="ms-svc-state-heading" class="text-xl font-bold tracking-tight">
+          Senarai {service.msName} di {state.msName}
+        </h2>
+        <p class="text-sm text-muted-foreground">
+          {
+            result.total > 0
+              ? `${formatMsNumber(result.total)} peguam direkodkan di ${state.msName}`
+              : `Tiada rekod khusus di ${state.msName} buat masa ini.`
+          }
+        </p>
+      </div>
+
+      {
+        result.lawyers.length > 0 ? (
+          <div class="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {result.lawyers.map((lawyer) => <MsLawyerCard lawyer={lawyer} />)}
+          </div>
+        ) : (
+          <div class={`${card} mt-4 p-8 text-center text-sm text-muted-foreground`}>
+            Tiada rekod {service.msName} ditemui di {state.msName} buat masa ini. Anda boleh menyemak{" "}
+            <a
+              href={`/ms/peguam/perkhidmatan/${service.msSlug}`}
+              class="font-medium text-primary hover:underline"
+            >
+              semua {service.msName} di Malaysia
+            </a>{" "}
+            atau{" "}
+            <a href={`/ms/peguam/lokasi/${state.slug}`} class="font-medium text-primary hover:underline">
+              semua peguam di {state.msName}
+            </a>
+            .
+          </div>
+        )
+      }
+
+      <MsPagination basePath={BASE_PATH} page={pagination.page} totalPages={result.totalPages} />
+    </section>
+
+    <section class="mt-12 grid gap-6 border-t pt-8 md:grid-cols-3">
+      <div class="space-y-4 md:col-span-2">
+        <h2 class="text-2xl font-bold tracking-tight">
+          Panduan {service.msName} di {state.msName}
+        </h2>
+        {
+          service.description.map((para) => (
+            <p class="text-sm leading-relaxed text-muted-foreground">{para}</p>
+          ))
+        }
+        <p class="text-sm leading-relaxed text-muted-foreground">
+          <strong>Rujukan Tempatan ({state.msName}):</strong> {state.courtSummary}
+        </p>
+      </div>
+
+      <aside class={`${card} h-fit p-5`}>
+        <h3 class="text-sm font-semibold text-foreground">Senarai Semak Sebelum Hadir</h3>
+        <ul class="mt-3 space-y-2.5 text-xs leading-relaxed text-muted-foreground">
+          {
+            service.checklist.map((item) => (
+              <li class="flex items-start gap-2">
+                <Icon name="CircleCheck" class="mt-0.5 size-3.5 shrink-0 text-primary" />
+                <span>{item}</span>
+              </li>
+            ))
+          }
+        </ul>
+      </aside>
+    </section>
+
+    <MsFaqSection title={`Soalan Lazim ${service.msName} di ${state.msName}`} faqs={service.faqs} />
+
+    <section class="mt-10 grid gap-6 border-t pt-8 md:grid-cols-2">
+      <div>
+        <h2 class="text-sm font-semibold text-foreground">Perkhidmatan Lain di {state.msName}</h2>
+        <div class="mt-3 flex flex-wrap gap-2">
+          {
+            otherServices.map((other) => (
+              <a
+                href={`/ms/peguam/perkhidmatan/${other.msSlug}/${state.slug}`}
+                class="rounded-md border px-2.5 py-1 text-xs font-medium hover:border-primary hover:text-primary"
+              >
+                {other.msName}
+              </a>
+            ))
+          }
+        </div>
+      </div>
+
+      <div>
+        <h2 class="text-sm font-semibold text-foreground">{service.searchLead} di Negeri Lain</h2>
+        <div class="mt-3 flex flex-wrap gap-2">
+          {
+            otherStates.slice(0, 10).map((other) => (
+              <a
+                href={`/ms/peguam/perkhidmatan/${service.msSlug}/${other.slug}`}
+                class="rounded-md border px-2.5 py-1 text-xs font-medium hover:border-primary hover:text-primary"
+              >
+                {other.msName}
+              </a>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+
+    <p class="mt-8 text-xs leading-relaxed text-muted-foreground">{MS_UI.neutralDisclaimer}</p>
+  </div>
+</BaseLayout>

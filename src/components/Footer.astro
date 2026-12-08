@@ -1,0 +1,102 @@
+---
+import Icon from "./Icon.astro";
+
+const columns = [
+  {
+    title: "Directory",
+    links: [
+      { name: "Find a Lawyer", href: "/lawyers" },
+      { name: "Newly Admitted Lawyers", href: "/lawyers/new" },
+      { name: "Lawyers by State", href: "/lawyers/location" },
+      { name: "Lawyers by Language Spoken", href: "/lawyers/language" },
+      { name: "Practice Areas", href: "/lawyers/practice-area" },
+      { name: "Services", href: "/lawyers/services" },
+      { name: "Law Firms", href: "/firms" },
+      { name: "Bank Panel Law Firms", href: "/firms/bank-panel" },
+      { name: "Ranked & Network Law Firms", href: "/firms/ranked" },
+    ],
+  },
+  {
+    title: "Calculators",
+    links: [
+      { name: "Free Legal Calculators", href: "/tools" },
+      { name: "Stamp Duty Calculator", href: "/tools/stamp-duty-calculator" },
+      { name: "Legal Fees Calculator", href: "/tools/legal-fees-calculator" },
+      { name: "Tenancy Stamp Duty Calculator", href: "/tools/tenancy-stamp-duty-calculator" },
+      { name: "Employment Act 1955 Calculator", href: "/tools/employment-act-calculator" },
+      { name: "Distribution Act 1958 Calculator", href: "/tools/estate-distribution-calculator" },
+      { name: "LAD Calculator (HDA 1966)", href: "/tools/lad-calculator" },
+      { name: "RPGT Calculator", href: "/tools/rpgt-calculator" },
+    ],
+  },
+  {
+    title: "Resources",
+    links: [
+      { name: "Legal Guides", href: "/guides" },
+      { name: "Malaysian Statutes & Acts Reference", href: "/statutes" },
+      { name: "Malaysian Bar 2026 Report", href: "/reports/malaysian-bar-2026" },
+      { name: "Famous Cases", href: "/cases" },
+    ],
+  },
+  {
+    title: "For Lawyers",
+    links: [
+      { name: "Claim Your Profile", href: "/claim" },
+      { name: "Lawyer Sign In", href: "/auth/signin" },
+      { name: "Plans", href: "/pricing" },
+    ],
+  },
+  {
+    title: "Company",
+    links: [
+      { name: "About Us", href: "/about" },
+      { name: "Contact", href: "/contact" },
+      { name: "Privacy Policy", href: "/privacy" },
+      { name: "Terms of Service", href: "/terms" },
+      { name: "Bahasa Malaysia", href: "/ms" },
+    ],
+  },
+];
+const year = new Date().getFullYear();
+---
+
+<footer class="border-t bg-muted/30">
+  <div class="container mx-auto px-4 py-12">
+    <div class="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 lg:grid-cols-6">
+      <div class="col-span-2 sm:col-span-3 lg:col-span-1">
+        <a href="/" class="flex items-center gap-2">
+          <Icon name="Scale" class="size-6 text-primary" />
+          <span class="text-xl font-bold">LawKita</span>
+        </a>
+        <p class="mt-4 text-sm text-muted-foreground">
+          Malaysia's lawyer and law firm directory, with free legal calculators and guides.
+        </p>
+      </div>
+      {
+        columns.map((column) => (
+          <div>
+            <h2 class="mb-4 text-sm font-semibold">{column.title}</h2>
+            <ul class="space-y-2">
+              {column.links.map((link) => (
+                <li>
+                  <a href={link.href} class="text-sm text-muted-foreground transition-colors hover:text-foreground">
+                    {link.name}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))
+      }
+    </div>
+    <div class="mt-8 space-y-4 border-t pt-8 text-sm text-muted-foreground">
+      <p class="text-xs">
+        <strong>Disclaimer:</strong> Information on this website is provided for general informational purposes only.
+        A lawyer's appearance in case records does not imply endorsement of any party or legal position. Case
+        involvement reflects publicly available records and does not constitute legal advice. Please consult a
+        qualified legal professional for your specific needs.
+      </p>
+      <p>&copy; {year} LawKita. All rights reserved.</p>
+    </div>
+  </div>
+</footer>

@@ -1,0 +1,344 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Breadcrumbs from "@/components/Breadcrumbs.astro";
+import JsonLd from "@/components/JsonLd.astro";
+import { getBarReport2026, type BarReportData } from "@/lib/db/queries/bar-report";
+import { absoluteUrl, getAppUrl } from "@/lib/env";
+import { formatIsoDate } from "@/lib/tools/format";
+import { buildEditorialArticleSchema } from "@/lib/tools/schema";
+import { badge, card } from "@/lib/ui";
+
+const canonicalPath = "/reports/malaysian-bar-2026";
+const title = "State of the Malaysian Legal Profession 2026";
+const description =
+  "Live 2026 empirical data report on Malaysian Bar lawyers and law firms: state density per 100k residents, firm size tiers, years-at-Bar cohorts, practice areas, and credentials.";
+
+let report: BarReportData | null = null;
+try {
+  report = await getBarReport2026();
+} catch {
+  report = null;
+}
+
+const fmtInt = (n: number) => new Intl.NumberFormat("en-MY").format(n);
+const reportDate = report?.generatedAt ?? "2026-12-06";
+
+const topState = report?.states[0];
+const secondState = report?.states[1];
+const soloTier = report?.firmSizeTiers.find((t) => t.tier.startsWith("Solo"));
+
+const directAnswer = report
+  ? `As of ${formatIsoDate(reportDate)}, LawKita's live directory tracks ${fmtInt(report.totalLawyers)} active lawyers across ${fmtInt(report.activeFirmsWithLawyers)} active law firms (${fmtInt(report.totalFirms)} total firm records). ${topState ? `${topState.state} (${topState.sharePercent}%)` : "Kuala Lumpur"} and ${secondState ? `${secondState.state} (${secondState.sharePercent}%)` : "Selangor"} account for the largest share of practitioners, with a national median tenure of ${report.medianYearsAtBar ?? "—"} years at the Bar.`
+  : "The State of the Malaysian Legal Profession 2026 report aggregates live Malaysian Bar directory records across all 16 Malaysian states and federal territories, analysing lawyer density per 100,000 residents, law firm size distribution, admission tenure cohorts, practice area concentration, and specialist credentials.";
+
+const articleSchema = buildEditorialArticleSchema({
+  headline: title,
+  description,
+  path: canonicalPath,
+  datePublished: "2026-11-26",
+  dateModified: reportDate,
+  keywords: [
+    "malaysian bar statistics 2026",
+    "number of lawyers in malaysia",
+    "malaysia law firms by state",
+    "state of the malaysian legal profession",
+  ],
+  aboutName: "Malaysian Legal Profession Demographics 2026",
+});
+
+const datasetSchema = {
+  "@context": "https://schema.org",
+  "@type": "Dataset",
+  name: "LawKita Malaysian Legal Profession Dataset 2026",
+  description,
+  url: absoluteUrl(canonicalPath),
+  inLanguage: "en-MY",
+  temporalCoverage: "2026",
+  spatialCoverage: {
+    "@type": "Place",
+    name: "Malaysia",
+  },
+  creator: {
+    "@type": "Organization",
+    name: "LawKita",
+    url: getAppUrl(),
+  },
+};
+---
+
+<BaseLayout title={title} description={description} canonical={canonicalPath} ogType="article">
+  <Fragment slot="head">
+    <JsonLd data={articleSchema} />
+    <JsonLd data={datasetSchema} />
+  </Fragment>
+
+  <article class="container mx-auto max-w-5xl px-4 py-6 md:py-10">
+    <Breadcrumbs
+      items={[
+        { label: "Reports", href: canonicalPath },
+        { label: "Malaysian Bar 2026", href: canonicalPath },
+      ]}
+    />
+
+    <header class="mb-8 space-y-3">
+      <div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <span class={badge("secondary")}>Annual Data Report</span>
+        <span>·</span>
+        <span>Live directory snapshot: <time datetime={reportDate}>{formatIsoDate(reportDate)}</time></span>
+        <span>·</span>
+        <span>Open Citation Permitted</span>
+      </div>
+      <h1 class="text-h1 tracking-tight">{title}</h1>
+      <div class="rounded-lg border-l-4 border-primary bg-secondary/40 p-4 text-sm leading-relaxed text-foreground">
+        <p>{directAnswer}</p>
+      </div>
+    </header>
+
+    {
+      report ? (
+        <div class="space-y-12">
+          <section aria-label="National summary metrics" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div class={`${card} p-5`}>
+              <p class="text-xs font-medium text-muted-foreground">Active Listed Lawyers</p>
+              <p class="mt-1 text-3xl font-bold tabular-nums text-foreground">{fmtInt(report.totalLawyers)}</p>
+              <p class="mt-1 text-xs text-muted-foreground">Good standing, active records</p>
+            </div>
+            <div class={`${card} p-5`}>
+              <p class="text-xs font-medium text-muted-foreground">Active Law Firms</p>
+              <p class="mt-1 text-3xl font-bold tabular-nums text-foreground">
+                {fmtInt(report.activeFirmsWithLawyers)}
+              </p>
+              <p class="mt-1 text-xs text-muted-foreground">Of {fmtInt(report.totalFirms)} total firm entries</p>
+            </div>
+            <div class={`${card} p-5`}>
+              <p class="text-xs font-medium text-muted-foreground">Median Years at the Bar</p>
+              <p class="mt-1 text-3xl font-bold tabular-nums text-foreground">
+                {report.medianYearsAtBar !== null ? `${report.medianYearsAtBar} yrs` : "—"}
+              </p>
+              <p class="mt-1 text-xs text-muted-foreground">
+                Across {fmtInt(report.lawyersWithAdmissionData)} dated profiles
+              </p>
+            </div>
+            <div class={`${card} p-5`}>
+              <p class="text-xs font-medium text-muted-foreground">Solo Practices Share</p>
+              <p class="mt-1 text-3xl font-bold tabular-nums text-foreground">
+                {soloTier ? `${soloTier.sharePercent}%` : "—"}
+              </p>
+              <p class="mt-1 text-xs text-muted-foreground">
+                {soloTier ? `${fmtInt(soloTier.firmCount)} single-lawyer firms` : "Single-lawyer firms"}
+              </p>
+            </div>
+          </section>
+
+          <section aria-labelledby="state-density-heading" class="space-y-3">
+            <h2 id="state-density-heading" class="text-h2 tracking-tight">
+              1. Lawyer &amp; Law Firm Density by Malaysian State
+            </h2>
+            <p class="text-sm text-muted-foreground leading-relaxed">
+              Distribution of active lawyers and law firms across all 16 Malaysian states and federal territories,
+              paired with Department of Statistics Malaysia (DOSM) 2024 Current Population Estimates to compute lawyers
+              per 100,000 residents.
+            </p>
+            <div class="overflow-x-auto rounded-md border">
+              <table class="w-full text-sm">
+                <thead class="bg-muted/50">
+                  <tr class="text-left">
+                    <th scope="col" class="px-3 py-2 font-medium">State / Territory</th>
+                    <th scope="col" class="px-3 py-2 text-right font-medium">Active Lawyers</th>
+                    <th scope="col" class="px-3 py-2 text-right font-medium">Share (%)</th>
+                    <th scope="col" class="px-3 py-2 text-right font-medium">Active Firms</th>
+                    <th scope="col" class="px-3 py-2 text-right font-medium">DOSM 2024 Pop.</th>
+                    <th scope="col" class="px-3 py-2 text-right font-medium">Lawyers / 100k</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {report.states.map((row) => (
+                    <tr class="border-t">
+                      <td class="px-3 py-2 font-medium">
+                        <a
+                          href={`/lawyers/location/${row.slug}`}
+                          class="text-primary underline-offset-2 hover:underline"
+                        >
+                          {row.state}
+                        </a>
+                      </td>
+                      <td class="px-3 py-2 text-right tabular-nums">{fmtInt(row.lawyerCount)}</td>
+                      <td class="px-3 py-2 text-right tabular-nums text-muted-foreground">{row.sharePercent}%</td>
+                      <td class="px-3 py-2 text-right tabular-nums">{fmtInt(row.firmCount)}</td>
+                      <td class="px-3 py-2 text-right tabular-nums text-muted-foreground">
+                        {row.population ? fmtInt(row.population) : "—"}
+                      </td>
+                      <td class="px-3 py-2 text-right tabular-nums font-medium">
+                        {row.lawyersPer100k !== null ? row.lawyersPer100k.toFixed(1) : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <div class="grid gap-8 md:grid-cols-2">
+            <section aria-labelledby="firm-tiers-heading" class="space-y-3">
+              <h2 id="firm-tiers-heading" class="text-h2 tracking-tight">2. Law Firm Size Tiers</h2>
+              <p class="text-sm text-muted-foreground">
+                Breakdown of active Malaysian law firms by headcount of listed active lawyers.
+              </p>
+              <div class="overflow-x-auto rounded-md border">
+                <table class="w-full text-sm">
+                  <thead class="bg-muted/50">
+                    <tr class="text-left">
+                      <th scope="col" class="px-3 py-2 font-medium">Firm Tier</th>
+                      <th scope="col" class="px-3 py-2 text-right font-medium">Firms</th>
+                      <th scope="col" class="px-3 py-2 text-right font-medium">Share (%)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {report.firmSizeTiers.map((row) => (
+                      <tr class="border-t">
+                        <td class="px-3 py-2 font-medium">{row.tier}</td>
+                        <td class="px-3 py-2 text-right tabular-nums">{fmtInt(row.firmCount)}</td>
+                        <td class="px-3 py-2 text-right tabular-nums text-muted-foreground">{row.sharePercent}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section aria-labelledby="cohorts-heading" class="space-y-3">
+              <h2 id="cohorts-heading" class="text-h2 tracking-tight">3. Years-at-Bar Seniority Cohorts</h2>
+              <p class="text-sm text-muted-foreground">
+                Distribution of active lawyers with recorded Bar admission dates across career seniority bands.
+              </p>
+              <div class="overflow-x-auto rounded-md border">
+                <table class="w-full text-sm">
+                  <thead class="bg-muted/50">
+                    <tr class="text-left">
+                      <th scope="col" class="px-3 py-2 font-medium">Tenure Cohort</th>
+                      <th scope="col" class="px-3 py-2 text-right font-medium">Lawyers</th>
+                      <th scope="col" class="px-3 py-2 text-right font-medium">Share (%)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {report.seniorityCohorts.map((row) => (
+                      <tr class="border-t">
+                        <td class="px-3 py-2 font-medium">{row.cohort}</td>
+                        <td class="px-3 py-2 text-right tabular-nums">{fmtInt(row.lawyerCount)}</td>
+                        <td class="px-3 py-2 text-right tabular-nums text-muted-foreground">{row.sharePercent}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+
+          <div class="grid gap-8 md:grid-cols-2">
+            <section aria-labelledby="practice-heading" class="space-y-3">
+              <h2 id="practice-heading" class="text-h2 tracking-tight">4. Practice Area Concentration</h2>
+              <p class="text-sm text-muted-foreground">
+                Top 15 user-facing practice areas by number of active lawyers listing each area (lawyers may list
+                multiple areas).
+              </p>
+              <div class="overflow-x-auto rounded-md border">
+                <table class="w-full text-sm">
+                  <thead class="bg-muted/50">
+                    <tr class="text-left">
+                      <th scope="col" class="px-3 py-2 font-medium">Practice Area</th>
+                      <th scope="col" class="px-3 py-2 text-right font-medium">Listed Lawyers</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {report.topPracticeAreas.map((row) => (
+                      <tr class="border-t">
+                        <td class="px-3 py-2 font-medium">
+                          <a
+                            href={`/lawyers/practice-area/${row.slug}`}
+                            class="text-primary underline-offset-2 hover:underline"
+                          >
+                            {row.name}
+                          </a>
+                        </td>
+                        <td class="px-3 py-2 text-right tabular-nums">{fmtInt(row.lawyerCount)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section aria-labelledby="credentials-heading" class="space-y-3">
+              <h2 id="credentials-heading" class="text-h2 tracking-tight">5. Specialist Credential Density</h2>
+              <p class="text-sm text-muted-foreground">
+                Active lawyers recorded with statutory appointments, Syariah admission, legal aid panels, or mediation
+                accreditations.
+              </p>
+              <div class="overflow-x-auto rounded-md border">
+                <table class="w-full text-sm">
+                  <thead class="bg-muted/50">
+                    <tr class="text-left">
+                      <th scope="col" class="px-3 py-2 font-medium">Credential / Role</th>
+                      <th scope="col" class="px-3 py-2 text-right font-medium">Listed Lawyers</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {report.credentialDensity.map((row) => (
+                      <tr class="border-t">
+                        <td class="px-3 py-2 font-medium">
+                          <a
+                            href={`/lawyers/services/${row.slug}`}
+                            class="text-primary underline-offset-2 hover:underline"
+                          >
+                            {row.name} <span class="font-normal text-muted-foreground">({row.malayName})</span>
+                          </a>
+                        </td>
+                        <td class="px-3 py-2 text-right tabular-nums">{fmtInt(row.lawyerCount)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+        </div>
+      ) : (
+        <div class={`${card} p-6 text-sm text-muted-foreground`}>
+          Live statistical tables are temporarily unavailable while the directory database refreshes. Please check back
+          shortly or browse the{" "}
+          <a href="/lawyers/location" class="text-primary underline underline-offset-2">
+            Malaysian lawyers by state directory
+          </a>
+          .
+        </div>
+      )
+    }
+
+    <section aria-labelledby="methodology-heading" class={`${card} mt-12 p-6 space-y-3`}>
+      <h2 id="methodology-heading" class="text-lg font-semibold">Methodology, Data Scope &amp; Citation</h2>
+      <ul class="list-disc space-y-1.5 pl-5 text-sm text-muted-foreground">
+        <li>
+          <strong>Inclusion filter:</strong> All lawyer figures include only active records in good standing
+          (<code>is_active = true</code> and <code>bar_status = 'active'</code>). Struck-off, suspended, inactive, and
+          deceased records are excluded from every table above.
+        </li>
+        <li>
+          <strong>Jurisdictional scope:</strong> LawKita&apos;s dataset draws primarily from Peninsular Malaysia Bar
+          directory records supplemented by public firm and Sabah/Sarawak directory entries. Because East Malaysian
+          rolls are maintained separately by the Sabah Law Society and the Advocates Association of Sarawak, Sabah and
+          Sarawak counts reflect directory coverage rather than the complete state rolls.
+        </li>
+        <li>
+          <strong>Population denominator:</strong> Per-100,000-resident ratios use Department of Statistics Malaysia
+          (DOSM) 2024 Current Population Estimates by state and federal territory.
+        </li>
+        <li>
+          <strong>Neutrality &amp; citation:</strong> This report presents descriptive directory statistics only—no
+          editorial rankings, quality endorsements, or case outcome metrics are computed. Journalists, researchers, and
+          law faculties may cite tables freely with attribution to{" "}
+          <em>LawKita, State of the Malaysian Legal Profession 2026 ({absoluteUrl(canonicalPath)})</em>.
+        </li>
+      </ul>
+    </section>
+  </article>
+</BaseLayout>

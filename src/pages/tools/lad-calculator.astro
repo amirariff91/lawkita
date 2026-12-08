@@ -1,0 +1,100 @@
+---
+import LadWidget from "@/components/tools/LadWidget.astro";
+import ToolShell from "@/components/tools/ToolShell.astro";
+import { formatIsoDate } from "@/lib/tools/format";
+import { LAD_METADATA } from "@/lib/tools/lad";
+import { getTool } from "@/lib/tools/registry";
+import type { FaqEntry } from "@/lib/tools/schema";
+
+const tool = getTool("lad-calculator");
+
+const directAnswer =
+  "Under Malaysia's Housing Development (Control and Licensing) Act 1966 (Schedules G & H), developers who deliver vacant possession late must pay homebuyers Liquidated Ascertained Damages (LAD) at 10% per annum calculated daily (SPA price × 10% ÷ 365 × delay days), plus an additional 10% p.a. on the last 20% of the price for delayed strata common facilities.";
+
+const faqs: FaqEntry[] = [
+  {
+    question: "How many months does a developer have to deliver keys under HDA 1966?",
+    answer:
+      "Under the Housing Development (Control and Licensing) Regulations 1989, Schedule G (landed residential properties) sets a 24-month completion period, while Schedule H (subdivided/strata properties like condominiums and apartments) sets a 36-month completion period.",
+  },
+  {
+    question: "Does the LAD completion period start from the booking fee date or the SPA date?",
+    answer:
+      "In the landmark Federal Court decision PJD Regency Sdn Bhd v Tribunal Tuntutan Pembeli Rumah [2021] 2 MLJ 60, the Federal Court ruled that where a developer collects a booking fee prior to executing the statutory SPA, the 24-month or 36-month completion period runs from the date the booking fee was paid.",
+  },
+  {
+    question: "How do I claim LAD compensation from a housing developer in Malaysia?",
+    answer:
+      "Homebuyers may send a formal written demand to the developer first. If unpaid or disputed, claims up to RM50,000 can be filed at the Tribunal for Homebuyer Claims (TTPR) under KPKT for a nominal filing fee without needing a lawyer, within 12 months from CCC or expiry of the defect liability period. Claims exceeding RM50,000 generally proceed in the civil courts.",
+  },
+  {
+    question: "Is LAD calculated on the net price (after developer rebate) or the gross SPA price?",
+    answer:
+      "In PJD Regency [2021] and subsequent Malaysian appellate decisions, courts have held that LAD is calculated on the purchase price stated in the SPA (unless specific contractual exceptions apply), although developers frequently contest rebate deductions. Consult a property litigation lawyer if your SPA involved substantial rebates.",
+  },
+  {
+    question: "What about COVID-19 MCO extensions of time (EOT) on LAD claims?",
+    answer:
+      "Under the Temporary Measures for Reducing the Impact of Coronavirus Disease 2019 (COVID-19) Act 2020, certain statutory exclusion periods (such as 18 March 2020 to 31 August 2020, and Ministerial extensions up to 31 December 2020 where granted) may be excluded from LAD delay days. Deduct any legally valid exclusion period when entering delay days.",
+  },
+];
+---
+
+<ToolShell
+  tool={tool}
+  directAnswer={directAnswer}
+  faqs={faqs}
+  ctaHeading="Developer refusing to pay LAD or claim exceeds RM50,000?"
+  ctaDescription="Consult a property & real estate lawyer to verify your booking date, MCO exclusions, or file a civil claim for late vacant possession."
+  embedHeight={580}
+  relatedGuides={[
+    { label: "Buying Property in Malaysia: SPA, MOT & Bank Panel Guide", href: "/guides/buying-property-spa-mot-bank-panel-malaysia" },
+    { label: "Letter of Demand & Small Claims Court Guide Malaysia", href: "/guides/letter-of-demand-small-claims-court-malaysia" },
+    { label: "Rules of Court 2012 Reference", href: "/statutes/rules-of-court-2012" },
+  ]}
+>
+  <LadWidget slot="calculator" />
+
+  <Fragment slot="howItWorks">
+    <div class="overflow-x-auto rounded-md border">
+      <table class="w-full text-sm">
+        <thead class="bg-muted/50">
+          <tr class="text-left">
+            <th class="px-3 py-2 font-medium">Statutory schedule</th>
+            <th class="px-3 py-2 font-medium">Completion period</th>
+            <th class="px-3 py-2 font-medium">Vacant possession LAD</th>
+            <th class="px-3 py-2 font-medium">Common facilities LAD</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="border-t">
+            <td class="px-3 py-2 font-medium">Schedule G (Landed)</td>
+            <td class="px-3 py-2">24 months</td>
+            <td class="px-3 py-2">10% p.a. daily on SPA price</td>
+            <td class="px-3 py-2 text-muted-foreground">Not applicable</td>
+          </tr>
+          <tr class="border-t">
+            <td class="px-3 py-2 font-medium">Schedule H (Strata)</td>
+            <td class="px-3 py-2">36 months</td>
+            <td class="px-3 py-2">10% p.a. daily on SPA price</td>
+            <td class="px-3 py-2">10% p.a. daily on last 20% of SPA price</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="text-xs text-muted-foreground">
+      Statutory basis: {LAD_METADATA.legalBasis}. Last verified {formatIsoDate(LAD_METADATA.verifiedOn)} against{" "}
+      {
+        LAD_METADATA.sources.map((src, i) => (
+          <>
+            {i > 0 && " and "}
+            <a href={src.url} target="_blank" rel="noopener noreferrer" class="underline underline-offset-2">
+              {src.label}
+            </a>
+          </>
+        ))
+      }
+      .
+    </p>
+  </Fragment>
+</ToolShell>

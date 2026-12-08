@@ -1,0 +1,79 @@
+---
+import RateTable from "@/components/tools/RateTable.astro";
+import TenancyStampDutyWidget from "@/components/tools/TenancyStampDutyWidget.astro";
+import ToolShell from "@/components/tools/ToolShell.astro";
+import { formatIsoDate, formatRM } from "@/lib/tools/format";
+import { MINIMUM_DUTY, TENANCY } from "@/lib/tools/rates";
+import { getTool } from "@/lib/tools/registry";
+import { tenancyRateFor, tenancyStampDuty } from "@/lib/tools/stamp-duty";
+import type { FaqEntry } from "@/lib/tools/schema";
+
+const tool = getTool("tenancy-stamp-duty-calculator");
+const example = tenancyStampDuty({ monthlyRent: 2_000, termMonths: 24 });
+
+const directAnswer =
+  "Malaysia tenancy agreement stamp duty is charged on every RM250 (or part thereof) of annual rent under Stamp Act 1949 Item 49(a): RM1 for terms up to 1 year, RM3 for 1–3 years, RM5 for 3–5 years, and RM7 above 5 years, with a RM10 minimum duty and no RM2,400 exemption since 1 January 2025.";
+
+const faqs: FaqEntry[] = [
+  {
+    question: "Is the first RM2,400 of annual rent still exempt from tenancy stamp duty?",
+    answer: `No. Under the Finance Act 2024 (effective ${formatIsoDate(TENANCY.effectiveFrom)}), the former RM2,400 annual-rent exemption was abolished. Stamp duty is calculated from the first ringgit of annual rent, subject to a minimum duty of ${formatRM(MINIMUM_DUTY.amount)} per instrument.`,
+  },
+  {
+    question: "How do I stamp a tenancy agreement online through LHDN STAMPS / e-Duti Setem?",
+    answer:
+      "Log in to MyTax (mytax.hasil.gov.my) and open e-Duti Setem (STAMPS). Select 'Penyeteman Am' -> 'Perjanjian Sewa', upload the signed PDF tenancy agreement, enter landlord/tenant IC or company details, monthly rent, and tenancy period, pay online via FPX, and download the digital Stamp Certificate (Sijil Setem) to attach to the agreement.",
+  },
+  {
+    question: "Who pays the tenancy stamp duty in Malaysia — landlord or tenant?",
+    answer:
+      "Under the Third Schedule of the Stamp Act 1949, the tenant pays the stamp duty on the original tenancy agreement, while the party requiring an extra stamped copy pays RM10 per duplicate copy. Parties may agree otherwise in the tenancy agreement.",
+  },
+  {
+    question: "How is stamp duty calculated for a 6-month tenancy agreement?",
+    answer:
+      "LHDN calculates tenancy stamp duty on the annualised rent (monthly rent × 12) even if the tenancy term is shorter than 12 months. For example, RM2,000/month for 6 months is assessed on RM24,000 annual rent at RM1 per RM250 = RM96.",
+  },
+  {
+    question: "What happens if a tenancy agreement is not stamped within 30 days?",
+    answer:
+      "Under Section 52 of the Stamp Act 1949, an unstamped tenancy agreement is generally inadmissible as evidence in civil court (for example, to recover unpaid rent or disputed security deposits) until stamped with penalty. Late stamping incurs RM50 or 10% of the duty (whichever is higher) within 3 months, or RM100 or 20% after 3 months.",
+  },
+];
+---
+
+<ToolShell
+  tool={tool}
+  directAnswer={directAnswer}
+  faqs={faqs}
+  ctaHeading="Resolving a deposit, eviction, or commercial lease dispute?"
+  ctaDescription="Find tenancy and property lawyers to draft commercial leases, issue letters of demand, or represent landlords and tenants."
+  relatedGuides={[
+    { label: "Tenancy Agreement & LHDN Stamping Guide Malaysia (2026)", href: "/guides/tenancy-agreement-lhdn-stamping-malaysia" },
+    { label: "Letter of Demand & Small Claims Court Guide Malaysia", href: "/guides/letter-of-demand-small-claims-court-malaysia" },
+    { label: "Contracts Act 1950 Reference", href: "/statutes/contracts-act-1950" },
+  ]}
+>
+  <TenancyStampDutyWidget slot="calculator" />
+
+  <Fragment slot="howItWorks">
+    <p class="text-sm text-muted-foreground leading-relaxed">
+      Multiply the monthly rent by 12 to obtain the annual rent, divide by {formatRM(TENANCY.unit)} (rounding any
+      remainder up to the next whole unit), and multiply by the rate matching your tenancy duration. For{" "}
+      {formatRM(2_000)}/month over 2 years (24 months): {example.lines[0].label}, at RM{tenancyRateFor(24)} per unit ={" "}
+      <strong>{formatRM(example.total)}</strong> (plus RM10 per duplicate stamped copy).
+    </p>
+    <RateTable table={TENANCY} bandHeading="Tenancy duration" />
+
+    <div class="mt-6 rounded-xl border bg-card p-5 space-y-3">
+      <h3 class="text-base font-semibold">LHDN e-Duti Setem (STAMPS) &amp; Tenancy Clause Checklist</h3>
+      <ol class="list-decimal space-y-1.5 pl-5 text-sm text-muted-foreground">
+        <li>Verify full names, NRIC/passport numbers, property address, and rental commencement/expiry dates on both copies.</li>
+        <li>Confirm security deposit (typically 2 months), utility deposit (typically 0.5 month), and deposit refund timeline clauses.</li>
+        <li>Include clear repair responsibilities, early termination/diplomatic clauses, and renewal notice period (typically 2 months).</li>
+        <li>Sign and date the agreement, then submit via LHDN MyTax e-Duti Setem within <strong>30 days</strong> to avoid late penalties.</li>
+        <li>Attach the LHDN digital Stamp Certificate (<em>Sijil Setem</em>) to both the original and duplicate agreements.</li>
+      </ol>
+    </div>
+  </Fragment>
+</ToolShell>

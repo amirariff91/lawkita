@@ -1,0 +1,26 @@
+---
+/**
+ * Server-rendered Lucide icon: inlined SVG, zero client JS.
+ * Usage: <Icon name="MapPin" class="size-4 text-muted-foreground" />
+ */
+import * as icons from "lucide-static";
+
+interface Props {
+  name: keyof typeof icons;
+  class?: string;
+  label?: string;
+}
+
+const { name, class: className = "size-4", label } = Astro.props;
+const raw = (icons[name] as string | undefined) ?? "";
+const svg = raw
+  .replace(/\s+width="24"/, "")
+  .replace(/\s+height="24"/, "")
+  .replace(/class="[^"]*"/, `class="${className}"`)
+  .replace(
+    "<svg",
+    label ? `<svg role="img" aria-label="${label.replace(/"/g, "&quot;")}"` : `<svg aria-hidden="true" focusable="false"`
+  );
+---
+
+<Fragment set:html={svg} />

@@ -1,0 +1,228 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Icon from "@/components/Icon.astro";
+import { cached } from "@/lib/cache";
+import { getCredentialCountsByState, listCredentialHubLawyers } from "@/lib/db/queries/credential-hubs";
+import {
+  MS_SERVICES,
+  MS_STATES,
+  MS_UI,
+  buildHreflangAlternates,
+  buildMsCollectionSchema,
+  buildMsServiceDescription,
+  buildMsServiceTitle,
+  formatMsNumber,
+  getMsServiceByAlias,
+  getMsServiceByMsSlug,
+  msNotFound,
+} from "@/lib/i18n/ms";
+import { resolvePaginationState } from "@/lib/search/search-params";
+import { badge, card } from "@/lib/ui";
+import { isCredentialHubIndexable } from "@/lib/utils/credential-hub-seo";
+import { formatPersonName } from "@/lib/utils/name-format";
+import MsBreadcrumbs from "../../_components/MsBreadcrumbs.astro";
+import MsFaqSection from "../../_components/MsFaqSection.astro";
+import MsHead from "../../_components/MsHead.astro";
+import MsLawyerCard from "../../_components/MsLawyerCard.astro";
+import MsLocaleNav from "../../_components/MsLocaleNav.astro";
+import MsPagination from "../../_components/MsPagination.astro";
+
+const serviceSlug = Astro.params.service ?? "";
+const service = getMsServiceByMsSlug(serviceSlug);
+if (!service) {
+  const aliasMatch = getMsServiceByAlias(serviceSlug);
+  if (aliasMatch) {
+    return Astro.redirect(`/ms/peguam/perkhidmatan/${aliasMatch.msSlug}${Astro.url.search}`, 301);
+  }
+  return msNotFound(Astro);
+}
+
+const BASE_PATH = `/ms/peguam/perkhidmatan/${service.msSlug}`;
+const EN_BASE_PATH = `/lawyers/services/${service.enSlug}`;
+const LIMIT = 20;
+
+const rawPage = Astro.url.searchParams.get("page");
+const prePage = resolvePaginationState(BASE_PATH, rawPage, 500);
+
+let result = {
+  lawyers: [] as Awaited<ReturnType<typeof listCredentialHubLawyers>>["lawyers"],
+  total: 0,
+  page: prePage.page,
+  totalPages: 0,
+};
+let stateCountMap = new Map<string, number>();
+let queryFailed = false;
+
+try {
+  const [listRes, stateRows] = await Promise.all([
+    listCredentialHubLawyers({
+      credentials: service.credentials,
+      page: prePage.page,
+      limit: LIMIT,
+    }),
+    cached(`ms:svc:states:${service.enSlug}`, 900, () => getCredentialCountsByState(service.credentials)),
+  ]);
+  result = listRes;
+  stateCountMap = new Map(stateRows.map((r) => [r.state, r.count]));
+} catch {
+  // Fail closed when count query fails
+  queryFailed = true;
+}
+
+const pagination = resolvePaginationState(BASE_PATH, rawPage, result.totalPages);
+const indexable =
+  !queryFailed && !pagination.isOutOfRange && isCredentialHubIndexable("service", result.total);
+const canonicalPath = pagination.canonicalPath;
+const enCanonicalPath =
+  !pagination.isOutOfRange && pagination.page > 1
+    ? `${EN_BASE_PATH}?page=${pagination.page}`
+    : EN_BASE_PATH;
+
+const title = buildMsServiceTitle(service, undefined, result.total, pagination.page);
+const description = buildMsServiceDescription(service, undefined, result.total);
+const otherServices = MS_SERVICES.filter((s) => s.msSlug !== service.msSlug);
+
+const collectionSchema = buildMsCollectionSchema({
+  name: `${service.searchLead} di Malaysia`,
+  description,
+  path: canonicalPath,
+  total: result.total,
+  startPosition: (pagination.page - 1) * LIMIT + 1,
+  items: result.lawyers.map((lawyer) => ({
+    name: formatPersonName(lawyer.name),
+    path: `/lawyers/${lawyer.slug}`,
+  })),
+});
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  canonical={canonicalPath}
+  noindex={!indexable}
+  lang="ms-MY"
+  hreflang={buildHreflangAlternates(enCanonicalPath, canonicalPath)}
+>
+  <Fragment slot="head">
+    <MsHead jsonLd={collectionSchema} />
+  </Fragment>
+
+  <MsLocaleNav currentPath={BASE_PATH} enPath={EN_BASE_PATH} />
+
+  <div class="container mx-auto max-w-6xl px-4 py-8">
+    <MsBreadcrumbs
+      items={[
+        { label: "Peguam", href: "/ms/peguam" },
+        { label: "Perkhidmatan Khas", href: "/ms/peguam/perkhidmatan" },
+        { label: service.msName, href: BASE_PATH },
+      ]}
+    />
+
+    <header class="max-w-3xl">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class={badge("secondary")}>Lantikan &amp; Tauliah Khas</span>
+        {result.total > 0 && <span class={badge("outline")}>{MS_UI.lawyersCount(result.total)}</span>}
+      </div>
+      <h1 class="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
+        {service.searchLead} di Malaysia
+      </h1>
+      <p class="mt-3 rounded-xl border bg-muted/40 p-4 text-sm leading-relaxed text-foreground">
+        {service.directAnswer}
+      </p>
+    </header>
+
+    <section class={`${card} mt-6 p-5`}>
+      <h2 class="text-base font-semibold">Cari {service.searchLead} Mengikut Negeri</h2>
+      <div class="mt-3 grid gap-2 sm:grid-cols-2 md:grid-cols-4">
+        {
+          MS_STATES.map((st) => {
+            const stCount = stateCountMap.get(st.dbName) ?? 0;
+            return (
+              <a
+                href={`/ms/peguam/perkhidmatan/${service.msSlug}/${st.slug}`}
+                class="flex items-center justify-between rounded-md border bg-background px-3 py-2 text-xs font-medium transition-colors hover:border-primary hover:text-primary"
+              >
+                <span>{st.msName}</span>
+                {stCount > 0 && <span class="text-muted-foreground">{formatMsNumber(stCount)}</span>}
+              </a>
+            );
+          })
+        }
+      </div>
+    </section>
+
+    <section class="mt-8" aria-labelledby="ms-svc-lawyers-heading">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="ms-svc-lawyers-heading" class="text-xl font-bold tracking-tight">
+          Senarai {service.msName} Berdaftar
+        </h2>
+        <p class="text-sm text-muted-foreground">
+          {
+            result.total > 0
+              ? `Jumlah ${formatMsNumber(result.total)} peguam direkodkan`
+              : "Tiada rekod ditemui buat masa ini."
+          }
+        </p>
+      </div>
+
+      {
+        result.lawyers.length > 0 ? (
+          <div class="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {result.lawyers.map((lawyer) => <MsLawyerCard lawyer={lawyer} />)}
+          </div>
+        ) : (
+          <div class={`${card} mt-4 p-8 text-center text-sm text-muted-foreground`}>
+            Tiada rekod {service.msName} ditemui buat masa ini.
+          </div>
+        )
+      }
+
+      <MsPagination basePath={BASE_PATH} page={pagination.page} totalPages={result.totalPages} />
+    </section>
+
+    <section class="mt-12 grid gap-6 border-t pt-8 md:grid-cols-3">
+      <div class="space-y-4 md:col-span-2">
+        <h2 class="text-2xl font-bold tracking-tight">Mengenai {service.msName} di Malaysia</h2>
+        {
+          service.description.map((para) => (
+            <p class="text-sm leading-relaxed text-muted-foreground">{para}</p>
+          ))
+        }
+      </div>
+
+      <aside class={`${card} h-fit p-5`}>
+        <h3 class="text-sm font-semibold text-foreground">Senarai Semak Sebelum Hadir</h3>
+        <ul class="mt-3 space-y-2.5 text-xs leading-relaxed text-muted-foreground">
+          {
+            service.checklist.map((item) => (
+              <li class="flex items-start gap-2">
+                <Icon name="CircleCheck" class="mt-0.5 size-3.5 shrink-0 text-primary" />
+                <span>{item}</span>
+              </li>
+            ))
+          }
+        </ul>
+      </aside>
+    </section>
+
+    <MsFaqSection title={`Soalan Lazim ${service.msName}`} faqs={service.faqs} />
+
+    <section class="mt-10 border-t pt-6">
+      <h2 class="text-sm font-semibold text-foreground">Perkhidmatan Guaman Khas Lain</h2>
+      <div class="mt-3 flex flex-wrap gap-2">
+        {
+          otherServices.map((other) => (
+            <a
+              href={`/ms/peguam/perkhidmatan/${other.msSlug}`}
+              class="rounded-md border px-3 py-1.5 text-xs font-medium hover:border-primary hover:text-primary"
+            >
+              {other.msName}
+            </a>
+          ))
+        }
+      </div>
+    </section>
+
+    <p class="mt-8 text-xs leading-relaxed text-muted-foreground">{MS_UI.neutralDisclaimer}</p>
+  </div>
+</BaseLayout>

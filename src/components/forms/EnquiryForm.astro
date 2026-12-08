@@ -1,0 +1,324 @@
+---
+/**
+ * Enquiry form island for a claimed lawyer's profile.
+ * Contract: POST /api/lawyers/{lawyerId}/enquiry (JSON) -> 201 { ok: true, enquiryId } |
+ * 4xx { error, fieldErrors?, showAlternatives?, retryAfterSeconds? }.
+ * Options and limits come from @/lib/enquiries/options (shared with the endpoint).
+ */
+import Icon from "@/components/Icon.astro";
+import {
+  DESCRIPTION_MAX,
+  DESCRIPTION_MIN,
+  ENQUIRY_BUDGET_RANGES,
+  ENQUIRY_CASE_TYPES,
+  ENQUIRY_TIMELINES,
+  ENQUIRY_URGENCY_LEVELS,
+} from "@/lib/enquiries/options";
+import { button, card, input, label, select, textarea } from "@/lib/ui";
+
+interface Props {
+  lawyerId: string;
+  lawyerName: string;
+}
+const { lawyerId, lawyerName } = Astro.props;
+
+const invalid = "aria-[invalid=true]:border-destructive aria-[invalid=true]:ring-destructive/20";
+const DEFAULT_URGENCY = "medium";
+---
+
+<div
+  data-enquiry-form
+  data-lawyer-id={lawyerId}
+  data-lawyer-name={lawyerName}
+  class={`${card} relative p-6 sm:p-8`}
+>
+  <div class="mb-6 space-y-1">
+    <h2 id="enquiry-heading" class="font-heading text-2xl text-foreground">Send an enquiry to {lawyerName}</h2>
+    <p class="text-sm text-muted-foreground">
+      Describe your matter briefly. Your enquiry goes straight to {lawyerName}, who can reply to you by email.
+    </p>
+  </div>
+
+  <form id="enquiry-form" class="space-y-6" novalidate aria-labelledby="enquiry-heading" data-min={DESCRIPTION_MIN} data-max={DESCRIPTION_MAX}>
+    <div
+      data-form-alert
+      role="alert"
+      hidden
+      class="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+    >
+      <Icon name="CircleAlert" class="mt-0.5 size-4 shrink-0" />
+      <div class="space-y-1">
+        <p data-alert-text></p>
+        <a href="/lawyers" data-alternatives-link hidden class="font-medium underline underline-offset-2">
+          Browse lawyers who accept enquiries
+        </a>
+      </div>
+    </div>
+
+    <div class="grid gap-5 sm:grid-cols-2">
+      <div class="space-y-2">
+        <label for="enquiry-senderName" class={label}>Your name</label>
+        <input
+          id="enquiry-senderName"
+          name="senderName"
+          type="text"
+          autocomplete="name"
+          required
+          maxlength="100"
+          class={`${input} ${invalid}`}
+        />
+        <p id="enquiry-senderName-error" class="text-sm text-destructive" hidden></p>
+      </div>
+
+      <div class="space-y-2">
+        <label for="enquiry-senderEmail" class={label}>Email</label>
+        <input
+          id="enquiry-senderEmail"
+          name="senderEmail"
+          type="email"
+          autocomplete="email"
+          inputmode="email"
+          autocapitalize="none"
+          spellcheck="false"
+          required
+          maxlength="254"
+          placeholder="you@example.com"
+          class={`${input} ${invalid}`}
+        />
+        <p id="enquiry-senderEmail-error" class="text-sm text-destructive" hidden></p>
+      </div>
+
+      <div class="space-y-2">
+        <label for="enquiry-senderPhone" class={label}>
+          Phone <span class="font-normal text-muted-foreground">(optional)</span>
+        </label>
+        <input
+          id="enquiry-senderPhone"
+          name="senderPhone"
+          type="tel"
+          autocomplete="tel"
+          inputmode="tel"
+          maxlength="20"
+          placeholder="+60 12-345 6789"
+          class={`${input} ${invalid}`}
+        />
+        <p id="enquiry-senderPhone-error" class="text-sm text-destructive" hidden></p>
+      </div>
+
+      <div class="space-y-2">
+        <label for="enquiry-caseType" class={label}>Type of legal matter</label>
+        <select id="enquiry-caseType" name="caseType" required class={`${select} ${invalid}`}>
+          <option value="" disabled selected>Choose a case type</option>
+          {ENQUIRY_CASE_TYPES.map((t) => <option value={t.value}>{t.label}</option>)}
+        </select>
+        <p id="enquiry-caseType-error" class="text-sm text-destructive" hidden></p>
+      </div>
+    </div>
+
+    <fieldset class="space-y-3">
+      <legend class={`${label} mb-3`}>How urgent is this?</legend>
+      <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {
+          ENQUIRY_URGENCY_LEVELS.map((level) => (
+            <label class="relative flex cursor-pointer flex-col gap-0.5 rounded-lg border bg-background p-3 text-sm shadow-xs transition-colors hover:bg-accent has-[:checked]:border-primary has-[:checked]:bg-primary/5 has-[:checked]:ring-1 has-[:checked]:ring-primary has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50">
+              <input
+                type="radio"
+                name="urgency"
+                value={level.value}
+                checked={level.value === DEFAULT_URGENCY}
+                class="sr-only"
+              />
+              <span class="font-medium text-foreground">{level.label}</span>
+              <span class="text-xs text-muted-foreground">{level.hint}</span>
+            </label>
+          ))
+        }
+      </div>
+    </fieldset>
+
+    <div class="grid gap-5 sm:grid-cols-2">
+      <div class="space-y-2">
+        <label for="enquiry-budgetRange" class={label}>
+          Budget <span class="font-normal text-muted-foreground">(optional)</span>
+        </label>
+        <select id="enquiry-budgetRange" name="budgetRange" class={select}>
+          <option value="">Select a budget range</option>
+          {ENQUIRY_BUDGET_RANGES.map((b) => <option value={b.value}>{b.label}</option>)}
+        </select>
+      </div>
+      <div class="space-y-2">
+        <label for="enquiry-timeline" class={label}>
+          Timeline <span class="font-normal text-muted-foreground">(optional)</span>
+        </label>
+        <select id="enquiry-timeline" name="timeline" class={select}>
+          <option value="">Select a timeline</option>
+          {ENQUIRY_TIMELINES.map((t) => <option value={t.value}>{t.label}</option>)}
+        </select>
+      </div>
+    </div>
+
+    <div class="space-y-2">
+      <div class="flex items-baseline justify-between gap-2">
+        <label for="enquiry-description" class={label}>Describe your matter</label>
+        <span data-char-count class="text-xs tabular-nums text-muted-foreground" aria-hidden="true">
+          0 / {DESCRIPTION_MAX.toLocaleString("en-MY")}
+        </span>
+      </div>
+      <textarea
+        id="enquiry-description"
+        name="description"
+        rows="5"
+        required
+        minlength={DESCRIPTION_MIN}
+        maxlength={DESCRIPTION_MAX}
+        aria-describedby="enquiry-description-hint"
+        placeholder="What happened, what you need help with, and any key dates. Avoid sharing highly sensitive details at this stage."
+        class={`${textarea} ${invalid}`}></textarea>
+      <p id="enquiry-description-hint" class="text-xs text-muted-foreground">
+        At least {DESCRIPTION_MIN} characters.
+      </p>
+      <p id="enquiry-description-error" class="text-sm text-destructive" hidden></p>
+    </div>
+
+    <!-- Honeypot: invisible to people and assistive tech; bots tend to fill it. -->
+    <div class="absolute -left-[9999px] top-auto h-px w-px overflow-hidden" aria-hidden="true">
+      <label for="enquiry-website">Website</label>
+      <input id="enquiry-website" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" />
+    </div>
+
+    <div class="flex items-start gap-2 rounded-md bg-muted/60 p-3 text-xs leading-relaxed text-muted-foreground">
+      <Icon name="ShieldCheck" class="mt-0.5 size-4 shrink-0" />
+      <p>
+        LawKita sends your enquiry directly to {lawyerName}. Sending an enquiry does not create a solicitor–client
+        relationship, and nothing here is legal advice. Your personal data is handled in line with the Personal Data
+        Protection Act 2010 and our <a href="/privacy" class="underline underline-offset-2 hover:text-foreground">Privacy Policy</a>.
+      </p>
+    </div>
+
+    <button type="submit" class={button({ size: "lg", class: "w-full sm:w-auto" })}>
+      <span data-spinner hidden><Icon name="LoaderCircle" class="size-4 animate-spin" /></span>
+      <span data-label>Send enquiry</span>
+    </button>
+  </form>
+
+  <div id="enquiry-success" role="status" aria-live="polite" tabindex="-1" hidden class="space-y-4 outline-none">
+    <div class="flex items-start gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-5 text-emerald-900">
+      <Icon name="CircleCheck" class="mt-0.5 size-5 shrink-0" />
+      <div class="space-y-1">
+        <p class="font-medium">Enquiry sent to {lawyerName}</p>
+        <p class="text-sm">
+          They'll reply to the email address you provided. If your matter is time-sensitive, consider contacting
+          another lawyer as well.
+        </p>
+      </div>
+    </div>
+    <a href="/lawyers" class={button({ variant: "outline" })}>Browse more lawyers</a>
+  </div>
+</div>
+
+<script>
+  import {
+    apiErrorMessage,
+    fieldErrorsFrom,
+    postJson,
+    pushDataLayerEvent,
+    setAlert,
+    setBusy,
+    setFieldError,
+    validateEmail,
+    wireFormValidation,
+  } from "@/lib/auth-helpers";
+
+  for (const root of document.querySelectorAll<HTMLElement>("[data-enquiry-form]")) {
+    const form = root.querySelector<HTMLFormElement>("form");
+    const success = root.querySelector<HTMLElement>('[role="status"]');
+    const lawyerId = root.dataset.lawyerId ?? "";
+    if (!form || !success || !lawyerId) continue;
+
+    const min = Number(form.dataset.min) || 10;
+    const max = Number(form.dataset.max) || 5000;
+    const alert = form.querySelector<HTMLElement>("[data-form-alert]");
+    const alternativesLink = form.querySelector<HTMLElement>("[data-alternatives-link]");
+    const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+    const description = form.elements.namedItem("description") as HTMLTextAreaElement;
+    const counter = form.querySelector<HTMLElement>("[data-char-count]");
+
+    const { validateAll } = wireFormValidation(form, {
+      senderName: (v) =>
+        !v.trim() ? "Enter your name." : v.trim().length > 100 ? "Name must be 100 characters or fewer." : null,
+      senderEmail: (v) => validateEmail(v),
+      senderPhone: (v) =>
+        !v.trim() || /^\+?[0-9][0-9\s().-]{5,19}$/.test(v.trim())
+          ? null
+          : "Enter a valid phone number, like +60 12-345 6789.",
+      caseType: (v) => (v ? null : "Choose a case type."),
+      description: (v) => {
+        const length = v.trim().length;
+        if (!length) return "Describe your legal matter.";
+        if (length < min) return `Description must be at least ${min} characters.`;
+        if (length > max) return `Description must be ${max.toLocaleString("en-MY")} characters or fewer.`;
+        return null;
+      },
+    });
+
+    const updateCounter = () => {
+      if (!counter) return;
+      const length = description.value.length;
+      counter.textContent = `${length.toLocaleString("en-MY")} / ${max.toLocaleString("en-MY")}`;
+      counter.classList.toggle("text-destructive", length > max * 0.95);
+    };
+    description.addEventListener("input", updateCounter);
+    updateCounter();
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      setAlert(alert, null);
+      if (alternativesLink) alternativesLink.hidden = true;
+      if (!validateAll()) return;
+
+      const data = new FormData(form);
+      const str = (name: string) => String(data.get(name) ?? "").trim();
+      const caseType = str("caseType");
+      const urgency = str("urgency") || "medium";
+
+      setBusy(form, submit, true, "Sending…");
+      const result = await postJson(`/api/lawyers/${encodeURIComponent(lawyerId)}/enquiry`, {
+        senderName: str("senderName"),
+        senderEmail: str("senderEmail"),
+        senderPhone: str("senderPhone") || undefined,
+        caseType,
+        urgency,
+        budgetRange: str("budgetRange") || undefined,
+        timeline: str("timeline") || undefined,
+        description: str("description"),
+        website: String(data.get("website") ?? ""),
+      });
+      setBusy(form, submit, false);
+
+      if (result.status === 201) {
+        pushDataLayerEvent({ event: "enquiry_submitted", case_type: caseType, urgency });
+        form.hidden = true;
+        success.hidden = false;
+        success.focus();
+        return;
+      }
+
+      const body = (result.data ?? {}) as { showAlternatives?: unknown; retryAfterSeconds?: unknown };
+      for (const [name, msg] of Object.entries(fieldErrorsFrom(result.data))) {
+        const field = form.querySelector<HTMLInputElement>(`#enquiry-${name}`);
+        if (field) setFieldError(field, msg);
+      }
+
+      if (result.status === 429) {
+        const minutes = Math.max(1, Math.ceil(Number(body.retryAfterSeconds) / 60) || 10);
+        setAlert(
+          alert,
+          `You've sent several enquiries in a short time. Please wait about ${minutes} minute${minutes === 1 ? "" : "s"} and try again.`
+        );
+        return;
+      }
+      if (body.showAlternatives === true && alternativesLink) alternativesLink.hidden = false;
+      setAlert(alert, apiErrorMessage(result.data, result.status, "We couldn't send your enquiry. Please try again."));
+    });
+  }
+</script>

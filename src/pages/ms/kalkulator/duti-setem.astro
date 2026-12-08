@@ -1,0 +1,391 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Icon from "@/components/Icon.astro";
+import {
+  MS_STATES,
+  MS_UI,
+  buildHreflangAlternates,
+  buildMsCalculatorSchema,
+  formatMsAdValoremRateLabel,
+  formatMsBandLabel,
+  formatMsIsoDate,
+  getMsCalculatorByMsSlug,
+} from "@/lib/i18n/ms";
+import { formatRM } from "@/lib/tools/format";
+import {
+  LOAN_AGREEMENT,
+  MINIMUM_DUTY,
+  MOT_FOREIGN_NON_RESIDENTIAL,
+  MOT_FOREIGN_RESIDENTIAL,
+  MOT_TIERED,
+  VERIFIED_ON,
+} from "@/lib/tools/rates";
+import { loanStampDuty, motStampDuty } from "@/lib/tools/stamp-duty";
+import { badge, card, input, label, select } from "@/lib/ui";
+import MsBreadcrumbs from "../_components/MsBreadcrumbs.astro";
+import MsFaqSection from "../_components/MsFaqSection.astro";
+import MsHead from "../_components/MsHead.astro";
+import MsLocaleNav from "../_components/MsLocaleNav.astro";
+
+const calc = getMsCalculatorByMsSlug("duti-setem")!;
+const defaultPrice = 500_000;
+const defaultLoan = 450_000;
+
+const initialMot = motStampDuty(defaultPrice, "local");
+const initialLoan = loanStampDuty(defaultLoan);
+const initialTotal = initialMot.total + initialLoan.total;
+
+function buildMotRows(price: number) {
+  let lower = 0;
+  return MOT_TIERED.bands
+    .map((band, idx) => {
+      if (price <= lower) return null;
+      const upper = band.upTo === null ? price : Math.min(band.upTo, price);
+      const roundedUpper = Math.ceil(upper / MOT_TIERED.unit) * MOT_TIERED.unit;
+      const portion = Math.max(0, roundedUpper - lower);
+      const row = {
+        bandLabel: formatMsBandLabel(lower, band.upTo, idx === 0),
+        rateLabel: formatMsAdValoremRateLabel(band.ratePerUnit, MOT_TIERED.unit),
+        amount: (portion / MOT_TIERED.unit) * band.ratePerUnit,
+      };
+      lower = band.upTo ?? price;
+      return row;
+    })
+    .filter((r): r is NonNullable<typeof r> => r !== null);
+}
+
+const initialMotRows = buildMotRows(defaultPrice);
+---
+
+<BaseLayout
+  title={calc.metaTitle}
+  description={calc.description}
+  canonical={calc.msPath}
+  lang="ms-MY"
+  hreflang={buildHreflangAlternates(calc.enPath, calc.msPath)}
+>
+  <Fragment slot="head">
+    <MsHead jsonLd={buildMsCalculatorSchema(calc)} />
+  </Fragment>
+
+  <MsLocaleNav currentPath={calc.msPath} enPath={calc.enPath} />
+
+  <div class="container mx-auto max-w-5xl px-4 py-8">
+    <MsBreadcrumbs
+      items={[
+        { label: "Kalkulator", href: "/ms/kalkulator" },
+        { label: "Duti Setem & MOT", href: calc.msPath },
+      ]}
+    />
+
+    <header class="max-w-3xl">
+      <span class={badge("secondary")}>
+        Disahkan pada {formatMsIsoDate(VERIFIED_ON)} · Akta Setem 1949
+      </span>
+      <h1 class="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">{calc.name}</h1>
+      <p class="mt-3 rounded-xl border bg-muted/40 p-4 text-sm leading-relaxed text-foreground">
+        {calc.directAnswer}
+      </p>
+    </header>
+
+    <section class="mt-8 grid gap-6 lg:grid-cols-12" aria-label="Kalkulator Duti Setem">
+      <div class={`${card} space-y-5 p-6 lg:col-span-5`}>
+        <div>
+          <label for="ms-sd-price" class={label}>Harga Hartanah atau Nilai Pasaran (RM)</label>
+          <p class="mt-1 text-xs text-muted-foreground">
+            Duti setem MOT dikira atas harga belian atau penilaian JPPH, mengikut mana lebih tinggi.
+          </p>
+          <input
+            id="ms-sd-price"
+            type="text"
+            inputmode="decimal"
+            value="500,000"
+            class={`${input} mt-2`}
+            autocomplete="off"
+          />
+        </div>
+
+        <div>
+          <label for="ms-sd-loan" class={label}>Jumlah Pinjaman Perumahan (RM)</label>
+          <p class="mt-1 text-xs text-muted-foreground">
+            Masukkan 0 jika pembelian tunai tanpa perjanjian pinjaman bank/LPPSA.
+          </p>
+          <input
+            id="ms-sd-loan"
+            type="text"
+            inputmode="decimal"
+            value="450,000"
+            class={`${input} mt-2`}
+            autocomplete="off"
+          />
+        </div>
+
+        <div>
+          <label for="ms-sd-buyer" class={label}>Kategori Pembeli</label>
+          <select id="ms-sd-buyer" class={`${select} mt-2`}>
+            <option value="local" selected>
+              Warganegara Malaysia, Pemastautin Tetap (PR) atau Syarikat Malaysia
+            </option>
+            <option value="foreign-residential">
+              Pembeli Warga Asing — Hartanah Kediaman (8% mulai Jan 2026)
+            </option>
+            <option value="foreign-non-residential">
+              Pembeli Warga Asing — Hartanah Bukan Kediaman (4%)
+            </option>
+          </select>
+        </div>
+
+        <p id="ms-sd-error" class="hidden rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive" role="alert"></p>
+      </div>
+
+      <div class={`${card} p-6 lg:col-span-7`} aria-live="polite">
+        <div class="grid gap-4 sm:grid-cols-3">
+          <div class="rounded-lg border bg-muted/30 p-4">
+            <p class="text-xs text-muted-foreground">Duti Setem MOT</p>
+            <p id="ms-sd-mot-total" class="mt-1 text-xl font-bold text-foreground">
+              {formatRM(initialMot.total)}
+            </p>
+          </div>
+          <div class="rounded-lg border bg-muted/30 p-4">
+            <p class="text-xs text-muted-foreground">Duti Setem Pinjaman</p>
+            <p id="ms-sd-loan-total" class="mt-1 text-xl font-bold text-foreground">
+              {formatRM(initialLoan.total)}
+            </p>
+          </div>
+          <div class="rounded-lg border border-primary/30 bg-primary/5 p-4">
+            <p class="text-xs font-medium text-primary">Jumlah Duti Setem</p>
+            <p id="ms-sd-grand-total" class="mt-1 text-xl font-bold text-primary">
+              {formatRM(initialTotal)}
+            </p>
+          </div>
+        </div>
+
+        <div class="mt-6">
+          <h2 class="text-sm font-semibold text-foreground">Pecahan Pengiraan MOT</h2>
+          <div class="mt-2 overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="border-b text-muted-foreground">
+                <tr>
+                  <th class="py-2 pr-3 font-medium">Jalur Nilai</th>
+                  <th class="py-2 pr-3 font-medium">Kadar Berkanun</th>
+                  <th class="py-2 text-right font-medium">Duti (RM)</th>
+                </tr>
+              </thead>
+              <tbody id="ms-sd-mot-rows" class="divide-y">
+                {
+                  initialMotRows.map((row) => (
+                    <tr>
+                      <td class="py-2 pr-3">{row.bandLabel}</td>
+                      <td class="py-2 pr-3 text-muted-foreground">{row.rateLabel}</td>
+                      <td class="py-2 text-right font-medium">{formatRM(row.amount)}</td>
+                    </tr>
+                  ))
+                }
+              </tbody>
+            </table>
+          </div>
+          <p id="ms-sd-loan-note" class="mt-3 text-xs text-muted-foreground">
+            Perjanjian pinjaman {formatRM(defaultLoan)}: RM5 bagi setiap RM1,000 atau sebahagiannya (0.5%) = {formatRM(initialLoan.total)}.
+          </p>
+          <p id="ms-sd-min-note" class="mt-1 hidden text-xs text-muted-foreground">
+            Duti minimum berkanun sebanyak {formatRM(MINIMUM_DUTY.amount)} (Seksyen 36CB Akta Setem 1949) telah digunakan.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="mt-10 grid gap-6 md:grid-cols-2">
+      <div class={`${card} p-5`}>
+        <h2 class="text-base font-semibold">Jadual Kadar Duti Setem MOT (Warganegara / PR)</h2>
+        <p class="mt-1 text-xs text-muted-foreground">
+          {MOT_TIERED.legalBasis} · Berkuat kuasa {formatMsIsoDate(MOT_TIERED.effectiveFrom)}
+        </p>
+        <div class="mt-3 overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="border-b text-muted-foreground">
+              <tr>
+                <th class="py-2 pr-3 font-medium">Jalur Harga / Nilai Pasaran</th>
+                <th class="py-2 text-right font-medium">Kadar</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y">
+              {
+                MOT_TIERED.bands.map((band, idx) => {
+                  const prev = idx === 0 ? 0 : (MOT_TIERED.bands[idx - 1]?.upTo ?? 0);
+                  return (
+                    <tr>
+                      <td class="py-2 pr-3">{formatMsBandLabel(prev, band.upTo, idx === 0)}</td>
+                      <td class="py-2 text-right font-medium">
+                        {formatMsAdValoremRateLabel(band.ratePerUnit, MOT_TIERED.unit)}
+                      </td>
+                    </tr>
+                  );
+                })
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class={`${card} space-y-3 p-5`}>
+        <h2 class="text-base font-semibold">Kadar Pembeli Warga Asing &amp; Pinjaman</h2>
+        <ul class="space-y-2.5 text-xs leading-relaxed text-muted-foreground">
+          <li>
+            <strong class="text-foreground">Hartanah Kediaman (Warga Asing):</strong>{" "}
+            {formatMsAdValoremRateLabel(MOT_FOREIGN_RESIDENTIAL.bands[0].ratePerUnit, MOT_FOREIGN_RESIDENTIAL.unit)}{" "}
+            — berkuat kuasa {formatMsIsoDate(MOT_FOREIGN_RESIDENTIAL.effectiveFrom)} ({MOT_FOREIGN_RESIDENTIAL.legalBasis}).
+          </li>
+          <li>
+            <strong class="text-foreground">Hartanah Bukan Kediaman (Warga Asing):</strong>{" "}
+            {formatMsAdValoremRateLabel(MOT_FOREIGN_NON_RESIDENTIAL.bands[0].ratePerUnit, MOT_FOREIGN_NON_RESIDENTIAL.unit)}{" "}
+            — berkuat kuasa {formatMsIsoDate(MOT_FOREIGN_NON_RESIDENTIAL.effectiveFrom)} ({MOT_FOREIGN_NON_RESIDENTIAL.legalBasis}).
+          </li>
+          <li>
+            <strong class="text-foreground">Perjanjian Pinjaman / Pembiayaan:</strong>{" "}
+            {formatMsAdValoremRateLabel(LOAN_AGREEMENT.bands[0].ratePerUnit, LOAN_AGREEMENT.unit)}{" "}
+            ({LOAN_AGREEMENT.legalBasis}).
+          </li>
+          <li>
+            <strong class="text-foreground">Duti Minimum Surat Cara:</strong>{" "}
+            {formatRM(MINIMUM_DUTY.amount)} bagi setiap surat cara ({MINIMUM_DUTY.legalBasis}).
+          </li>
+        </ul>
+        <p class="pt-1 text-xs text-muted-foreground">
+          Sumber rasmi:{" "}
+          <a href={MOT_TIERED.source.url} target="_blank" rel="noopener noreferrer" class="text-primary hover:underline">
+            {MOT_TIERED.source.label}
+          </a>
+        </p>
+      </div>
+    </section>
+
+    <section class={`${card} mt-10 bg-muted/30 p-6`}>
+      <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <h2 class="text-base font-semibold">Langkah Seterusnya: Kira Yuran Guaman atau Cari Peguam Hartanah</h2>
+          <p class="mt-1 text-sm text-muted-foreground">
+            Semak jumlah kos lengkap termasuk yuran guaman SPA &amp; pinjaman SRO 2023, atau cari peguam pemindahmilikan di negeri anda.
+          </p>
+        </div>
+        <a
+          href="/ms/kalkulator/yuran-guaman"
+          class="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+        >
+          Kalkulator Yuran Guaman SRO 2023
+          <Icon name="ArrowRight" class="size-4" />
+        </a>
+      </div>
+      <div class="mt-4 flex flex-wrap gap-2">
+        <a
+          href="/ms/peguam/bidang/property-real-estate"
+          class="rounded-md border bg-background px-3 py-1 text-xs font-medium hover:border-primary hover:text-primary"
+        >
+          Peguam Hartanah &amp; Pemindahmilikan
+        </a>
+        {
+          MS_STATES.slice(0, 5).map((st) => (
+            <a
+              href={`/ms/peguam/lokasi/${st.slug}`}
+              class="rounded-md border bg-background px-3 py-1 text-xs font-medium hover:border-primary hover:text-primary"
+            >
+              Peguam di {st.msName}
+            </a>
+          ))
+        }
+      </div>
+    </section>
+
+    <MsFaqSection title="Soalan Lazim Duti Setem & MOT Malaysia" faqs={calc.faqs} emitSchema={false} />
+
+    <p class="mt-8 text-xs leading-relaxed text-muted-foreground">{MS_UI.calculatorDisclaimer}</p>
+  </div>
+</BaseLayout>
+
+<script>
+  import { formatRM, parseAmountInput } from "@/lib/tools/format";
+  import { loanStampDuty, motStampDuty, motTableFor, type BuyerType } from "@/lib/tools/stamp-duty";
+  import { formatMsAdValoremRateLabel, formatMsBandLabel } from "@/lib/i18n/ms";
+
+  const priceInput = document.getElementById("ms-sd-price") as HTMLInputElement | null;
+  const loanInput = document.getElementById("ms-sd-loan") as HTMLInputElement | null;
+  const buyerSelect = document.getElementById("ms-sd-buyer") as HTMLSelectElement | null;
+  const errorBox = document.getElementById("ms-sd-error");
+  const motTotalEl = document.getElementById("ms-sd-mot-total");
+  const loanTotalEl = document.getElementById("ms-sd-loan-total");
+  const grandTotalEl = document.getElementById("ms-sd-grand-total");
+  const motRowsEl = document.getElementById("ms-sd-mot-rows");
+  const loanNoteEl = document.getElementById("ms-sd-loan-note");
+  const minNoteEl = document.getElementById("ms-sd-min-note");
+
+  function parseOptionalZero(raw: string): number | null {
+    const trimmed = raw.trim().toLowerCase().replace(/^rm/, "").replace(/[\s,]/g, "");
+    if (trimmed === "" || trimmed === "0" || trimmed === "0.00") return 0;
+    return parseAmountInput(raw);
+  }
+
+  function render() {
+    if (!priceInput || !loanInput || !buyerSelect) return;
+    const price = parseAmountInput(priceInput.value);
+    const loan = parseOptionalZero(loanInput.value);
+    const buyer = buyerSelect.value as BuyerType;
+
+    if (price === null || loan === null) {
+      if (errorBox) {
+        errorBox.textContent = "Sila masukkan nilai RM yang sah (contoh: 500,000 atau 1.2m).";
+        errorBox.classList.remove("hidden");
+      }
+      return;
+    }
+
+    errorBox?.classList.add("hidden");
+    const mot = motStampDuty(price, buyer);
+    const loanRes = loan > 0 ? loanStampDuty(loan) : null;
+    const loanTotal = loanRes ? loanRes.total : 0;
+
+    if (motTotalEl) motTotalEl.textContent = formatRM(mot.total);
+    if (loanTotalEl) loanTotalEl.textContent = formatRM(loanTotal);
+    if (grandTotalEl) grandTotalEl.textContent = formatRM(mot.total + loanTotal);
+
+    if (motRowsEl) {
+      const table = motTableFor(buyer);
+      motRowsEl.replaceChildren();
+      let lower = 0;
+      table.bands.forEach((band, idx) => {
+        const line = mot.lines[idx];
+        if (!line) return;
+        const tr = document.createElement("tr");
+        const tdBand = document.createElement("td");
+        tdBand.className = "py-2 pr-3";
+        tdBand.textContent = formatMsBandLabel(lower, band.upTo, idx === 0);
+
+        const tdRate = document.createElement("td");
+        tdRate.className = "py-2 pr-3 text-muted-foreground";
+        tdRate.textContent = formatMsAdValoremRateLabel(band.ratePerUnit, table.unit);
+
+        const tdAmt = document.createElement("td");
+        tdAmt.className = "py-2 text-right font-medium";
+        tdAmt.textContent = formatRM(line.amount);
+
+        tr.append(tdBand, tdRate, tdAmt);
+        motRowsEl.append(tr);
+        lower = band.upTo ?? price;
+      });
+    }
+
+    if (loanNoteEl) {
+      loanNoteEl.textContent =
+        loan > 0
+          ? `Perjanjian pinjaman ${formatRM(loan)}: RM5 bagi setiap RM1,000 atau sebahagiannya (0.5%) = ${formatRM(loanTotal)}.`
+          : "Tiada duti setem pinjaman bagi pembelian tunai (jumlah pinjaman RM0).";
+    }
+
+    if (minNoteEl) {
+      const minUsed = mot.minimumApplied || Boolean(loanRes?.minimumApplied);
+      minNoteEl.classList.toggle("hidden", !minUsed);
+    }
+  }
+
+  priceInput?.addEventListener("input", render);
+  loanInput?.addEventListener("input", render);
+  buyerSelect?.addEventListener("change", render);
+</script>

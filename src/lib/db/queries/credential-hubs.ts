@@ -3,9 +3,10 @@
 // counted. A lawyer is on a hub when lawyers.credentials overlaps the hub's
 // exact credential values.
 
-import { and, asc, count, desc, eq, isNotNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, eq, isNotNull, sql, type SQL } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { lawyers } from "@/lib/db/schema";
+import { subscriptionTierOrderDesc } from "@/lib/db/visibility";
 import { listableLawyer } from "@/lib/lawyers/listable";
 import { CREDENTIAL_HUBS } from "@/lib/constants/credentials";
 import type { LawyerCardData } from "@/types/lawyer";
@@ -60,8 +61,8 @@ export async function listCredentialHubLawyers(params: {
       .from(lawyers)
       .where(where)
       .orderBy(
-        desc(lawyers.subscriptionTier),
-        sql`${lawyers.reviewCount} DESC NULLS LAST`,
+        subscriptionTierOrderDesc(),
+        sql`${lawyers.yearsAtBar} DESC NULLS LAST`,
         asc(lawyers.name),
         asc(lawyers.id)
       )

@@ -1,0 +1,322 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Icon from "@/components/Icon.astro";
+import { cached } from "@/lib/cache";
+import { getLawyerCountsByState } from "@/lib/db/queries/lawyers";
+import { searchFirms } from "@/lib/db/queries/firms";
+import {
+  MS_CALCULATORS,
+  MS_PRACTICE_AREAS,
+  MS_SERVICES,
+  MS_STATES,
+  MS_TOP_CITIES,
+  MS_UI,
+  buildHreflangAlternates,
+  buildMsHomeGraphSchema,
+  fitMsDescription,
+  formatMsNumber,
+  type MsFaqItem,
+} from "@/lib/i18n/ms";
+import { badge, button, card, cardInteractive, input } from "@/lib/ui";
+import MsFaqSection from "./_components/MsFaqSection.astro";
+import MsHead from "./_components/MsHead.astro";
+import MsLocaleNav from "./_components/MsLocaleNav.astro";
+
+const stats = await cached("ms:home:stats", 900, async () => {
+  try {
+    const [stateRows, firmsRes] = await Promise.all([
+      getLawyerCountsByState(),
+      searchFirms({ limit: 1, page: 1 }),
+    ]);
+    const totalLawyers = stateRows.reduce((sum, row) => sum + row.count, 0);
+    const stateCountMap = new Map(stateRows.map((row) => [row.state, row.count]));
+    return { totalLawyers, totalFirms: firmsRes.total, stateCountMap };
+  } catch {
+    return { totalLawyers: 0, totalFirms: 0, stateCountMap: new Map<string, number>() };
+  }
+});
+
+const title = "Cari Peguam & Firma Guaman Malaysia | LawKita";
+const description = fitMsDescription(
+  stats.totalLawyers > 0 && stats.totalFirms > 0
+    ? `Cari ${formatMsNumber(stats.totalLawyers)} peguam berdaftar dan ${formatMsNumber(stats.totalFirms)} firma guaman di Malaysia mengikut negeri, bidang undang-undang, Pesuruhjaya Sumpah & kalkulator duti setem.`
+    : "Cari peguam berdaftar dan firma guaman di seluruh Malaysia mengikut negeri, bandar, bidang undang-undang, Pesuruhjaya Sumpah, Peguam Syarie & kalkulator duti setem percuma."
+);
+
+const homeFaqs: readonly MsFaqItem[] = [
+  {
+    question: "Bagaimanakah cara mencari peguam berdaftar di Malaysia melalui LawKita?",
+    answer:
+      "Anda boleh mencari mengikut nama peguam, nama firma guaman, negeri atau bandar, bidang undang-undang (seperti hartanah, keluarga, jenayah atau pekerjaan), serta perkhidmatan bertauliah seperti Pesuruhjaya Sumpah dan Peguam Syarie.",
+  },
+  {
+    question: "Adakah penggunaan direktori dan kalkulator LawKita percuma?",
+    answer:
+      "Ya. Carian direktori peguam, direktori firma guaman, serta Kalkulator Duti Setem MOT, Yuran Guaman SRO 2023, dan Duti Setem Perjanjian Sewa boleh digunakan secara percuma tanpa pendaftaran.",
+  },
+  {
+    question: "Apakah perbezaan antara peguam sivil dan Peguam Syarie di Malaysia?",
+    answer:
+      "Peguam sivil (Peguambela & Peguamcara) mewakili klien di mahkamah sivil dan jenayah persekutuan, manakala Peguam Syarie ditauliahkan secara berasingan oleh setiap negeri untuk mengendalikan kes kekeluargaan dan mal Islam di Mahkamah Syariah.",
+  },
+  {
+    question: "Bagaimanakah saya boleh menganggarkan kos duti setem dan yuran guaman membeli rumah?",
+    answer:
+      "Gunakan Kalkulator Duti Setem & MOT serta Kalkulator Yuran Guaman SRO 2023 di bahagian Kalkulator LawKita untuk melihat pecahan kadar berkanun mengikut harga hartanah dan jumlah pinjaman.",
+  },
+];
+
+const popularChips = MS_PRACTICE_AREAS.slice(0, 8);
+const featuredCities = MS_TOP_CITIES.slice(0, 12);
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  canonical="/ms"
+  lang="ms-MY"
+  hreflang={buildHreflangAlternates("/", "/ms")}
+  rawTitle
+>
+  <Fragment slot="head">
+    <MsHead jsonLd={buildMsHomeGraphSchema(description)} />
+  </Fragment>
+
+  <MsLocaleNav currentPath="/ms" enPath="/" />
+
+  <section class="border-b bg-gradient-to-b from-primary/5 via-background to-background py-14 md:py-20">
+    <div class="container mx-auto max-w-5xl px-4">
+      <div class="mx-auto max-w-3xl text-center">
+        <span class={badge("secondary", "mb-4")}>Direktori Rasmi & Bebas · Seluruh 16 Negeri Malaysia</span>
+        <h1 class="text-3xl font-bold tracking-tight sm:text-4xl md:text-5xl">
+          Cari Peguam &amp; Firma Guaman Berdaftar di Malaysia
+        </h1>
+        <p class="mt-4 text-base leading-relaxed text-muted-foreground sm:text-lg">
+          LawKita menghimpunkan direktori peguam berdaftar, firma guaman, Pesuruhjaya Sumpah, Peguam Syarie,
+          serta kalkulator duti setem dan yuran guaman SRO 2023 percuma bagi membantu rakyat Malaysia mencari
+          perwakilan undang-undang yang tepat mengikut lokasi dan bidang kepakaran.
+        </p>
+
+        <form action="/ms/peguam" method="get" class="mx-auto mt-8 flex max-w-2xl flex-col gap-2.5 sm:flex-row">
+          <label for="ms-home-query" class="sr-only">Cari peguam atau firma guaman</label>
+          <input
+            id="ms-home-query"
+            type="search"
+            name="query"
+            placeholder={MS_UI.searchPlaceholderLawyers}
+            class={`${input} h-12 flex-1 bg-background`}
+          />
+          <button type="submit" class={button({ size: "lg", class: "h-12 px-7" })}>
+            <Icon name="Search" class="size-4" />
+            Cari Peguam
+          </button>
+        </form>
+
+        <div class="mt-5 flex flex-wrap items-center justify-center gap-2 text-xs">
+          <span class="text-muted-foreground">Carian popular:</span>
+          {
+            popularChips.map((area) => (
+              <a
+                href={`/ms/peguam/bidang/${area.msSlug}`}
+                class="rounded-full border bg-background px-3 py-1 font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
+              >
+                {area.msName}
+              </a>
+            ))
+          }
+        </div>
+
+        {
+          (stats.totalLawyers > 0 || stats.totalFirms > 0) && (
+            <dl class="mx-auto mt-10 grid max-w-2xl grid-cols-3 gap-4 rounded-xl border bg-card p-5 text-center shadow-sm">
+              <div>
+                <dt class="text-xs text-muted-foreground">Peguam Berdaftar</dt>
+                <dd class="mt-1 text-xl font-bold sm:text-2xl">{formatMsNumber(stats.totalLawyers)}</dd>
+              </div>
+              <div class="border-x">
+                <dt class="text-xs text-muted-foreground">Firma Guaman</dt>
+                <dd class="mt-1 text-xl font-bold sm:text-2xl">{formatMsNumber(stats.totalFirms)}</dd>
+              </div>
+              <div>
+                <dt class="text-xs text-muted-foreground">Liputan Negeri</dt>
+                <dd class="mt-1 text-xl font-bold sm:text-2xl">{MS_STATES.length} Negeri</dd>
+              </div>
+            </dl>
+          )
+        }
+      </div>
+    </div>
+  </section>
+
+  <div class="container mx-auto max-w-6xl space-y-14 px-4 py-12">
+    <section aria-labelledby="ms-services-heading">
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 id="ms-services-heading" class="text-2xl font-bold tracking-tight">
+            Perkhidmatan Guaman &amp; Lantikan Khas
+          </h2>
+          <p class="mt-1 text-sm text-muted-foreground">
+            Cari Pesuruhjaya Sumpah, Notari Awam, Peguam Syarie, Bantuan Guaman YBGK, dan Pengantara bertauliah.
+          </p>
+        </div>
+        <a href="/ms/peguam/perkhidmatan" class="text-sm font-medium text-primary hover:underline">
+          Lihat semua perkhidmatan &rarr;
+        </a>
+      </div>
+
+      <div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {
+          MS_SERVICES.map((service) => (
+            <a href={`/ms/peguam/perkhidmatan/${service.msSlug}`} class={`${cardInteractive} block p-5`}>
+              <h3 class="text-base font-semibold text-foreground">{service.msName}</h3>
+              <p class="mt-2 text-sm leading-relaxed text-muted-foreground">{service.summary}</p>
+              <span class="mt-4 inline-flex items-center gap-1 text-xs font-medium text-primary">
+                Cari {service.searchLead}
+                <Icon name="ArrowRight" class="size-3.5" />
+              </span>
+            </a>
+          ))
+        }
+      </div>
+    </section>
+
+    <section aria-labelledby="ms-calc-heading">
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 id="ms-calc-heading" class="text-2xl font-bold tracking-tight">
+            Kalkulator Undang-Undang &amp; Hartanah Percuma
+          </h2>
+          <p class="mt-1 text-sm text-muted-foreground">
+            Kira duti setem MOT, yuran guaman SRO 2023, dan duti setem perjanjian sewa berdasarkan jadual rasmi LHDN &amp; Majlis Peguam.
+          </p>
+        </div>
+        <a href="/ms/kalkulator" class="text-sm font-medium text-primary hover:underline">
+          Semua kalkulator &rarr;
+        </a>
+      </div>
+
+      <div class="mt-6 grid gap-4 md:grid-cols-3">
+        {
+          MS_CALCULATORS.map((calc) => (
+            <a href={calc.msPath} class={`${cardInteractive} flex flex-col justify-between p-5`}>
+              <div>
+                <div class="flex items-center gap-2 text-primary">
+                  <Icon name="Calculator" class="size-5" />
+                  <span class="text-xs font-semibold uppercase tracking-wide">Kalkulator Percuma</span>
+                </div>
+                <h3 class="mt-3 text-base font-semibold text-foreground">{calc.name}</h3>
+                <p class="mt-2 text-sm leading-relaxed text-muted-foreground">{calc.summary}</p>
+              </div>
+              <span class="mt-4 inline-flex items-center gap-1 text-xs font-medium text-primary">
+                Buka kalkulator
+                <Icon name="ArrowRight" class="size-3.5" />
+              </span>
+            </a>
+          ))
+        }
+      </div>
+    </section>
+
+    <section aria-labelledby="ms-areas-heading">
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 id="ms-areas-heading" class="text-2xl font-bold tracking-tight">
+            Cari Peguam Mengikut Bidang Undang-Undang
+          </h2>
+          <p class="mt-1 text-sm text-muted-foreground">
+            Semua 20 bidang amalan utama sistem perundangan Malaysia berserta rujukan statut dan soalan lazim.
+          </p>
+        </div>
+        <a href="/ms/peguam/bidang" class="text-sm font-medium text-primary hover:underline">
+          Lihat semua 20 bidang &rarr;
+        </a>
+      </div>
+
+      <div class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {
+          MS_PRACTICE_AREAS.map((area) => (
+            <a href={`/ms/peguam/bidang/${area.msSlug}`} class={`${cardInteractive} block p-4`}>
+              <h3 class="text-sm font-semibold text-foreground">{area.msName}</h3>
+              <p class="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+                {area.shortDescription}
+              </p>
+            </a>
+          ))
+        }
+      </div>
+    </section>
+
+    <section aria-labelledby="ms-locations-heading">
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 id="ms-locations-heading" class="text-2xl font-bold tracking-tight">
+            Peguam &amp; Firma Guaman Mengikut Negeri dan Bandar
+          </h2>
+          <p class="mt-1 text-sm text-muted-foreground">
+            Layari peguam berdaftar di semua 16 negeri dan Wilayah Persekutuan di Malaysia.
+          </p>
+        </div>
+        <a href="/ms/peguam/lokasi" class="text-sm font-medium text-primary hover:underline">
+          Semua negeri &amp; bandar &rarr;
+        </a>
+      </div>
+
+      <div class="mt-6 grid gap-3 sm:grid-cols-2 md:grid-cols-4">
+        {
+          MS_STATES.map((state) => {
+            const stateCount = stats.stateCountMap.get(state.dbName) ?? 0;
+            return (
+              <a
+                href={`/ms/peguam/lokasi/${state.slug}`}
+                class={`${cardInteractive} flex items-center justify-between p-4`}
+              >
+                <div>
+                  <span class="block text-sm font-semibold text-foreground">{state.msName}</span>
+                  <span class="text-xs text-muted-foreground">{state.region}</span>
+                </div>
+                {stateCount > 0 && (
+                  <span class={badge("secondary")}>{formatMsNumber(stateCount)}</span>
+                )}
+              </a>
+            );
+          })
+        }
+      </div>
+
+      <div class={`${card} mt-6 p-5`}>
+        <h3 class="text-sm font-semibold text-foreground">Bandar Utama Popular</h3>
+        <div class="mt-3 flex flex-wrap gap-2">
+          {
+            featuredCities.map((city) => (
+              <a
+                href={`/ms/peguam/lokasi/${city.stateSlug}/${city.slug}`}
+                class="rounded-md border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
+              >
+                Peguam di {city.msName}
+              </a>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+
+    <section class={`${card} bg-muted/30 p-6`}>
+      <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <h2 class="text-lg font-semibold text-foreground">Mencari Firma Guaman Mengikut Lokasi?</h2>
+          <p class="mt-1 text-sm text-muted-foreground">
+            Semak senarai firma guaman berdaftar di Malaysia lengkap dengan alamat pejabat, bilangan peguam, dan purata pengalaman.
+          </p>
+        </div>
+        <div class="flex shrink-0 gap-2">
+          <a href="/ms/firma" class={button()}>Layari Firma Guaman</a>
+          <a href="/ms/peguam" class={button({ variant: "outline" })}>Semua Peguam</a>
+        </div>
+      </div>
+    </section>
+
+    <MsFaqSection title="Soalan Lazim Direktori Peguam Malaysia" faqs={homeFaqs} />
+
+    <p class="text-xs leading-relaxed text-muted-foreground">{MS_UI.neutralDisclaimer}</p>
+  </div>
+</BaseLayout>

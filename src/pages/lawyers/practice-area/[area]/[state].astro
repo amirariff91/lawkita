@@ -1,0 +1,237 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Breadcrumbs from "@/components/Breadcrumbs.astro";
+import JsonLd from "@/components/JsonLd.astro";
+import HubLawyerCard from "@/components/hubs/HubLawyerCard.astro";
+import HubLinkList, { type HubLinkItem } from "@/components/hubs/HubLinkList.astro";
+import HubPagination from "@/components/hubs/HubPagination.astro";
+import PracticeAreaGuideSection from "@/components/hubs/PracticeAreaGuideSection.astro";
+import { getAllStates, getCitiesForState } from "@/lib/constants/locations";
+import { getPracticeAreaGuide } from "@/lib/constants/practice-area-guides";
+import {
+  getAreaCityCountsForState,
+  getAreaStateCounts,
+  getLocationLawyersPage,
+  getPlacePracticeAreaCounts,
+  getPracticeAreaSeoContent,
+  type PaginatedLawyers,
+} from "@/lib/db/queries/hubs";
+import { parseStrictPage, resolvePaginationState } from "@/lib/search/search-params";
+import { card, container } from "@/lib/ui";
+import { buildHubCollectionSchema } from "@/lib/utils/hub-seo";
+import { formatPersonName } from "@/lib/utils/name-format";
+import {
+  areaPlaceLabel,
+  buildAreaPlaceDescription,
+  buildAreaPlaceHeading,
+  buildAreaPlaceTitle,
+  isAreaPlaceIndexable,
+  locationHubPath,
+  practiceAreaLocationPath,
+  resolveAreaPlace,
+} from "@/lib/utils/practice-area-location-seo";
+
+const PAGE_SIZE = 20;
+const areaSlug = Astro.params.area ?? "";
+const stateSlug = Astro.params.state ?? "";
+const resolved = resolveAreaPlace(areaSlug, stateSlug);
+if (!resolved) {
+  Astro.response.status = 404;
+  return Astro.rewrite("/404");
+}
+
+const { area, parent, place } = resolved;
+const rawPage = Astro.url.searchParams.get("page");
+const { page } = parseStrictPage(rawPage);
+const basePath = practiceAreaLocationPath(area.slug, place.state.slug);
+const emptyPage: PaginatedLawyers = { lawyers: [], total: 0, page, totalPages: 0 };
+
+const [result, cityCounts, stateCounts, placeAreas, dbSeo] = await Promise.all([
+  getLocationLawyersPage({
+    practiceAreaSlug: area.slug,
+    stateName: place.state.name,
+    page,
+    limit: PAGE_SIZE,
+  }).catch((err: unknown) => {
+    console.error(`area-state ${area.slug}/${place.state.slug}: lawyers query failed`, err);
+    return emptyPage;
+  }),
+  getAreaCityCountsForState(area.slug, place.state.name, place.state.slug).catch(
+    () => new Map<string, number>()
+  ),
+  getAreaStateCounts(area.slug).catch(() => new Map<string, number>()),
+  getPlacePracticeAreaCounts(place.state.name).catch(() => []),
+  getPracticeAreaSeoContent(area.slug).catch(() => null),
+]);
+
+const pagination = resolvePaginationState(basePath, rawPage, result.totalPages);
+const indexable = isAreaPlaceIndexable(result.total) && !pagination.isOutOfRange;
+
+const where = areaPlaceLabel(place);
+const heading = buildAreaPlaceHeading(area.name, place);
+const title = buildAreaPlaceTitle(area.name, place, pagination.page);
+const description = buildAreaPlaceDescription(area, place, result.total);
+
+const cityLinks: HubLinkItem[] = getCitiesForState(place.state.slug)
+  .flatMap((city) => {
+    const count = cityCounts.get(city.slug) ?? 0;
+    return count > 0
+      ? [
+          {
+            href: practiceAreaLocationPath(area.slug, place.state.slug, city.slug),
+            label: city.name,
+            count,
+          },
+        ]
+      : [];
+  })
+  .sort((a, b) => (b.count ?? 0) - (a.count ?? 0) || a.label.localeCompare(b.label));
+
+const otherStateLinks: HubLinkItem[] = getAllStates().flatMap((st) => {
+  if (st.slug === place.state.slug) return [];
+  const count = stateCounts.get(st.name) ?? 0;
+  return count > 0
+    ? [{ href: practiceAreaLocationPath(area.slug, st.slug), label: st.name, count }]
+    : [];
+});
+
+const otherAreaLinks: HubLinkItem[] = placeAreas
+  .filter((a) => a.slug !== area.slug && a.count > 0)
+  .slice(0, 20)
+  .map((a) => ({
+    href: practiceAreaLocationPath(a.slug, place.state.slug),
+    label: a.name,
+    count: a.count,
+  }));
+
+const guide = getPracticeAreaGuide(area.slug);
+
+const schema = buildHubCollectionSchema({
+  name: heading,
+  description,
+  path: pagination.canonicalPath,
+  totalItems: result.total,
+  startPosition: (result.page - 1) * PAGE_SIZE + 1,
+  items: result.lawyers.map((lawyer) => ({
+    name: formatPersonName(lawyer.name),
+    path: `/lawyers/${lawyer.slug}`,
+  })),
+});
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  canonical={pagination.canonicalPath}
+  noindex={!indexable}
+>
+  <JsonLd slot="head" data={schema} />
+
+  <div class={`${container} py-8`}>
+    <Breadcrumbs
+      items={[
+        { label: "Lawyers", href: "/lawyers" },
+        { label: "Practice Areas", href: "/lawyers/practice-area" },
+        { label: area.name, href: practiceAreaLocationPath(area.slug) },
+        { label: place.state.name, href: basePath },
+      ]}
+    />
+
+    <header class="max-w-3xl space-y-3">
+      <h1 class="text-3xl font-bold tracking-tight text-foreground">{heading}</h1>
+      <p class="text-base leading-relaxed text-muted-foreground">
+        {
+          result.total > 0
+            ? `${result.total.toLocaleString("en-MY")} ${area.name.toLowerCase()} ${result.total === 1 ? "lawyer" : "lawyers"} in ${where}. ${area.description}.`
+            : `${area.description}.`
+        }
+      </p>
+      {
+        parent && (
+          <p class="text-sm text-muted-foreground">
+            {area.name} is a specialty within{" "}
+            <a
+              href={practiceAreaLocationPath(parent.slug, place.state.slug)}
+              class="font-medium text-primary hover:underline"
+            >
+              {parent.name} in {where}
+            </a>
+            .
+          </p>
+        )
+      }
+    </header>
+
+    <div class="mt-8 space-y-10">
+      <section>
+        <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="text-lg font-semibold text-foreground">
+            {area.name} Lawyers Listed in {where}
+          </h2>
+          <p class="text-sm text-muted-foreground tabular-nums">
+            {result.total.toLocaleString("en-MY")} {result.total === 1 ? "lawyer" : "lawyers"} listed
+            {result.totalPages > 1 ? ` · Page ${result.page} of ${result.totalPages}` : ""}
+          </p>
+        </div>
+
+        {
+          result.lawyers.length > 0 ? (
+            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {result.lawyers.map((lawyer) => (
+                <HubLawyerCard lawyer={lawyer} />
+              ))}
+            </div>
+          ) : (
+            <div class={`${card} p-8 text-center text-sm text-muted-foreground`}>
+              No {area.name.toLowerCase()} lawyers in {where} are listed on this page.{" "}
+              <a
+                href={practiceAreaLocationPath(area.slug)}
+                class="font-medium text-primary hover:underline"
+              >
+                See {area.name} lawyers across Malaysia
+              </a>
+            </div>
+          )
+        }
+
+        <HubPagination
+          currentPage={result.page}
+          totalPages={result.totalPages}
+          basePath={basePath}
+        />
+      </section>
+
+      <HubLinkList
+        title={`${area.name} Lawyers by City in ${place.state.name}`}
+        items={cityLinks}
+      />
+      <HubLinkList
+        title={`${area.name} Lawyers in Other States`}
+        items={otherStateLinks}
+      />
+      <HubLinkList
+        title={`Other Practice Areas in ${where}`}
+        items={otherAreaLinks}
+      />
+
+      <PracticeAreaGuideSection
+        areaName={area.name}
+        dbSeoContent={dbSeo?.seoContent}
+        guide={guide}
+      />
+
+      <nav aria-label="Related hubs" class="flex flex-wrap gap-3 border-t pt-5 text-sm">
+        <a
+          href={practiceAreaLocationPath(area.slug)}
+          class="font-medium text-primary hover:underline"
+        >
+          {area.name} lawyers across Malaysia
+        </a>
+        <span class="text-muted-foreground">·</span>
+        <a href={locationHubPath(place)} class="font-medium text-primary hover:underline">
+          All lawyers in {where}
+        </a>
+      </nav>
+    </div>
+  </div>
+</BaseLayout>

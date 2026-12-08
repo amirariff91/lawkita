@@ -1,0 +1,223 @@
+---
+/**
+ * Shared Astro view for /lawyers/language/[lang] and /[lang]/[state].
+ * Uses `>= 10` fail-closed indexation gate, strict pagination, and
+ * CollectionPage+ItemList JSON-LD.
+ */
+import DataAsOfNote from "@/components/hubs/DataAsOfNote.astro";
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Breadcrumbs, { type BreadcrumbItem } from "@/components/Breadcrumbs.astro";
+import JsonLd from "@/components/JsonLd.astro";
+import HubLawyerCard from "@/components/hubs/HubLawyerCard.astro";
+import HubLinkList, { type HubLinkItem } from "@/components/hubs/HubLinkList.astro";
+import HubPagination from "@/components/hubs/HubPagination.astro";
+import { getAllStates, type StateDefinition } from "@/lib/constants/locations";
+import {
+  getLanguageStateCounts,
+  getLanguageSummary,
+  listLanguageLawyers,
+  type LanguageSummaryItem,
+  type PaginatedLawyers,
+} from "@/lib/db/queries/hubs";
+import { parseStrictPage, resolvePaginationState } from "@/lib/search/search-params";
+import { card, container } from "@/lib/ui";
+import {
+  buildHubCollectionSchema,
+  buildLanguageHubDescription,
+  buildLanguageHubTitle,
+  isLanguageHubIndexable,
+} from "@/lib/utils/hub-seo";
+import { formatPersonName } from "@/lib/utils/name-format";
+
+interface Props {
+  language: LanguageSummaryItem;
+  state?: StateDefinition;
+}
+
+const PAGE_SIZE = 20;
+const { language, state } = Astro.props;
+
+const rawPage = Astro.url.searchParams.get("page");
+const { page } = parseStrictPage(rawPage);
+const basePath = state
+  ? `/lawyers/language/${language.slug}/${state.slug}`
+  : `/lawyers/language/${language.slug}`;
+
+const emptyPage: PaginatedLawyers = { lawyers: [], total: 0, page, totalPages: 0 };
+
+const [result, stateCounts, allLanguages] = await Promise.all([
+  listLanguageLawyers({
+    rawLowerValues: language.rawLowerValues,
+    stateName: state?.name,
+    page,
+    limit: PAGE_SIZE,
+  }).catch((err: unknown) => {
+    console.error(`language ${language.slug}: lawyers query failed`, err);
+    return emptyPage;
+  }),
+  getLanguageStateCounts(language.slug, language.rawLowerValues).catch(
+    () => new Map<string, number>()
+  ),
+  getLanguageSummary().catch(() => [] as LanguageSummaryItem[]),
+]);
+
+const pagination = resolvePaginationState(basePath, rawPage, result.totalPages);
+const indexable = isLanguageHubIndexable(result.total) && !pagination.isOutOfRange;
+
+const where = state ? state.name : "Malaysia";
+const heading = language.nativeLabel
+  ? `${language.name} (${language.nativeLabel}) Lawyers in ${where}`
+  : `${language.name}-Speaking Lawyers in ${where}`;
+const title = buildLanguageHubTitle(language.name, state?.name, result.total, pagination.page);
+const description = buildLanguageHubDescription(language.name, state?.name, result.total);
+
+const stateLinks: HubLinkItem[] = getAllStates().flatMap((st) => {
+  if (st.slug === state?.slug) return [];
+  const count = stateCounts.get(st.name) ?? 0;
+  return count > 0
+    ? [{ href: `/lawyers/language/${language.slug}/${st.slug}`, label: st.name, count }]
+    : [];
+});
+
+const otherLanguageLinks: HubLinkItem[] = allLanguages
+  .filter((other) => other.slug !== language.slug && other.lawyerCount > 0)
+  .slice(0, 14)
+  .map((other) => ({
+    href: state
+      ? `/lawyers/language/${other.slug}/${state.slug}`
+      : `/lawyers/language/${other.slug}`,
+    label: other.nativeLabel ? `${other.name} (${other.nativeLabel})` : other.name,
+    count: state ? undefined : other.lawyerCount,
+  }));
+
+const crumbs: BreadcrumbItem[] = [
+  { label: "Lawyers", href: "/lawyers" },
+  { label: "Languages", href: "/lawyers/language" },
+  { label: language.name, href: `/lawyers/language/${language.slug}` },
+];
+if (state) {
+  crumbs.push({ label: state.name, href: basePath });
+}
+
+const schema = buildHubCollectionSchema({
+  name: heading,
+  description,
+  path: pagination.canonicalPath,
+  totalItems: result.total,
+  startPosition: (result.page - 1) * PAGE_SIZE + 1,
+  items: result.lawyers.map((lawyer) => ({
+    name: formatPersonName(lawyer.name),
+    path: `/lawyers/${lawyer.slug}`,
+  })),
+});
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  canonical={pagination.canonicalPath}
+  noindex={!indexable}
+>
+  <JsonLd slot="head" data={schema} />
+
+  <div class={`${container} py-8`}>
+    <Breadcrumbs items={crumbs} />
+
+    <header class="max-w-3xl space-y-3">
+      <h1 class="text-3xl font-bold tracking-tight text-foreground">{heading}</h1>
+      <p class="text-base leading-relaxed text-muted-foreground">
+        {
+          result.total > 0
+            ? `LawKita lists ${result.total.toLocaleString("en-MY")} ${language.name}-speaking ${result.total === 1 ? "lawyer" : "lawyers"} in ${where}. ${language.description}`
+            : language.description
+        }
+      </p>
+      <DataAsOfNote
+        note="Languages are compiled from public lawyer and firm listings. Confirm with the lawyer before you instruct them."
+      />
+    </header>
+
+    <div class="mt-8 space-y-10">
+      <section>
+        <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="text-lg font-semibold text-foreground">
+            {language.name}-Speaking Lawyers in {where}
+          </h2>
+          <p class="text-sm text-muted-foreground tabular-nums">
+            {result.total.toLocaleString("en-MY")} {result.total === 1 ? "lawyer" : "lawyers"} listed
+            {result.totalPages > 1 ? ` · Page ${result.page} of ${result.totalPages}` : ""}
+          </p>
+        </div>
+
+        {
+          result.lawyers.length > 0 ? (
+            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {result.lawyers.map((lawyer) => (
+                <HubLawyerCard lawyer={lawyer} showLanguages={true} />
+              ))}
+            </div>
+          ) : (
+            <div class={`${card} p-8 text-center text-sm text-muted-foreground`}>
+              No {language.name}-speaking lawyers in {where} are listed on this page.{" "}
+              <a
+                href={state ? `/lawyers/language/${language.slug}` : "/lawyers/language"}
+                class="font-medium text-primary hover:underline"
+              >
+                {state
+                  ? `See ${language.name}-speaking lawyers across Malaysia`
+                  : "Browse all languages"}
+              </a>
+            </div>
+          )
+        }
+
+        <HubPagination
+          currentPage={result.page}
+          totalPages={result.totalPages}
+          basePath={basePath}
+        />
+      </section>
+
+      <HubLinkList
+        title={
+          state
+            ? `${language.name}-Speaking Lawyers in Other States`
+            : `${language.name}-Speaking Lawyers by State`
+        }
+        items={stateLinks}
+      />
+
+      <HubLinkList
+        title={state ? `Other Languages in ${state.name}` : "Other Languages Spoken"}
+        items={otherLanguageLinks}
+      />
+
+      <nav aria-label="Related directory hubs" class="flex flex-wrap gap-3 border-t pt-5 text-sm">
+        {
+          state && (
+            <>
+              <a
+                href={`/lawyers/location/${state.slug}`}
+                class="font-medium text-primary hover:underline"
+              >
+                All lawyers in {state.name}
+              </a>
+              <span class="text-muted-foreground">·</span>
+            </>
+          )
+        }
+        <a href="/lawyers/language" class="font-medium text-primary hover:underline">
+          All Languages
+        </a>
+        <span class="text-muted-foreground">·</span>
+        <a href="/lawyers/practice-area" class="font-medium text-primary hover:underline">
+          Browse by Practice Area
+        </a>
+        <span class="text-muted-foreground">·</span>
+        <a href="/lawyers/services" class="font-medium text-primary hover:underline">
+          Legal Services
+        </a>
+      </nav>
+    </div>
+  </div>
+</BaseLayout>

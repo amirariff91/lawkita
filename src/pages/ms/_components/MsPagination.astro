@@ -1,0 +1,61 @@
+---
+import Icon from "@/components/Icon.astro";
+import { MS_UI } from "@/lib/i18n/ms";
+import { button } from "@/lib/ui";
+
+interface Props {
+  basePath: string;
+  page: number;
+  totalPages: number;
+  searchParams?: URLSearchParams;
+}
+
+const { basePath, page, totalPages, searchParams } = Astro.props;
+
+function pageHref(targetPage: number): string {
+  const params = new URLSearchParams(searchParams ? searchParams.toString() : "");
+  if (targetPage <= 1) {
+    params.delete("page");
+  } else {
+    params.set("page", String(targetPage));
+  }
+  const qs = params.toString();
+  return qs ? `${basePath}?${qs}` : basePath;
+}
+---
+
+{
+  totalPages > 1 && (
+    <nav aria-label="Navigasi halaman" class="mt-8 flex flex-wrap items-center justify-between gap-4 border-t pt-6">
+      <div>
+        {page > 1 ? (
+          <a href={pageHref(page - 1)} rel="prev" class={button({ variant: "outline", size: "sm" })}>
+            <Icon name="ChevronLeft" class="size-4" />
+            {MS_UI.previousPage}
+          </a>
+        ) : (
+          <span class={button({ variant: "outline", size: "sm", class: "pointer-events-none opacity-40" })} aria-disabled="true">
+            <Icon name="ChevronLeft" class="size-4" />
+            {MS_UI.previousPage}
+          </span>
+        )}
+      </div>
+
+      <p class="text-sm text-muted-foreground">{MS_UI.pageOf(page, totalPages)}</p>
+
+      <div>
+        {page < totalPages ? (
+          <a href={pageHref(page + 1)} rel="next" class={button({ variant: "outline", size: "sm" })}>
+            {MS_UI.nextPage}
+            <Icon name="ChevronRight" class="size-4" />
+          </a>
+        ) : (
+          <span class={button({ variant: "outline", size: "sm", class: "pointer-events-none opacity-40" })} aria-disabled="true">
+            {MS_UI.nextPage}
+            <Icon name="ChevronRight" class="size-4" />
+          </span>
+        )}
+      </div>
+    </nav>
+  )
+}

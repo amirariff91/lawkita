@@ -1,9 +1,39 @@
-import { timingSafeEqual } from "node:crypto";
+import { randomInt, timingSafeEqual } from "node:crypto";
 
 export const SELF_SERVICE_VERIFICATION_TOKEN_PREFIX = "self-service:";
 export const SELF_SERVICE_MAX_ATTEMPTS = 5;
 export const SELF_SERVICE_CODE_TTL_MS = 30 * 60 * 1000;
 export const SELF_SERVICE_REISSUE_COOLDOWN_MS = 60 * 1000;
+
+/** 32 unambiguous characters (no 0/O, 1/I/L) so codes survive being read aloud or retyped. */
+export const VERIFICATION_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+export const VERIFICATION_CODE_LENGTH = 6;
+
+/**
+ * CSPRNG one-time code: 6 characters drawn uniformly (rejection-sampled by
+ * `crypto.randomInt`, so no modulo bias) from a 32-char alphabet = 30 bits.
+ */
+export function generateVerificationCode(): string {
+  let code = "";
+  for (let i = 0; i < VERIFICATION_CODE_LENGTH; i++) {
+    code += VERIFICATION_CODE_ALPHABET[randomInt(VERIFICATION_CODE_ALPHABET.length)];
+  }
+  return code;
+}
+
+/** Trim + uppercase user input so pasted/lowercase codes still compare equal. */
+export function normalizeVerificationCodeInput(value: unknown): string {
+  return typeof value === "string" ? value.replace(/\s+/g, "").toUpperCase() : "";
+}
+
+/** True for a string shaped like a code this module generates. */
+export function isWellFormedVerificationCode(value: string): boolean {
+  if (value.length !== VERIFICATION_CODE_LENGTH) return false;
+  for (const ch of value) {
+    if (!VERIFICATION_CODE_ALPHABET.includes(ch)) return false;
+  }
+  return true;
+}
 
 /**
  * `destination` is an opaque tag for the contact the code was sent to. A
@@ -101,4 +131,67 @@ export function isReissueRateLimited(
     return false;
   }
   return now.getTime() - updated.getTime() < SELF_SERVICE_REISSUE_COOLDOWN_MS;
+}
+
+
+/** Whole seconds until a re-issue is allowed again (0 when not rate-limited). */
+export function reissueRetryAfterSeconds(
+  updatedAt: Date | string | null | undefined,
+  now: Date = new Date()
+): number {
+  if (!updatedAt || !isReissueRateLimited(updatedAt, now)) return 0;
+  const updated = updatedAt instanceof Date ? updatedAt : new Date(updatedAt);
+  const remaining = SELF_SERVICE_REISSUE_COOLDOWN_MS - (now.getTime() - updated.getTime());
+  return Math.max(1, Math.ceil(remaining / 1000));
+}
+
+export interface SelfServiceTokenState {
+  /** True when the raw token is a self-service token this module can parse. */
+  selfService: boolean;
+  /** A usable code is outstanding: parsed, not expired, attempts left. */
+  outstanding: boolean;
+  attemptsRemaining: number;
+  destination: string | null;
+}
+
+/** Summarise a stored token WITHOUT exposing the code itself. */
+export function selfServiceTokenState(
+  token: string | null | undefined,
+  expiresAt: Date | string | null | undefined,
+  now: Date = new Date()
+): SelfServiceTokenState {
+  const parsed = parseSelfServiceToken(token);
+  if (!parsed) {
+    return { selfService: false, outstanding: false, attemptsRemaining: 0, destination: null };
+  }
+  const attemptsRemaining = Math.max(0, SELF_SERVICE_MAX_ATTEMPTS - parsed.attempts);
+  const outstanding = Boolean(expiresAt) && !isSelfServiceTokenExpired(expiresAt, now) && attemptsRemaining > 0;
+  return { selfService: true, outstanding, attemptsRemaining, destination: parsed.destination ?? null };
+}
+
+export type PendingClaimAction = "resume" | "reissue" | "manual_review";
+
+/**
+ * What to do with an existing PENDING claim when the claimant comes back:
+ * - `manual_review`: no self-service path (no eligible unique on-record email,
+ *   claim's Bar number no longer qualifies, or a foreign/admin token is set).
+ * - `resume`: a valid code bound to the current destination is outstanding.
+ * - `reissue`: send a fresh code (none outstanding, expired, exhausted, bound
+ *   to a stale destination, or the claimant explicitly asked for a new one).
+ */
+export function decidePendingClaimAction(input: {
+  token: string | null | undefined;
+  expiresAt: Date | string | null | undefined;
+  currentDestination: string | null;
+  claimBarNumberEligible: boolean;
+  forceReissue?: boolean;
+  now?: Date;
+}): PendingClaimAction {
+  if (!input.currentDestination || !input.claimBarNumberEligible) return "manual_review";
+  const state = selfServiceTokenState(input.token, input.expiresAt, input.now);
+  if (input.token && !state.selfService) return "manual_review";
+  if (state.outstanding && state.destination === input.currentDestination && !input.forceReissue) {
+    return "resume";
+  }
+  return "reissue";
 }

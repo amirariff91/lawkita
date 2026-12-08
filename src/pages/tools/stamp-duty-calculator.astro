@@ -1,0 +1,81 @@
+---
+import RateTable from "@/components/tools/RateTable.astro";
+import StampDutyWidget from "@/components/tools/StampDutyWidget.astro";
+import ToolShell from "@/components/tools/ToolShell.astro";
+import { formatRM } from "@/lib/tools/format";
+import {
+  LOAN_AGREEMENT,
+  MINIMUM_DUTY,
+  MOT_FOREIGN_NON_RESIDENTIAL,
+  MOT_FOREIGN_RESIDENTIAL,
+  MOT_TIERED,
+} from "@/lib/tools/rates";
+import { getTool } from "@/lib/tools/registry";
+import { motStampDuty } from "@/lib/tools/stamp-duty";
+import type { FaqEntry } from "@/lib/tools/schema";
+
+const tool = getTool("stamp-duty-calculator");
+const example = motStampDuty(500_000);
+
+const directAnswer =
+  "In Malaysia, Memorandum of Transfer (MOT) stamp duty for citizens, PRs, and Malaysian companies is tiered from 1% on the first RM100,000 up to 4% above RM1,000,000 under Item 32(a) of the Stamp Act 1949, while loan agreements carry a flat 0.5% duty (RM5 per RM1,000). Foreign residential buyers pay a flat 8% from 1 January 2026.";
+
+const faqs: FaqEntry[] = [
+  {
+    question: "Who pays the MOT and loan stamp duty when buying a property in Malaysia?",
+    answer:
+      "Under the Third Schedule of the Stamp Act 1949, the purchaser pays the stamp duty on the Memorandum of Transfer (MOT), and the borrower pays the 0.5% stamp duty on the loan agreement.",
+  },
+  {
+    question: "Is MOT stamp duty calculated on the purchase price or market value?",
+    answer:
+      "LHDN assesses stamp duty on the purchase price or the adjudicated market value (JPPH valuation), whichever is higher. If a property is bought below market value, enter the higher valuation for an accurate estimate.",
+  },
+  {
+    question: "How does the first-time homebuyer stamp duty exemption work?",
+    answer:
+      "Qualifying Malaysian citizens purchasing their first residential property priced up to RM500,000 receive a 100% exemption on both MOT and loan agreement stamp duty under the applicable Stamp Duty (Exemption) Order. Toggle the first-time buyer checkbox above to compare exempted vs standard duty, and confirm current order validity dates with your conveyancing solicitor.",
+  },
+  {
+    question: "How much stamp duty do foreign buyers pay on Malaysian property?",
+    answer:
+      "From 1 January 2026 (Finance Act 2025, Item 32(ab)), foreign individuals (non-citizens and non-PRs) and foreign companies pay a flat 8% stamp duty on residential property transfers and a flat 4% on non-residential property transfers (Item 32(aa)). Permanent residents continue to pay the local tiered scale.",
+  },
+  {
+    question: "What is the deadline and penalty for late property stamp duty payment?",
+    answer:
+      "Instruments executed in Malaysia must be presented for stamping via LHDN STAMPS / e-Duti Setem within 30 days of execution, and duty paid within 30 days of assessment. Late stamping attracts a statutory penalty of RM50 or 10% of the unpaid duty (whichever is higher) within 3 months, rising to RM100 or 20% after 3 months.",
+  },
+];
+---
+
+<ToolShell
+  tool={tool}
+  directAnswer={directAnswer}
+  faqs={faqs}
+  ctaHeading="Need a conveyancing lawyer to handle your SPA, MOT & LHDN stamping?"
+  ctaDescription="Compare conveyancing lawyers and bank-panel law firms by state to handle adjudication, exemptions, and land office transfer."
+  relatedGuides={[
+    { label: "Buying Property in Malaysia: SPA, MOT & Bank Panel Lawyers Guide", href: "/guides/buying-property-spa-mot-bank-panel-malaysia" },
+    { label: "How Much Does a Lawyer Cost in Malaysia? (SRO 2023)", href: "/guides/lawyer-fees-costs-malaysia-sro-2023" },
+    { label: "Solicitors' Remuneration Order 2023 (SRO 2023) Reference", href: "/statutes/solicitors-remuneration-order-2023" },
+  ]}
+>
+  <StampDutyWidget slot="calculator" />
+
+  <Fragment slot="howItWorks">
+    <p class="text-sm text-muted-foreground leading-relaxed">
+      MOT stamp duty for local buyers is calculated across cumulative bands on every {formatRM(MOT_TIERED.unit)} or part
+      thereof of the higher of purchase price or market value. For a {formatRM(500_000)} property, the standard MOT duty
+      is {example.lines.map((l) => formatRM(l.amount)).join(" + ")} = <strong>{formatRM(example.total)}</strong>.
+    </p>
+    <RateTable table={MOT_TIERED} bandHeading="Price or market value" />
+    <RateTable table={MOT_FOREIGN_RESIDENTIAL} bandHeading="Residential property value (foreign buyer)" />
+    <RateTable table={MOT_FOREIGN_NON_RESIDENTIAL} bandHeading="Non-residential property value (foreign buyer)" />
+    <RateTable table={LOAN_AGREEMENT} bandHeading="Loan / financing amount" />
+    <p class="text-sm text-muted-foreground">
+      Under {MINIMUM_DUTY.legalBasis} (effective 1 January 2025), the minimum stamp duty on any dutiable instrument is{" "}
+      <strong>{formatRM(MINIMUM_DUTY.amount)}</strong>.
+    </p>
+  </Fragment>
+</ToolShell>

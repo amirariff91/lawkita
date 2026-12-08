@@ -1,0 +1,145 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Breadcrumbs from "@/components/Breadcrumbs.astro";
+import Icon from "@/components/Icon.astro";
+import JsonLd from "@/components/JsonLd.astro";
+import { getAllStates } from "@/lib/constants/locations";
+import { getFirmPlaceSummary } from "@/lib/db/queries/firm-location-hubs";
+import { badge, cardInteractive, container } from "@/lib/ui";
+import {
+  firmCityHubPath,
+  firmCountForCity,
+  firmCountForState,
+  firmLocationIndexPath,
+  firmStateHubPath,
+  type FirmPlaceSummary,
+} from "@/lib/utils/firm-location-hubs";
+import { buildHubCollectionSchema } from "@/lib/utils/hub-seo";
+
+const emptySummary: FirmPlaceSummary = {
+  total: { count: 0, maxUpdatedAt: null },
+  states: new Map(),
+  cities: new Map(),
+};
+const summary = await getFirmPlaceSummary().catch((error: unknown) => {
+  console.error("firm locations index: failed to load counts", error);
+  return emptySummary;
+});
+
+const states = getAllStates()
+  .map((state) => ({
+    ...state,
+    firmCount: firmCountForState(summary, state.slug),
+    topCities: state.cities
+      .map((city) => ({ ...city, firmCount: firmCountForCity(summary, state.slug, city.slug) }))
+      .filter((city) => city.firmCount > 0)
+      .sort((a, b) => b.firmCount - a.firmCount || a.name.localeCompare(b.name)),
+  }))
+  .sort((a, b) => b.firmCount - a.firmCount || a.name.localeCompare(b.name));
+
+const totalFirms = summary.total.count;
+const basePath = firmLocationIndexPath();
+const title = "Law Firms in Malaysia by State & City";
+const description =
+  totalFirms > 0
+    ? `Browse ${totalFirms.toLocaleString("en-MY")} law firms across all 16 Malaysian states and federal territories on LawKita, by state and city.`
+    : "Browse law firms in every Malaysian state and federal territory on LawKita, by state and city.";
+
+const schema = buildHubCollectionSchema({
+  name: title,
+  description,
+  path: basePath,
+  totalItems: states.length,
+  items: states.map((state) => ({
+    name: `Law Firms in ${state.name}`,
+    path: firmStateHubPath(state.slug),
+  })),
+});
+---
+
+<BaseLayout title={title} description={description} canonical={basePath} noindex={totalFirms === 0}>
+  <JsonLd slot="head" data={schema} />
+
+  <div class={`${container} py-8`}>
+    <Breadcrumbs
+      items={[
+        { label: "Law Firms", href: "/firms" },
+        { label: "Locations", href: basePath },
+      ]}
+    />
+
+    <header class="max-w-3xl">
+      <h1 class="text-3xl font-bold tracking-tight text-foreground">{title}</h1>
+      <p class="mt-3 text-base leading-relaxed text-muted-foreground">
+        {
+          totalFirms > 0
+            ? `LawKita lists ${totalFirms.toLocaleString("en-MY")} law firms across all 16 Malaysian states and federal territories. Select a state or city to see the firms listed there.`
+            : "Browse law firms across all 16 Malaysian states and federal territories. Select a state or city to see the firms listed there."
+        }
+      </p>
+    </header>
+
+    <section class="mt-8" aria-label="Law firms by Malaysian state and federal territory">
+      <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {
+          states.map((state) => (
+            <li class={`${cardInteractive} flex flex-col p-5`}>
+              <div class="flex items-start justify-between gap-2">
+                <h2 class="text-lg font-semibold text-foreground">
+                  <a href={firmStateHubPath(state.slug)} class="transition-colors hover:text-primary">
+                    Law Firms in {state.name}
+                  </a>
+                </h2>
+                <span class={badge("outline")}>{state.code}</span>
+              </div>
+
+              {state.firmCount > 0 && (
+                <p class="mt-3 text-sm font-medium text-foreground tabular-nums">
+                  {state.firmCount.toLocaleString("en-MY")} {state.firmCount === 1 ? "firm" : "firms"}
+                </p>
+              )}
+
+              {state.topCities.length > 0 && (
+                <div class="mt-4 flex flex-wrap gap-1.5 border-t pt-3">
+                  {state.topCities.slice(0, 4).map((city) => (
+                    <a
+                      href={firmCityHubPath(state.slug, city.slug)}
+                      class="rounded border bg-secondary/40 px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                    >
+                      {city.name}
+                    </a>
+                  ))}
+                  {state.topCities.length > 4 && (
+                    <a
+                      href={firmStateHubPath(state.slug)}
+                      class="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-xs font-medium text-primary hover:underline"
+                    >
+                      All {state.topCities.length}
+                      <Icon name="ArrowRight" class="size-3" />
+                    </a>
+                  )}
+                </div>
+              )}
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+
+    <nav aria-label="Other firm directories" class="mt-10 flex flex-wrap gap-3 border-t pt-6 text-sm">
+      <a href="/firms" class="font-medium text-primary hover:underline">All Malaysian Law Firms</a>
+      <span class="text-muted-foreground">·</span>
+      <a href="/firms/bank-panel" class="font-medium text-primary hover:underline">
+        Bank Panel Law Firms
+      </a>
+      <span class="text-muted-foreground">·</span>
+      <a href="/firms/ranked" class="font-medium text-primary hover:underline">
+        Ranked &amp; Network Firms
+      </a>
+      <span class="text-muted-foreground">·</span>
+      <a href="/lawyers/location" class="font-medium text-primary hover:underline">
+        Lawyers by State &amp; City
+      </a>
+    </nav>
+  </div>
+</BaseLayout>

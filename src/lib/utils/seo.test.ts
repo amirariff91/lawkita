@@ -1,14 +1,23 @@
 import { describe, expect, test } from "bun:test";
+import * as seo from "./seo";
 import {
-  MAX_TITLE_LENGTH,
   MIN_LAWYERS_FOR_INDEXING,
+  MAX_TITLE_LENGTH,
   TITLE_TEMPLATE_SUFFIX,
   getFirmCanonicalUrl,
   getFirmMetaDescription,
   getFirmMetaTitle,
+  getHomeMetaDescription,
+  getHomeMetaTitle,
   getLawyerCanonicalUrl,
   getLawyerMetaDescription,
   getLawyerMetaTitle,
+  getLocationHubMetaDescription,
+  getLocationHubMetaTitle,
+  getOrganizationSchema,
+  getPracticeAreaHubMetaDescription,
+  getPracticeAreaHubMetaTitle,
+  getWebsiteSchema,
   MAX_LAWYER_TITLE_LENGTH,
   isHubPageIndexable,
 } from "./seo";
@@ -17,13 +26,96 @@ import { formatFirmName, formatPersonName } from "./name-format";
 const withSuffix = (title: string) => `${title}${TITLE_TEMPLATE_SUFFIX}`;
 
 describe("isHubPageIndexable", () => {
-  test("requires at least MIN_LAWYERS_FOR_INDEXING active lawyers", () => {
+  test("requires at least MIN_LAWYERS_FOR_INDEXING active lawyers and fails closed on non-finite", () => {
     expect(MIN_LAWYERS_FOR_INDEXING).toBe(10);
     expect(isHubPageIndexable(0)).toBe(false);
+    expect(isHubPageIndexable(Number.NaN)).toBe(false);
+    expect(isHubPageIndexable(Number.POSITIVE_INFINITY)).toBe(false);
     expect(isHubPageIndexable(MIN_LAWYERS_FOR_INDEXING - 1)).toBe(false);
     expect(isHubPageIndexable(MIN_LAWYERS_FOR_INDEXING)).toBe(true);
     expect(isHubPageIndexable(MIN_LAWYERS_FOR_INDEXING + 1)).toBe(true);
     expect(isHubPageIndexable(1000)).toBe(true);
+  });
+});
+
+describe("dynamic APP_URL & retired helper removal", () => {
+  test("evaluates getAppUrl() per call rather than caching at import time", () => {
+    const prev = process.env.APP_URL;
+    process.env.APP_URL = "https://preview.lawkita.com";
+    try {
+      expect(getLawyerCanonicalUrl("tan-wei-ming")).toBe(
+        "https://preview.lawkita.com/lawyers/tan-wei-ming"
+      );
+      expect(getFirmCanonicalUrl("akberdin-co")).toBe(
+        "https://preview.lawkita.com/firms/akberdin-co"
+      );
+    } finally {
+      if (prev === undefined) delete process.env.APP_URL;
+      else process.env.APP_URL = prev;
+    }
+  });
+
+  test("dead /api/og/* helpers and review schema are removed", () => {
+    const exportsMap = seo as Record<string, unknown>;
+    expect(exportsMap.getLawyerOgImageUrl).toBeUndefined();
+    expect(exportsMap.getCaseOgImageUrl).toBeUndefined();
+    expect(exportsMap.getReviewSchema).toBeUndefined();
+  });
+
+  test("organization and website schemas contain no stale review/rating copy", () => {
+    const org = JSON.stringify(getOrganizationSchema());
+    const site = JSON.stringify(getWebsiteSchema());
+    expect(org).not.toMatch(/read reviews|ratings/i);
+    expect(site).not.toMatch(/read reviews|ratings/i);
+  });
+});
+
+describe("high-CTR home, location & practice hub builders", () => {
+  test("home title & description obey length budgets and use real counts", () => {
+    const title = getHomeMetaTitle(30176);
+    expect(withSuffix(title).length).toBeLessThanOrEqual(MAX_TITLE_LENGTH);
+    expect(title).toContain("30,100+");
+
+    const desc = getHomeMetaDescription({ lawyerCount: 30176, firmCount: 10902 });
+    expect(desc.length).toBeLessThanOrEqual(155);
+    expect(desc).toContain("30,100+");
+    expect(desc).toContain("10,900+");
+    expect(desc).not.toMatch(/review|rating|1,900\+|5,000\+/i);
+  });
+
+  test("location hub title & description obey MAX_TITLE_LENGTH and 155-char budget", () => {
+    const title = getLocationHubMetaTitle("Perak", "Ipoh", { lawyers: 412, firms: 120 });
+    expect(withSuffix(title).length).toBeLessThanOrEqual(MAX_TITLE_LENGTH);
+    expect(title).toContain("Ipoh");
+
+    const longCityTitle = getLocationHubMetaTitle("Selangor", "Telok Panglima Garang", {
+      lawyers: 24,
+      firms: 10,
+    });
+    expect(withSuffix(longCityTitle).length).toBeLessThanOrEqual(MAX_TITLE_LENGTH);
+
+    const desc = getLocationHubMetaDescription("Selangor", "Petaling Jaya", {
+      lawyers: 1500,
+      firms: 380,
+    });
+    expect(desc.length).toBeLessThanOrEqual(155);
+    expect(desc).toContain("1,500");
+    expect(desc).not.toMatch(/review|rating/i);
+  });
+
+  test("practice area hub title & description obey MAX_TITLE_LENGTH and 155-char budget", () => {
+    const title = getPracticeAreaHubMetaTitle("Family Law", 240);
+    expect(withSuffix(title).length).toBeLessThanOrEqual(MAX_TITLE_LENGTH);
+
+    const longTitle = getPracticeAreaHubMetaTitle("Litigation & Dispute Resolution", 1800, 2);
+    expect(withSuffix(longTitle).length).toBeLessThanOrEqual(MAX_TITLE_LENGTH);
+
+    const desc = getPracticeAreaHubMetaDescription(
+      "Family Law",
+      "Divorce, child custody, adoption, and matrimonial property matters",
+      240
+    );
+    expect(desc.length).toBeLessThanOrEqual(155);
   });
 });
 
@@ -37,7 +129,6 @@ describe("getLawyerMetaTitle", () => {
   test("drops the city first, then the firm, and never cuts the name", () => {
     const name = formatPersonName("AARON GANAPATHY NAIDU A/L ENGITARRAMAN");
     const firm = formatFirmName("AMIN PETRA & PARTNERS");
-    // Was: "AARON GANAPATHY NAIDU A/L ENGITARRAMAN - AMIN PETRA & PARTNERS - Batu Caves"
     expect(getLawyerMetaTitle(name, firm, "Batu Caves")).toBe(
       "Aaron Ganapathy Naidu a/l Engitarraman – Lawyer"
     );
@@ -122,7 +213,6 @@ describe("getLawyerMetaDescription", () => {
 
 describe("firm metadata", () => {
   test("title: firm, role and city, shortened when long", () => {
-    // Was: "AKBERDIN & CO | Law Firm in Ipoh, Perak"
     expect(getFirmMetaTitle(formatFirmName("AKBERDIN & CO"), "Ipoh", "Perak")).toBe(
       "Akberdin & Co – Law Firm in Ipoh"
     );
@@ -149,7 +239,6 @@ describe("firm metadata", () => {
         practiceAreas: ["Conveyancing", "Litigation", "Probate", "Family Law"],
       })
     ).toBe(
-      // The office address and contact line do not fit after the practice areas.
       "Akberdin & Co is a law firm in Ipoh, Perak with 3 lawyers listed. Practice areas: Conveyancing, Litigation, Probate."
     );
     expect(

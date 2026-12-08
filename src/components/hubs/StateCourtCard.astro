@@ -1,0 +1,86 @@
+---
+/**
+ * Factual Malaysian judiciary & governing Bar reference card for state/city hubs.
+ */
+import Icon from "@/components/Icon.astro";
+import type { StateCourtInfo } from "@/lib/constants/state-courts";
+import { badge, card } from "@/lib/ui";
+
+interface Props {
+  court: StateCourtInfo;
+}
+
+const { court } = Astro.props;
+---
+
+<section class={`${card} p-6`}>
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h2 class="flex items-center gap-2 text-lg font-semibold text-foreground">
+      <Icon name="Landmark" class="size-5 text-primary" />
+      Courts &amp; Bar Committee in {court.stateName}
+    </h2>
+    <span class={badge("outline")}>{court.jurisdiction}</span>
+  </div>
+
+  <p class="mt-2 text-sm leading-relaxed text-muted-foreground">{court.localNote}</p>
+
+  <dl class="mt-4 grid gap-4 border-t pt-4 text-sm sm:grid-cols-2">
+    <div>
+      <dt class="font-medium text-foreground">Superior Court</dt>
+      <dd class="mt-1 text-muted-foreground">
+        <a
+          href={court.highCourt.website}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+        >
+          {court.highCourt.name}
+          <Icon name="ExternalLink" class="size-3.5" />
+        </a>
+        <span class="mt-0.5 block text-xs">{court.highCourt.location}</span>
+      </dd>
+    </div>
+
+    <div>
+      <dt class="font-medium text-foreground">Bar Governing Body</dt>
+      <dd class="mt-1 text-muted-foreground">
+        <a
+          href={court.barBody.website}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+        >
+          {court.barBody.name}
+          <Icon name="ExternalLink" class="size-3.5" />
+        </a>
+        <span class="mt-0.5 block text-xs">Governed under the {court.barBody.statute}</span>
+      </dd>
+    </div>
+
+    <div>
+      <dt class="font-medium text-foreground">Sessions &amp; Magistrates' Courts</dt>
+      <dd class="mt-1 text-muted-foreground">{court.subordinateCourts}</dd>
+    </div>
+
+    <div>
+      <dt class="font-medium text-foreground">Syariah Judiciary</dt>
+      <dd class="mt-1 text-muted-foreground">
+        {
+          court.syariahCourt.website ? (
+            <a
+              href={court.syariahCourt.website}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+            >
+              {court.syariahCourt.name}
+              <Icon name="ExternalLink" class="size-3.5" />
+            </a>
+          ) : (
+            <span>{court.syariahCourt.name}</span>
+          )
+        }
+      </dd>
+    </div>
+  </dl>
+</section>

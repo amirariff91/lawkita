@@ -21,3 +21,18 @@ export function safeHttpUrl(value: string | null | undefined): string | null {
     return null;
   }
 }
+
+/**
+ * Safe image/media URL: accepts absolute http(s) URLs or single-slash site-relative paths.
+ * Rejects protocol-relative URLs (`//evil.com`), `javascript:`, `data:`, and retired `/api/og/`.
+ */
+export function safeImageUrl(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("/")) {
+    if (trimmed.startsWith("//") || trimmed.startsWith("/api/og")) return null;
+    return trimmed;
+  }
+  return safeHttpUrl(trimmed);
+}

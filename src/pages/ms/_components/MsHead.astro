@@ -1,0 +1,23 @@
+---
+/**
+ * Emits Bahasa Malaysia (ms-MY) content-language hint and optional structured
+ * data into BaseLayout's `head` slot.
+ *
+ * `<html lang="ms-MY">`, `<meta property="og:locale" content="ms_MY">`,
+ * `<meta property="og:locale:alternate" content="en_MY">`, and reciprocal
+ * `<link rel="alternate" hreflang="...">` are rendered by `BaseLayout.astro`
+ * via its `lang` and `hreflang` props so head tags are never duplicated.
+ */
+import JsonLd from "@/components/JsonLd.astro";
+import { MS_LOCALE } from "@/lib/i18n/ms";
+
+interface Props {
+  jsonLd?: Record<string, unknown> | Record<string, unknown>[];
+}
+
+const { jsonLd } = Astro.props;
+const schemas = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
+---
+
+<meta http-equiv="content-language" content={MS_LOCALE} />
+{schemas.map((data) => <JsonLd data={data} />)}

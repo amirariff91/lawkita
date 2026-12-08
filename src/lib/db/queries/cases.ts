@@ -1,6 +1,8 @@
 import { and, count, desc, eq, ilike, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { cases, caseLawyers, caseMediaReferences, caseTimeline, lawyers } from "@/lib/db/schema";
+import { publicCaseAssociationConditions } from "@/lib/db/visibility";
+import { escapeLike } from "@/lib/search/search-params";
 import type {
   CaseCardData,
   CaseCardDataWithLawyers,
@@ -14,8 +16,6 @@ import type {
   TimelineEvent,
   CaseLawyerWithDetails,
 } from "@/types/case";
-import { resolveCasesQueryBackend } from "./cases-backend";
-import * as legacyCases from "./cases-legacy";
 
 export interface CaseSearchResultWithLawyers {
   cases: CaseCardDataWithLawyers[];
@@ -70,7 +70,7 @@ function caseConditions(params: CaseSearchParams) {
   const conditions = [eq(cases.isPublished, true)];
 
   if (params.query) {
-    const pattern = `%${params.query}%`;
+    const pattern = `%${escapeLike(params.query)}%`;
     conditions.push(
       sql`(
       ${ilike(cases.title, pattern)} OR
@@ -93,10 +93,6 @@ function caseConditions(params: CaseSearchParams) {
 }
 
 export async function searchCases(params: CaseSearchParams): Promise<CaseSearchResult> {
-  if (resolveCasesQueryBackend() === "legacy") {
-    return legacyCases.searchCases(params);
-  }
-
   const page = Math.max(1, params.page ?? 1);
   const limit = Math.max(1, params.limit ?? 12);
   const offset = (page - 1) * limit;
@@ -136,19 +132,11 @@ export async function searchCases(params: CaseSearchParams): Promise<CaseSearchR
 }
 
 export async function getFeaturedCases(limit = 6): Promise<CaseCardData[]> {
-  if (resolveCasesQueryBackend() === "legacy") {
-    return legacyCases.getFeaturedCases(limit);
-  }
-
   const result = await searchCases({ featured: true, limit });
   return result.cases;
 }
 
 export async function getCaseBySlug(slug: string): Promise<CaseWithRelations | null> {
-  if (resolveCasesQueryBackend() === "legacy") {
-    return legacyCases.getCaseBySlug(slug);
-  }
-
   const [caseData] = await db
     .select()
     .from(cases)
@@ -177,12 +165,7 @@ export async function getCaseBySlug(slug: string): Promise<CaseWithRelations | n
       })
       .from(caseLawyers)
       .innerJoin(lawyers, eq(caseLawyers.lawyerId, lawyers.id))
-      .where(
-        and(
-          eq(caseLawyers.caseId, caseData.id),
-          eq(lawyers.caseAssociationOptOut, false)
-        )
-      ),
+      .where(and(eq(caseLawyers.caseId, caseData.id), ...publicCaseAssociationConditions())),
     db
       .select()
       .from(caseMediaReferences)
@@ -223,10 +206,6 @@ export async function getCaseBySlug(slug: string): Promise<CaseWithRelations | n
 }
 
 export async function getAllCaseTags(): Promise<string[]> {
-  if (resolveCasesQueryBackend() === "legacy") {
-    return legacyCases.getAllCaseTags();
-  }
-
   const rows = await db.select({ tags: cases.tags }).from(cases).where(eq(cases.isPublished, true));
   const tags = new Set<string>();
 
@@ -240,10 +219,6 @@ export async function getAllCaseTags(): Promise<string[]> {
 export async function getCaseCountsByCategory(): Promise<
   { category: CaseCategory; count: number }[]
 > {
-  if (resolveCasesQueryBackend() === "legacy") {
-    return legacyCases.getCaseCountsByCategory();
-  }
-
   const rows = await db
     .select({ category: cases.category })
     .from(cases)
@@ -259,10 +234,6 @@ export async function getCaseCountsByCategory(): Promise<
 }
 
 export async function getCaseCountsByStatus(): Promise<{ status: CaseStatus; count: number }[]> {
-  if (resolveCasesQueryBackend() === "legacy") {
-    return legacyCases.getCaseCountsByStatus();
-  }
-
   const rows = await db
     .select({ status: cases.status })
     .from(cases)
@@ -287,10 +258,6 @@ const ROLE_PRIORITY: Record<LawyerRole, number> = {
 export async function searchCasesWithLawyers(
   params: CaseSearchParams
 ): Promise<CaseSearchResultWithLawyers> {
-  if (resolveCasesQueryBackend() === "legacy") {
-    return legacyCases.searchCasesWithLawyers(params);
-  }
-
   const baseResult = await searchCases(params);
   if (baseResult.cases.length === 0) return { ...baseResult, cases: [] };
 
@@ -306,7 +273,7 @@ export async function searchCasesWithLawyers(
     })
     .from(caseLawyers)
     .innerJoin(lawyers, eq(caseLawyers.lawyerId, lawyers.id))
-    .where(and(inArray(caseLawyers.caseId, caseIds), eq(lawyers.caseAssociationOptOut, false)));
+    .where(and(inArray(caseLawyers.caseId, caseIds), ...publicCaseAssociationConditions()));
 
   const lawyersByCaseId = new Map<string, CaseLawyerPreview[]>();
   for (const row of lawyerRows) {
@@ -332,10 +299,6 @@ export async function searchCasesWithLawyers(
 }
 
 export async function getFeaturedCasesWithLawyers(limit = 6): Promise<CaseCardDataWithLawyers[]> {
-  if (resolveCasesQueryBackend() === "legacy") {
-    return legacyCases.getFeaturedCasesWithLawyers(limit);
-  }
-
   const result = await searchCasesWithLawyers({ featured: true, limit });
   return result.cases;
 }

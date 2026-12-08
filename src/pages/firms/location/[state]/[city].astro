@@ -1,0 +1,14 @@
+---
+import FirmLocationHubPage from "@/components/hubs/FirmLocationHubPage.astro";
+import { getCityBySlug, getStateBySlug } from "@/lib/constants/locations";
+
+const stateSlug = Astro.params.state ?? "";
+const state = getStateBySlug(stateSlug);
+const city = state ? getCityBySlug(stateSlug, Astro.params.city ?? "") : undefined;
+if (!state || !city) {
+  Astro.response.status = 404;
+  return Astro.rewrite("/404");
+}
+---
+
+<FirmLocationHubPage state={state} city={city} />

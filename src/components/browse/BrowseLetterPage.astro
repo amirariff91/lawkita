@@ -1,0 +1,114 @@
+---
+/**
+ * Shared view for /lawyers/browse/[letter] and /firms/browse/[letter].
+ * Navigation pages: always `noindex, follow`, self-canonical (strict
+ * `?page=N`), never in the sitemap, and no JSON-LD beyond breadcrumbs.
+ */
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import AzStrip from "@/components/AzStrip.astro";
+import Breadcrumbs, { type BreadcrumbItem } from "@/components/Breadcrumbs.astro";
+import HubFirmCard from "@/components/hubs/HubFirmCard.astro";
+import HubLawyerCard from "@/components/hubs/HubLawyerCard.astro";
+import HubPagination from "@/components/hubs/HubPagination.astro";
+import { listFirmsByLetter, listLawyersByLetter } from "@/lib/db/queries/browse";
+import type { PaginatedFirms, PaginatedLawyers } from "@/lib/db/queries/hubs";
+import {
+  browseIndexPath,
+  browseLetterLabel,
+  browseLetterPath,
+  browseStartPhrase,
+  buildBrowseDescription,
+  buildBrowseHeading,
+  buildBrowseTitle,
+  type BrowseKind,
+  type BrowseLetter,
+} from "@/lib/directory/browse";
+import { parseStrictPage, resolvePaginationState } from "@/lib/search/search-params";
+import { card, container } from "@/lib/ui";
+
+interface Props {
+  kind: BrowseKind;
+  letter: BrowseLetter;
+}
+
+const PAGE_SIZE = 20;
+const { kind, letter } = Astro.props;
+
+const rawPage = Astro.url.searchParams.get("page");
+const { page } = parseStrictPage(rawPage);
+const basePath = browseLetterPath(kind, letter);
+
+let lawyerResult: PaginatedLawyers | null = null;
+let firmResult: PaginatedFirms | null = null;
+try {
+  if (kind === "lawyers") {
+    lawyerResult = await listLawyersByLetter({ letter, page, limit: PAGE_SIZE });
+  } else {
+    firmResult = await listFirmsByLetter({ letter, page, limit: PAGE_SIZE });
+  }
+} catch (err) {
+  console.error(`browse ${basePath}: query failed`, err);
+}
+
+const total = lawyerResult?.total ?? firmResult?.total ?? 0;
+const totalPages = lawyerResult?.totalPages ?? firmResult?.totalPages ?? 0;
+const pagination = resolvePaginationState(basePath, rawPage, totalPages);
+
+const heading = buildBrowseHeading(kind, letter);
+const title = buildBrowseTitle(kind, letter, pagination.isOutOfRange ? 1 : pagination.page);
+const description = buildBrowseDescription(kind, letter, total);
+const nounOne = kind === "lawyers" ? "lawyer" : "law firm";
+const nounMany = kind === "lawyers" ? "lawyers" : "law firms";
+
+const crumbs: BreadcrumbItem[] = [
+  kind === "lawyers" ? { label: "Lawyers", href: "/lawyers" } : { label: "Law Firms", href: "/firms" },
+  { label: "A to Z", href: browseIndexPath(kind) },
+  { label: browseLetterLabel(letter), href: basePath },
+];
+---
+
+<BaseLayout title={title} description={description} canonical={pagination.canonicalPath} noindex={true}>
+  <div class={`${container} py-8`}>
+    <Breadcrumbs items={crumbs} />
+
+    <header class="max-w-3xl">
+      <h1 class="text-3xl font-bold tracking-tight text-foreground">{heading}</h1>
+      <p class="mt-3 text-base leading-relaxed text-muted-foreground">{description}</p>
+    </header>
+
+    <AzStrip kind={kind} current={letter} class="mt-6" />
+
+    <section class="mt-8">
+      <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 class="text-lg font-semibold text-foreground">
+          {kind === "lawyers" ? "Lawyers" : "Law firms"}: {browseLetterLabel(letter)}
+        </h2>
+        <p class="text-sm text-muted-foreground tabular-nums">
+          {total.toLocaleString("en-MY")} {total === 1 ? nounOne : nounMany} listed
+          {totalPages > 1 && !pagination.isOutOfRange ? ` · Page ${pagination.page} of ${totalPages}` : ""}
+        </p>
+      </div>
+
+      {
+        lawyerResult && lawyerResult.lawyers.length > 0 ? (
+          <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {lawyerResult.lawyers.map((lawyer) => <HubLawyerCard lawyer={lawyer} />)}
+          </div>
+        ) : firmResult && firmResult.firms.length > 0 ? (
+          <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {firmResult.firms.map((firm) => <HubFirmCard firm={firm} />)}
+          </div>
+        ) : (
+          <div class={`${card} p-8 text-center text-sm text-muted-foreground`}>
+            No {nounMany} with {browseStartPhrase(letter)} on this page.{" "}
+            <a href={browseIndexPath(kind)} class="font-medium text-primary hover:underline">
+              See all letters
+            </a>
+          </div>
+        )
+      }
+
+      <HubPagination currentPage={pagination.page} totalPages={totalPages} basePath={basePath} />
+    </section>
+  </div>
+</BaseLayout>

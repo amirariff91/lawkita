@@ -1,0 +1,113 @@
+---
+import { formatIsoDate, formatRM } from "@/lib/tools/format";
+import { percentRateLabel } from "@/lib/tools/legal-fees";
+import type { AdValoremTable, PercentScaleTable, TenancyTable } from "@/lib/tools/rates";
+import { adValoremRateLabel, bandLabel, tenancyTermLabel } from "@/lib/tools/stamp-duty";
+
+type AnyTable = AdValoremTable | PercentScaleTable | TenancyTable;
+
+interface Props {
+  table: AnyTable;
+  bandHeading?: string;
+}
+
+const { table, bandHeading = "Band" } = Astro.props;
+
+function buildRows(t: AnyTable): { label: string; rate: string }[] {
+  switch (t.kind) {
+    case "ad-valorem": {
+      let lower = 0;
+      return t.bands.map((band, i) => {
+        const row = {
+          label: bandLabel(lower, band.upTo, i === 0),
+          rate: adValoremRateLabel(band.ratePerUnit, t.unit),
+        };
+        if (band.upTo !== null) lower = band.upTo;
+        return row;
+      });
+    }
+    case "percent-scale": {
+      let lower = 0;
+      return t.bands.map((band, i) => {
+        const row = {
+          label: band.upTo === null ? `Above ${formatRM(lower)}` : bandLabel(lower, band.upTo, i === 0),
+          rate: percentRateLabel(band.percent, band.negotiable),
+        };
+        if (band.upTo !== null) lower = band.upTo;
+        return row;
+      });
+    }
+    case "tenancy": {
+      let lower = 0;
+      return t.terms.map((term) => {
+        const row = {
+          label: tenancyTermLabel(lower, term.maxMonths),
+          rate: `RM${term.ratePerUnit} per ${formatRM(t.unit)} of annual rent, or part`,
+        };
+        if (term.maxMonths !== null) lower = term.maxMonths;
+        return row;
+      });
+    }
+  }
+}
+
+const tableRows = buildRows(table);
+const minimum = table.kind === "percent-scale" ? table.minimumFee : null;
+---
+
+<figure class="my-4">
+  <figcaption class="mb-2 text-sm font-medium">{table.title}</figcaption>
+  <div class="overflow-x-auto rounded-md border">
+    <table class="w-full text-sm">
+      <thead class="bg-muted/50">
+        <tr class="text-left">
+          <th scope="col" class="px-3 py-2 font-medium">{bandHeading}</th>
+          <th scope="col" class="px-3 py-2 font-medium">Rate</th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          tableRows.map((row) => (
+            <tr class="border-t">
+              <td class="px-3 py-2">{row.label}</td>
+              <td class="px-3 py-2 tabular-nums">{row.rate}</td>
+            </tr>
+          ))
+        }
+        {
+          minimum !== null && (
+            <tr class="border-t">
+              <td class="px-3 py-2">Minimum fee</td>
+              <td class="px-3 py-2 tabular-nums">{formatRM(minimum)}</td>
+            </tr>
+          )
+        }
+      </tbody>
+    </table>
+  </div>
+  <p class="mt-2 text-xs text-muted-foreground">
+    {table.legalBasis}.{" "}
+    {table.effectiveFromNote ? `${table.effectiveFromNote}.` : `In effect from ${formatIsoDate(table.effectiveFrom)}.`}{" "}
+    Last checked {formatIsoDate(table.verifiedOn)} against{" "}
+    <a href={table.source.url} target="_blank" rel="noopener noreferrer" class="underline underline-offset-2">
+      {table.source.label}
+    </a>
+    {
+      table.crossCheck.length > 0 && (
+        <>
+          {" "}
+          and{" "}
+          {table.crossCheck.map((c, i) => (
+            <>
+              {i > 0 && ", "}
+              <a href={c.url} target="_blank" rel="noopener noreferrer" class="underline underline-offset-2">
+                {c.label}
+              </a>
+            </>
+          ))}
+        </>
+      )
+    }
+    .
+  </p>
+</figure>

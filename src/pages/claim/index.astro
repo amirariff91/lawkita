@@ -1,0 +1,246 @@
+---
+/**
+ * /claim — editorial onboarding for Malaysian Advocates & Solicitors claiming
+ * their LawKita profile. Individual lawyer claims only: multi-lawyer firm
+ * updates go through /contact.
+ */
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Icon from "@/components/Icon.astro";
+import { renderVerifiedLawyerBadgeSvg } from "@/lib/badges";
+import { button, card, input } from "@/lib/ui";
+
+const title = "Claim Your Malaysian Bar Profile";
+const description =
+  "Claim your free LawKita profile as a Malaysian Advocate & Solicitor: find your listing, verify your Bar membership number, and keep your practice details accurate.";
+
+// Trusted, server-generated markup: renderVerifiedLawyerBadgeSvg XML-escapes
+// every interpolated value, and this sample name is a constant (no user input).
+const sampleBadgeSvg = renderVerifiedLawyerBadgeSvg({
+  name: "Nurul Aisyah binti Ahmad",
+  barMembershipNumber: null,
+  theme: "light",
+});
+
+const steps = [
+  {
+    icon: "Search" as const,
+    title: "Find your profile",
+    body: "Search the directory by your name or firm. Every listing is built from public Malaysian Bar directory records, so your profile most likely already exists.",
+  },
+  {
+    icon: "ShieldCheck" as const,
+    title: "Verify your Bar credentials",
+    body: "Enter your Bar membership number. When it matches our records and a unique email is on file, we email a 6-character code to that address. Otherwise our team reviews your claim manually.",
+  },
+  {
+    icon: "BadgeCheck" as const,
+    title: "Manage your profile & unlock your badge",
+    body: "Update your bio, practice areas, languages and contact details from your dashboard. Bar-verified profiles can embed the “Bar-Verified on LawKita” badge.",
+  },
+];
+
+const benefits = [
+  {
+    icon: "PencilLine" as const,
+    title: "Correct and complete your listing",
+    body: "Keep your bio, practice areas, languages and contact details accurate. Public directory data can lag behind firm moves.",
+  },
+  {
+    icon: "Mail" as const,
+    title: "Receive enquiries directly",
+    body: "Prospective clients can send enquiries through your profile. LawKita takes no referral fee and does not sit between you and the client.",
+  },
+  {
+    icon: "BadgeCheck" as const,
+    title: "Bar-Verified badge",
+    body: "When your Bar membership number matches our records, your profile is marked Bar-verified and you can embed the badge on your firm website.",
+  },
+  {
+    icon: "Wallet" as const,
+    title: "Free to claim",
+    body: "Claiming and managing your profile costs nothing. Paid plans only add optional visibility features. See pricing for details.",
+  },
+];
+
+const faqs = [
+  {
+    q: "Who can claim a profile?",
+    a: "Only the Advocate & Solicitor named on the profile. Each LawKita account can manage one lawyer profile, and each profile can be claimed by one account.",
+  },
+  {
+    q: "Where is the verification code sent?",
+    a: "Only to the email address already on the profile's record. Never to an address you type in. If that email is missing, or shared by several lawyers (for example a general firm inbox), your claim goes to manual review instead.",
+  },
+  {
+    q: "What happens during manual review?",
+    a: "Our team checks your Bar membership number against public Malaysian Bar records and may contact you to confirm your identity. We email you once the claim is approved or declined.",
+  },
+  {
+    q: "My Bar membership number is not accepted. What should I do?",
+    a: "Double-check the number exactly as it appears on your Bar records. If you are sure it is correct, contact us and we will look into the listing.",
+  },
+  {
+    q: "Can I update profiles for several lawyers at my firm?",
+    a: "Each lawyer claims their own profile. For firm-wide corrections across several lawyers, contact our team and we will help you directly.",
+  },
+  {
+    q: "Does LawKita show win/loss records or star ratings for lawyers?",
+    a: "No. LawKita is a neutral directory. We do not publish win/loss records or aggregate ratings.",
+  },
+];
+---
+
+<BaseLayout noindex={true} title={title} description={description}>
+  <!-- Hero -->
+  <section class="border-b bg-gradient-to-b from-primary/5 to-background">
+    <div class="container mx-auto px-4 py-14 md:py-20">
+      <div class="mx-auto max-w-3xl text-center">
+        <p class="inline-flex items-center gap-2 rounded-full border bg-background px-3 py-1 text-xs font-medium text-muted-foreground">
+          <Icon name="Scale" class="size-3.5 text-primary" />
+          For Malaysian Advocates &amp; Solicitors
+        </p>
+        <h1 class="text-display mt-5 text-balance text-foreground">Claim your Malaysian Bar profile</h1>
+        <p class="mx-auto mt-5 max-w-2xl text-lg text-muted-foreground text-pretty">
+          Your LawKita listing is built from public Malaysian Bar directory records. Claim it to verify your
+          membership, correct your details, and receive enquiries directly. It's free.
+        </p>
+
+        <search class="mx-auto mt-8 block max-w-xl">
+          <form method="get" action="/lawyers" class="flex flex-col gap-2 sm:flex-row" role="search">
+            <label for="claim-search" class="sr-only">Search for your profile by name or firm</label>
+            <div class="relative flex-1">
+              <Icon
+                name="Search"
+                class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+              <input
+                id="claim-search"
+                type="search"
+                name="query"
+                required
+                autocomplete="name"
+                placeholder="Your name or firm, e.g. Nurul Aisyah"
+                class={`${input} h-11 pl-9`}
+              />
+            </div>
+            <button type="submit" class={button({ size: "lg" })}>
+              Find my profile
+            </button>
+          </form>
+        </search>
+        <p class="mt-3 text-sm text-muted-foreground">
+          On your profile page, choose <span class="font-medium text-foreground">Claim This Profile</span> to begin.
+        </p>
+        <p class="mt-2 text-sm text-muted-foreground">
+          Already claimed your profile?
+          <a href="/auth/signin" class="font-medium text-primary hover:underline">Sign in to your dashboard</a>
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <div class="container mx-auto px-4">
+    <!-- How it works -->
+    <section class="mx-auto max-w-5xl py-14" aria-labelledby="how-heading">
+      <h2 id="how-heading" class="text-h2 text-foreground">How claiming works</h2>
+      <p class="mt-2 max-w-2xl text-muted-foreground">Three steps, usually a few minutes when your details match our records.</p>
+      <ol class="mt-8 grid gap-6 md:grid-cols-3">
+        {
+          steps.map((step, index) => (
+            <li class={`${card} relative p-6`}>
+              <div class="flex items-center gap-3">
+                <span
+                  class="flex size-9 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground"
+                  aria-hidden="true"
+                >
+                  {index + 1}
+                </span>
+                <Icon name={step.icon} class="size-5 text-primary" />
+              </div>
+              <h3 class="mt-4 text-lg font-semibold text-foreground">
+                <span class="sr-only">Step {index + 1}: </span>
+                {step.title}
+              </h3>
+              <p class="mt-2 text-sm leading-relaxed text-muted-foreground">{step.body}</p>
+            </li>
+          ))
+        }
+      </ol>
+    </section>
+
+    <!-- Badge preview + benefits -->
+    <section class="mx-auto grid max-w-5xl gap-10 border-t py-14 lg:grid-cols-5" aria-labelledby="benefits-heading">
+      <div class="lg:col-span-2">
+        <h2 id="benefits-heading" class="text-h2 text-foreground">What you get</h2>
+        <p class="mt-2 text-muted-foreground">
+          A transparent list. No inflated promises, no win/loss statistics, no star ratings.
+        </p>
+        <figure class={`${card} mt-6 p-6`}>
+          <div class="flex justify-center overflow-x-auto [&_svg]:h-auto [&_svg]:max-w-full">
+            <Fragment set:html={sampleBadgeSvg} />
+          </div>
+          <figcaption class="mt-4 text-center text-xs text-muted-foreground">
+            Sample “Bar-Verified on LawKita” badge (illustrative name). Available only for Bar-verified profiles in good
+            standing.
+          </figcaption>
+        </figure>
+      </div>
+      <ul class="grid gap-5 sm:grid-cols-2 lg:col-span-3">
+        {
+          benefits.map((benefit) => (
+            <li class="flex gap-4">
+              <div class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <Icon name={benefit.icon} class="size-5" />
+              </div>
+              <div>
+                <h3 class="font-semibold text-foreground">{benefit.title}</h3>
+                <p class="mt-1 text-sm leading-relaxed text-muted-foreground">{benefit.body}</p>
+              </div>
+            </li>
+          ))
+        }
+        <li class="sm:col-span-2">
+          <a href="/pricing" class="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+            Compare optional plans <Icon name="ArrowRight" class="size-4" />
+          </a>
+        </li>
+      </ul>
+    </section>
+
+    <!-- FAQ -->
+    <section class="mx-auto max-w-3xl border-t py-14" aria-labelledby="faq-heading">
+      <h2 id="faq-heading" class="text-h2 text-foreground">Frequently asked questions</h2>
+      <div class="mt-6 divide-y rounded-xl border">
+        {
+          faqs.map((faq) => (
+            <details class="group px-5 py-4 [&_summary::-webkit-details-marker]:hidden">
+              <summary class="flex cursor-pointer list-none items-center justify-between gap-4 font-medium text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 rounded-sm">
+                {faq.q}
+                <Icon name="ChevronDown" class="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+              </summary>
+              <p class="mt-3 text-sm leading-relaxed text-muted-foreground">{faq.a}</p>
+            </details>
+          ))
+        }
+      </div>
+    </section>
+
+    <!-- Firm updates -->
+    <section class="mx-auto mb-16 max-w-3xl">
+      <div class={`${card} flex flex-col items-start gap-4 p-6 sm:flex-row sm:items-center sm:justify-between`}>
+        <div class="flex gap-4">
+          <div class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-secondary text-secondary-foreground">
+            <Icon name="Building2" class="size-5" />
+          </div>
+          <div>
+            <h2 class="font-semibold text-foreground">Updating details for several lawyers at a firm?</h2>
+            <p class="mt-1 text-sm text-muted-foreground">
+              Each lawyer claims their own profile. For firm-wide corrections, our team can help.
+            </p>
+          </div>
+        </div>
+        <a href="/contact" class={button({ variant: "outline" })}>Contact us</a>
+      </div>
+    </section>
+  </div>
+</BaseLayout>

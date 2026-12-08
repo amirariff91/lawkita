@@ -1,0 +1,179 @@
+---
+import { calculateEstateDistribution } from "@/lib/tools/estate-distribution";
+import { formatRM } from "@/lib/tools/format";
+import { card, input as inputClass, label as labelClass, select as selectClass } from "@/lib/ui";
+
+const initial = calculateEstateDistribution({
+  netEstateValue: 800_000,
+  hasSpouse: true,
+  childrenCount: 2,
+  parentsCount: 2,
+});
+---
+
+<div class="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" data-widget="estate-distribution">
+  <div class={`${card} p-5`}>
+    <h2 class="text-lg font-semibold mb-4">Surviving family &amp; net estate</h2>
+    <form class="space-y-4" aria-label="Distribution Act 1958 calculator inputs">
+      <div class="space-y-1.5">
+        <label for="ed-value" class={labelClass}>Net estate value (RM)</label>
+        <input id="ed-value" type="text" inputmode="decimal" value="800,000" class={`${inputClass} tabular-nums`} />
+        <p class="text-xs text-muted-foreground">
+          Total assets minus debts, funeral costs, taxes, and Letter of Administration expenses.
+        </p>
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="ed-spouse" class={labelClass}>Surviving lawful spouse?</label>
+        <select id="ed-spouse" class={selectClass}>
+          <option value="yes" selected>Yes — surviving spouse</option>
+          <option value="no">No surviving spouse</option>
+        </select>
+      </div>
+
+      <div class="grid gap-3 sm:grid-cols-2">
+        <div class="space-y-1.5">
+          <label for="ed-children" class={labelClass}>Surviving children (issue)</label>
+          <input id="ed-children" type="number" min="0" max="50" step="1" value="2" class={`${inputClass} tabular-nums`} />
+        </div>
+        <div class="space-y-1.5">
+          <label for="ed-parents" class={labelClass}>Surviving parents</label>
+          <select id="ed-parents" class={selectClass}>
+            <option value="0">None (0)</option>
+            <option value="1">One surviving parent (1)</option>
+            <option value="2" selected>Both parents surviving (2)</option>
+          </select>
+        </div>
+      </div>
+
+      <p class="rounded-md bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
+        <strong>Scope notice:</strong> The Distribution Act 1958 applies strictly to <strong>non-Muslims</strong>{" "}
+        domiciled in Peninsular Malaysia and Sarawak. Muslim estates are governed by Islamic Faraid law; Sabah uses the
+        Intestate Succession Ordinance 1960.
+      </p>
+    </form>
+  </div>
+
+  <div class={`${card} p-5 space-y-4`} aria-live="polite" data-output="estate-distribution">
+    <div class="border-b pb-3">
+      <p class="text-xs uppercase tracking-wide text-muted-foreground" data-field="clause">{initial.statutoryClause}</p>
+      <p class="mt-1 text-lg font-semibold text-foreground" data-field="scenario">{initial.scenarioLabel}</p>
+    </div>
+
+    <div class="overflow-x-auto rounded-md border">
+      <table class="w-full text-xs">
+        <thead class="bg-muted/50">
+          <tr class="text-left">
+            <th class="px-3 py-2 font-medium">Beneficiary group</th>
+            <th class="px-3 py-2 font-medium">Statutory share</th>
+            <th class="px-3 py-2 text-right font-medium">Group total</th>
+            <th class="px-3 py-2 text-right font-medium">Per person</th>
+          </tr>
+        </thead>
+        <tbody data-field="rows">
+          {
+            initial.shares.map((share) => (
+              <tr class="border-t">
+                <td class="px-3 py-2">
+                  <div class="font-medium text-foreground">{share.label}</div>
+                  {share.note && <div class="text-muted-foreground">{share.note}</div>}
+                </td>
+                <td class="px-3 py-2 tabular-nums">
+                  {share.fractionLabel} ({share.percent}%)
+                </td>
+                <td class="px-3 py-2 text-right tabular-nums font-semibold">{formatRM(share.groupAmount)}</td>
+                <td class="px-3 py-2 text-right tabular-nums">
+                  {share.perPersonAmount !== null ? formatRM(share.perPersonAmount) : "—"}
+                </td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+  import { trackCalculatorSubmit } from "@/lib/tools/analytics";
+  import { calculateEstateDistribution } from "@/lib/tools/estate-distribution";
+  import { formatRM, parseAmountInput } from "@/lib/tools/format";
+
+  document.querySelectorAll<HTMLElement>('[data-widget="estate-distribution"]').forEach((root) => {
+    const valueInput = root.querySelector<HTMLInputElement>("#ed-value");
+    const spouseSelect = root.querySelector<HTMLSelectElement>("#ed-spouse");
+    const childrenInput = root.querySelector<HTMLInputElement>("#ed-children");
+    const parentsSelect = root.querySelector<HTMLSelectElement>("#ed-parents");
+    const clauseEl = root.querySelector<HTMLElement>('[data-field="clause"]');
+    const scenarioEl = root.querySelector<HTMLElement>('[data-field="scenario"]');
+    const rowsEl = root.querySelector<HTMLTableSectionElement>('[data-field="rows"]');
+    const form = root.querySelector<HTMLFormElement>("form");
+
+    if (!valueInput || !spouseSelect || !childrenInput || !parentsSelect || !clauseEl || !scenarioEl || !rowsEl) return;
+    form?.addEventListener("submit", (e) => e.preventDefault());
+
+    const update = () => {
+      const netEstateValue = parseAmountInput(valueInput.value);
+      const hasSpouse = spouseSelect.value === "yes";
+      const childrenCount = Math.max(0, Math.min(50, Math.floor(Number(childrenInput.value) || 0)));
+      const parentsRaw = Number(parentsSelect.value);
+      const parentsCount = (parentsRaw === 1 || parentsRaw === 2 ? parentsRaw : 0) as 0 | 1 | 2;
+
+      rowsEl.innerHTML = "";
+      if (netEstateValue === null) {
+        clauseEl.textContent = "Distribution Act 1958, s.6(1)";
+        scenarioEl.textContent = "Enter a valid net estate value in RM to see the statutory split.";
+        return;
+      }
+
+      const res = calculateEstateDistribution({
+        netEstateValue,
+        hasSpouse,
+        childrenCount,
+        parentsCount,
+      });
+
+      clauseEl.textContent = res.statutoryClause;
+      scenarioEl.textContent = res.scenarioLabel;
+
+      for (const share of res.shares) {
+        const tr = document.createElement("tr");
+        tr.className = "border-t";
+
+        const td1 = document.createElement("td");
+        td1.className = "px-3 py-2";
+        const titleDiv = document.createElement("div");
+        titleDiv.className = "font-medium text-foreground";
+        titleDiv.textContent = share.label;
+        td1.appendChild(titleDiv);
+        if (share.note) {
+          const noteDiv = document.createElement("div");
+          noteDiv.className = "text-muted-foreground";
+          noteDiv.textContent = share.note;
+          td1.appendChild(noteDiv);
+        }
+
+        const td2 = document.createElement("td");
+        td2.className = "px-3 py-2 tabular-nums";
+        td2.textContent = `${share.fractionLabel} (${share.percent}%)`;
+
+        const td3 = document.createElement("td");
+        td3.className = "px-3 py-2 text-right tabular-nums font-semibold";
+        td3.textContent = formatRM(share.groupAmount);
+
+        const td4 = document.createElement("td");
+        td4.className = "px-3 py-2 text-right tabular-nums";
+        td4.textContent = share.perPersonAmount !== null ? formatRM(share.perPersonAmount) : "—";
+
+        tr.append(td1, td2, td3, td4);
+        rowsEl.appendChild(tr);
+      }
+      trackCalculatorSubmit("estate-distribution-calculator");
+    };
+
+    valueInput.addEventListener("input", update);
+    spouseSelect.addEventListener("change", update);
+    childrenInput.addEventListener("input", update);
+    parentsSelect.addEventListener("change", update);
+  });
+</script>

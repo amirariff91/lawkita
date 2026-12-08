@@ -1,0 +1,750 @@
+---
+/**
+ * /claim/[lawyerId] — claim flow for one lawyer profile.
+ *
+ * Server states:
+ *   owned        signed-in user already owns THIS profile
+ *   claimed      profile claimed by someone else
+ *   ineligible   unclaimed but not listable (inactive row or Bar status not
+ *                active): the claim API rejects it, so no form is offered
+ *   owns_other   signed-in user already manages a different profile (1 per account)
+ *   anonymous    sign in / create account (callbackUrl preserved)
+ *   review       pending claim awaiting manual review
+ *   otp          pending self-service claim: resume code entry (or send a new code)
+ *   form         start a claim
+ *
+ * Never renders the stored Bar number, the raw token, or the code.
+ */
+import { and, desc, eq } from "drizzle-orm";
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Icon from "@/components/Icon.astro";
+import { authLinkWithCallback } from "@/lib/auth-helpers";
+import { db } from "@/lib/db";
+import { claims, lawyers } from "@/lib/db/schema";
+import { lawyerOwnerCondition } from "@/lib/db/visibility";
+import { isUuid, notFound } from "@/lib/http";
+import { isListableLawyer } from "@/lib/lawyers/listable";
+import { badge, button, card, initials, input, label } from "@/lib/ui";
+import { resolveSelfServiceContact } from "@/lib/claims/self-service-contact";
+import { destinationTag, maskEmail } from "@/lib/claims/self-service-eligibility";
+import {
+  VERIFICATION_CODE_LENGTH,
+  decidePendingClaimAction,
+  reissueRetryAfterSeconds,
+  selfServiceTokenState,
+} from "@/lib/claims/verification-token";
+
+const notFoundPage = () =>
+  notFound({ response: Astro.response as { status: number }, rewrite: (p) => Astro.rewrite(p) });
+
+const { lawyerId } = Astro.params;
+if (!isUuid(lawyerId)) return notFoundPage();
+
+const [lawyer] = await db
+  .select({
+    id: lawyers.id,
+    slug: lawyers.slug,
+    name: lawyers.name,
+    firmName: lawyers.firmName,
+    city: lawyers.city,
+    state: lawyers.state,
+    designation: lawyers.designation,
+    isClaimed: lawyers.isClaimed,
+    isActive: lawyers.isActive,
+    barStatus: lawyers.barStatus,
+  })
+  .from(lawyers)
+  .where(eq(lawyers.id, lawyerId))
+  .limit(1);
+if (!lawyer) return notFoundPage();
+
+const user = Astro.locals.user;
+const claimPath = `/claim/${lawyer.id}`;
+const signInHref = authLinkWithCallback("/auth/signin", claimPath);
+const signUpHref = authLinkWithCallback("/auth/signup", claimPath);
+const profileHref = `/lawyers/${lawyer.slug}`;
+
+type ViewState = "owned" | "claimed" | "ineligible" | "owns_other" | "anonymous" | "review" | "otp" | "form";
+let state: ViewState;
+let otpDestinationHint: string | null = null;
+let otpAttemptsRemaining: number | null = null;
+let otpNeedsNewCode = false;
+let resendInSeconds = 0;
+
+if (lawyer.isClaimed) {
+  const owned = user
+    ? await db
+        .select({ id: lawyers.id })
+        .from(lawyers)
+        .where(and(eq(lawyers.id, lawyer.id), lawyerOwnerCondition(user.id)))
+        .limit(1)
+    : [];
+  state = owned.length > 0 ? "owned" : "claimed";
+} else if (!isListableLawyer(lawyer)) {
+  // Mirrors checkClaimEligibility in the claim API: never offer a form it would reject.
+  state = "ineligible";
+} else if (!user) {
+  state = "anonymous";
+} else {
+  const [otherProfile] = await db
+    .select({ id: lawyers.id })
+    .from(lawyers)
+    .where(lawyerOwnerCondition(user.id))
+    .limit(1);
+
+  if (otherProfile) {
+    state = "owns_other";
+  } else {
+    const [pending] = await db
+      .select({
+        id: claims.id,
+        barMembershipNumber: claims.barMembershipNumber,
+        emailVerificationToken: claims.emailVerificationToken,
+        emailVerificationExpires: claims.emailVerificationExpires,
+        updatedAt: claims.updatedAt,
+      })
+      .from(claims)
+      .where(and(eq(claims.lawyerId, lawyer.id), eq(claims.userId, user.id), eq(claims.status, "pending")))
+      .orderBy(desc(claims.createdAt))
+      .limit(1);
+
+    if (!pending) {
+      state = "form";
+    } else {
+      // Private columns for the self-service gate only; never rendered.
+      const [gate] = await db
+        .select({ id: lawyers.id, barMembershipNumber: lawyers.barMembershipNumber, email: lawyers.email })
+        .from(lawyers)
+        .where(eq(lawyers.id, lawyer.id))
+        .limit(1);
+      const contact = gate ? await resolveSelfServiceContact(gate, pending.barMembershipNumber) : null;
+      const now = new Date();
+      const action = decidePendingClaimAction({
+        token: pending.emailVerificationToken,
+        expiresAt: pending.emailVerificationExpires,
+        currentDestination: contact ? destinationTag(contact) : null,
+        claimBarNumberEligible: contact !== null,
+        now,
+      });
+      if (action === "manual_review" || !contact) {
+        state = "review";
+      } else {
+        state = "otp";
+        otpDestinationHint = maskEmail(contact.value);
+        otpNeedsNewCode = action === "reissue";
+        otpAttemptsRemaining = otpNeedsNewCode
+          ? null
+          : selfServiceTokenState(pending.emailVerificationToken, pending.emailVerificationExpires, now).attemptsRemaining;
+        resendInSeconds = reissueRetryAfterSeconds(pending.updatedAt, now);
+      }
+    }
+  }
+}
+
+const location = [lawyer.city, lawyer.state].filter(Boolean).join(", ");
+const interactive = state === "form" || state === "otp" || state === "review";
+const initialStep = state === "otp" || state === "review" ? 2 : 1;
+const stepLabels = ["Your details", "Verify", "Manage profile"];
+---
+
+<BaseLayout
+  noindex={true}
+  canonical={null}
+  title={`Claim ${lawyer.name}'s Profile`}
+  description={`Claim and verify the LawKita profile of ${lawyer.name}.`}
+>
+  <div class="container mx-auto px-4 py-10">
+    <div class="mx-auto max-w-2xl">
+      <a href={profileHref} class="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <Icon name="ArrowLeft" class="size-4" /> Back to profile
+      </a>
+
+      <h1 class="text-h1 mt-4 text-foreground">
+        {state === "owned"
+          ? "This is your profile"
+          : state === "claimed"
+            ? "Profile already claimed"
+            : state === "ineligible"
+              ? "This profile can't be claimed"
+              : "Claim this profile"}
+      </h1>
+
+      <!-- Lawyer preview -->
+      <section class={`${card} mt-6 flex items-center gap-4 p-5`} aria-label="Profile being claimed">
+        <div
+          class="flex size-14 shrink-0 items-center justify-center rounded-full bg-primary/10 font-heading text-lg font-semibold text-primary"
+          aria-hidden="true"
+        >
+          {initials(lawyer.name)}
+        </div>
+        <div class="min-w-0">
+          <p class="truncate text-lg font-semibold text-foreground">{lawyer.name}</p>
+          {lawyer.firmName && <p class="truncate text-sm text-muted-foreground">{lawyer.firmName}</p>}
+          <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            {location && (
+              <span class="inline-flex items-center gap-1">
+                <Icon name="MapPin" class="size-3.5" />
+                {location}
+              </span>
+            )}
+            {lawyer.isClaimed ? (
+              <span class={badge("success")}>
+                <Icon name="UserCheck" class="size-3" /> Claimed
+              </span>
+            ) : (
+              <span class={badge("outline")}>Unclaimed</span>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {
+        state === "owned" && (
+          <section class={`${card} mt-6 p-6`}>
+            <div class="flex gap-3">
+              <Icon name="BadgeCheck" class="mt-0.5 size-5 shrink-0 text-primary" />
+              <div>
+                <p class="font-medium text-foreground">You already manage this profile.</p>
+                <p class="mt-1 text-sm text-muted-foreground">Update your details and enquiries from your dashboard.</p>
+              </div>
+            </div>
+            <div class="mt-5 flex flex-wrap gap-3">
+              <a href="/dashboard" class={button()}>
+                Go to Dashboard <Icon name="ArrowRight" class="size-4" />
+              </a>
+              <a href={profileHref} class={button({ variant: "outline" })}>View public profile</a>
+            </div>
+          </section>
+        )
+      }
+
+      {
+        state === "claimed" && (
+          <section class={`${card} mt-6 p-6`}>
+            <div class="flex gap-3">
+              <Icon name="Lock" class="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+              <div>
+                <p class="font-medium text-foreground">This profile has already been claimed by its owner.</p>
+                <p class="mt-1 text-sm text-muted-foreground">
+                  If you are {lawyer.name} and did not claim this profile, contact our support team and we will
+                  investigate.
+                </p>
+              </div>
+            </div>
+            <div class="mt-5 flex flex-wrap gap-3">
+              <a href={profileHref} class={button({ variant: "outline" })}>
+                <Icon name="ArrowLeft" class="size-4" /> Back to profile
+              </a>
+              <a href="/contact" class={button()}>Contact support</a>
+            </div>
+          </section>
+        )
+      }
+
+      {
+        state === "ineligible" && (
+          <section class={`${card} mt-6 p-6`} role="status" data-claim-ineligible>
+            <div class="flex gap-3">
+              <Icon name="ShieldAlert" class="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+              <div>
+                <p class="font-medium text-foreground">This profile isn't eligible to be claimed.</p>
+                <p class="mt-1 text-sm text-muted-foreground">
+                  Only active listings for lawyers in good standing with the Malaysian Bar can be claimed. This
+                  listing is inactive, or the lawyer's Bar status is not currently active. If you are {lawyer.name}
+                  and believe this is wrong, contact our support team with your Bar membership details.
+                </p>
+              </div>
+            </div>
+            <div class="mt-5 flex flex-wrap gap-3">
+              <a href={profileHref} class={button({ variant: "outline" })}>
+                <Icon name="ArrowLeft" class="size-4" /> Back to profile
+              </a>
+              <a href="/contact" class={button()}>Contact support</a>
+            </div>
+          </section>
+        )
+      }
+
+      {
+        state === "owns_other" && (
+          <section class={`${card} mt-6 p-6`} role="status">
+            <div class="flex gap-3">
+              <Icon name="Info" class="mt-0.5 size-5 shrink-0 text-primary" />
+              <div>
+                <p class="font-medium text-foreground">Your account already manages a lawyer profile.</p>
+                <p class="mt-1 text-sm text-muted-foreground">
+                  Each LawKita account can manage one lawyer profile. If this listing is a duplicate of your own
+                  profile, or you need to transfer ownership, contact us.
+                </p>
+              </div>
+            </div>
+            <div class="mt-5 flex flex-wrap gap-3">
+              <a href="/dashboard" class={button()}>Go to Dashboard</a>
+              <a href="/contact" class={button({ variant: "outline" })}>Contact support</a>
+            </div>
+          </section>
+        )
+      }
+
+      {
+        state === "anonymous" && (
+          <section class={`${card} mt-6 p-6`}>
+            <p class="font-medium text-foreground">Sign in to claim this profile</p>
+            <p class="mt-1 text-sm text-muted-foreground">
+              You need a LawKita account to claim and manage a profile. You'll come straight back here afterwards.
+            </p>
+            <div class="mt-5 flex flex-wrap gap-3">
+              <a href={signInHref} class={button()}>
+                <Icon name="LogIn" class="size-4" /> Sign in
+              </a>
+              <a href={signUpHref} class={button({ variant: "outline" })}>
+                <Icon name="UserPlus" class="size-4" /> Create account
+              </a>
+            </div>
+          </section>
+        )
+      }
+
+      {
+        interactive && (
+          <div
+            id="claim-island"
+            class="mt-6"
+            data-lawyer-id={lawyer.id}
+            data-initial-view={state}
+            data-resend-in={String(resendInSeconds)}
+          >
+            <ol class="mb-6 flex items-center gap-2 text-sm" aria-label="Claim progress">
+              {stepLabels.map((stepLabel, index) => (
+                <li
+                  class="flex flex-1 items-center gap-2"
+                  data-step={String(index + 1)}
+                  aria-current={index + 1 === initialStep ? "step" : undefined}
+                >
+                  <span class="step-dot flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold">
+                    {index + 1}
+                  </span>
+                  <span class="step-label truncate">{stepLabel}</span>
+                  {index < stepLabels.length - 1 && <span class="h-px flex-1 bg-border" aria-hidden="true" />}
+                </li>
+              ))}
+            </ol>
+
+            <!-- Start a claim -->
+            <section data-view="form" class={`${card} p-6`} hidden={state !== "form"}>
+              <form id="claim-form" novalidate class="space-y-6">
+                <fieldset class="space-y-3">
+                  <legend class={`${label} mb-3`}>How would you like to verify?</legend>
+                  <label class="flex cursor-pointer gap-3 rounded-lg border p-4 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
+                    <input type="radio" name="verificationMethod" value="bar_lookup" checked class="mt-1 accent-primary" />
+                    <span>
+                      <span class="block font-medium text-foreground">Malaysian Bar Directory</span>
+                      <span class="block text-sm text-muted-foreground">
+                        We check your Bar membership number against our records and email a code to the address on file.
+                      </span>
+                    </span>
+                  </label>
+                  <label class="flex cursor-pointer gap-3 rounded-lg border p-4 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
+                    <input type="radio" name="verificationMethod" value="email" class="mt-1 accent-primary" />
+                    <span>
+                      <span class="block font-medium text-foreground">Firm email</span>
+                      <span class="block text-sm text-muted-foreground">
+                        Add your firm email so our team can contact you if your claim needs manual review.
+                      </span>
+                    </span>
+                  </label>
+                </fieldset>
+
+                <div class="space-y-2">
+                  <label for="barMembershipNumber" class={label}>Bar membership number</label>
+                  <input
+                    id="barMembershipNumber"
+                    name="barMembershipNumber"
+                    type="text"
+                    required
+                    maxlength="64"
+                    autocomplete="off"
+                    spellcheck="false"
+                    value=""
+                    placeholder="As shown on your Malaysian Bar records"
+                    class={input}
+                    aria-describedby="bar-help"
+                  />
+                  <p id="bar-help" class="text-xs text-muted-foreground">
+                    Must match the Bar membership number for this profile.
+                  </p>
+                </div>
+
+                <div class="space-y-2" data-firm-email-field hidden>
+                  <label for="firmEmail" class={label}>Firm email</label>
+                  <input
+                    id="firmEmail"
+                    name="firmEmail"
+                    type="email"
+                    maxlength="254"
+                    autocomplete="email"
+                    placeholder="you@yourfirm.com.my"
+                    class={input}
+                  />
+                </div>
+
+                <p data-error class="hidden rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert"></p>
+
+                <button type="submit" class={button({ size: "lg", class: "w-full" })}>
+                  Continue
+                </button>
+                <p class="text-xs text-muted-foreground">
+                  By claiming, you confirm you are {lawyer.name}. Misrepresenting your identity breaches our
+                  <a href="/terms" class="underline hover:text-foreground">Terms of Service</a>.
+                </p>
+              </form>
+            </section>
+
+            <!-- Enter code -->
+            <section data-view="otp" class={`${card} p-6`} hidden={state !== "otp"}>
+              <div class="flex gap-3">
+                <Icon name="MailCheck" class="mt-0.5 size-5 shrink-0 text-primary" />
+                <div>
+                  <h2 class="font-semibold text-foreground">Check the email on record</h2>
+                  <p class="mt-1 text-sm text-muted-foreground">
+                    <span data-otp-intro>
+                      {otpNeedsNewCode
+                        ? "Your previous code has expired or is no longer valid. Send a new code to continue."
+                        : state === "otp"
+                          ? "You have a claim in progress. Enter the 6-character code we emailed earlier, or send a new one."
+                          : "Enter the 6-character code we just emailed."}
+                    </span>
+                    <span data-otp-destination-wrap hidden={!otpDestinationHint}>
+                      Sent to <span class="font-medium text-foreground" data-otp-destination>{otpDestinationHint}</span>.
+                    </span>
+                    The code expires in 30 minutes.
+                  </p>
+                </div>
+              </div>
+
+              <form id="otp-form" novalidate class="mt-6 space-y-4">
+                <div class="space-y-2">
+                  <label for="verificationCode" class={label}>Verification code</label>
+                  <input
+                    id="verificationCode"
+                    name="verificationCode"
+                    type="text"
+                    inputmode="text"
+                    autocomplete="one-time-code"
+                    autocapitalize="characters"
+                    spellcheck="false"
+                    required
+                    minlength={VERIFICATION_CODE_LENGTH}
+                    maxlength={VERIFICATION_CODE_LENGTH}
+                    pattern="[A-HJ-NP-Za-hj-np-z2-9]{6}"
+                    placeholder="ABC234"
+                    class={`${input} h-12 text-center font-mono text-xl uppercase tracking-[0.4em]`}
+                    aria-describedby="otp-help"
+                  />
+                  <p id="otp-help" class="text-xs text-muted-foreground" data-attempts>
+                    {otpAttemptsRemaining !== null && otpAttemptsRemaining < 5
+                      ? `${otpAttemptsRemaining} attempt${otpAttemptsRemaining === 1 ? "" : "s"} remaining.`
+                      : "Letters and numbers only. Not case-sensitive."}
+                  </p>
+                </div>
+                <p data-error class="hidden rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert"></p>
+                <button type="submit" class={button({ size: "lg", class: "w-full" })}>
+                  Verify &amp; claim profile
+                </button>
+              </form>
+
+              <div class="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm">
+                <button type="button" data-resend class={button({ variant: "link", class: "h-auto px-0" })}>
+                  Send a new code
+                </button>
+                <p data-resend-status class="text-muted-foreground" aria-live="polite"></p>
+              </div>
+            </section>
+
+            <!-- Manual review -->
+            <section data-view="review" class={`${card} p-6`} hidden={state !== "review"}>
+              <div class="flex gap-3">
+                <Icon name="ClipboardCheck" class="mt-0.5 size-5 shrink-0 text-primary" />
+                <div>
+                  <h2 class="font-semibold text-foreground" data-review-title>
+                    {state === "review" ? "Your claim is under review" : "Claim submitted for review"}
+                  </h2>
+                  <p class="mt-1 text-sm text-muted-foreground">
+                    We couldn't verify this claim automatically, so our team will check your details against Malaysian
+                    Bar records. We'll email you once it has been reviewed. This usually takes 1–2 business days.
+                  </p>
+                </div>
+              </div>
+              <div class="mt-5 flex flex-wrap gap-3">
+                <a href={profileHref} class={button({ variant: "outline" })}>Back to profile</a>
+                <a href="/contact" class={button({ variant: "ghost" })}>Questions? Contact us</a>
+              </div>
+            </section>
+          </div>
+        )
+      }
+    </div>
+  </div>
+</BaseLayout>
+
+<style>
+  [data-step] .step-dot {
+    color: var(--muted-foreground);
+  }
+  [data-step] .step-label {
+    color: var(--muted-foreground);
+  }
+  [data-step][aria-current="step"] .step-dot,
+  [data-step][data-done] .step-dot {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--primary-foreground);
+  }
+  [data-step][aria-current="step"] .step-label {
+    color: var(--foreground);
+    font-weight: 500;
+  }
+</style>
+
+<script>
+  type ClaimResponse = {
+    error?: string;
+    verificationSent?: boolean;
+    destinationHint?: string | null;
+    resendAvailableInSeconds?: number;
+    retryAfterSeconds?: number;
+    pendingReview?: boolean;
+    existing?: boolean;
+    attemptsRemaining?: number;
+    attemptsExhausted?: boolean;
+    codeExpired?: boolean;
+    codeStale?: boolean;
+    alreadyClaimed?: boolean;
+    owned?: boolean;
+    ownsOtherProfile?: boolean;
+    redirectTo?: string;
+  };
+
+  const CODE_ALPHABET = /[^ABCDEFGHJKLMNPQRSTUVWXYZ23456789]/g;
+
+  /** Analytics: zero PII. Never include email, Bar number, or name. */
+  function track(event: "claim_started" | "claim_completed", data: Record<string, string> = {}) {
+    const layer = (window as unknown as { dataLayer?: { push: (entry: object) => void } }).dataLayer;
+    if (layer && typeof layer.push === "function") layer.push({ event, ...data });
+  }
+
+  const root = document.getElementById("claim-island");
+  if (root) {
+    const lawyerId = root.dataset.lawyerId ?? "";
+    const endpoint = `/api/lawyers/${lawyerId}/claim`;
+    const views = root.querySelectorAll<HTMLElement>("[data-view]");
+    const claimForm = root.querySelector<HTMLFormElement>("#claim-form");
+    const otpForm = root.querySelector<HTMLFormElement>("#otp-form");
+    const codeInput = root.querySelector<HTMLInputElement>("#verificationCode");
+    const resendButton = root.querySelector<HTMLButtonElement>("[data-resend]");
+    const resendStatus = root.querySelector<HTMLElement>("[data-resend-status]");
+    const firmField = root.querySelector<HTMLElement>("[data-firm-email-field]");
+    const firmInput = root.querySelector<HTMLInputElement>("#firmEmail");
+    let cooldownTimer: number | undefined;
+
+    function showView(name: "form" | "otp" | "review") {
+      views.forEach((view) => {
+        view.hidden = view.dataset.view !== name;
+      });
+      const step = name === "form" ? 1 : 2;
+      root!.querySelectorAll<HTMLElement>("[data-step]").forEach((item) => {
+        const n = Number(item.dataset.step);
+        if (n === step) item.setAttribute("aria-current", "step");
+        else item.removeAttribute("aria-current");
+        item.toggleAttribute("data-done", n < step);
+      });
+      if (name === "otp") codeInput?.focus();
+    }
+
+    function setError(form: HTMLElement | null, message: string | null) {
+      const box = form?.querySelector<HTMLElement>("[data-error]");
+      if (!box) return;
+      box.textContent = message ?? "";
+      box.classList.toggle("hidden", !message);
+    }
+
+    function setBusy(form: HTMLFormElement | null, busy: boolean) {
+      const submit = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
+      if (submit) {
+        submit.disabled = busy;
+        submit.setAttribute("aria-busy", String(busy));
+      }
+    }
+
+    async function call(method: "POST" | "PATCH", body: object): Promise<{ status: number; data: ClaimResponse }> {
+      try {
+        const res = await fetch(endpoint, {
+          method,
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify(body),
+        });
+        const data = (await res.json().catch(() => ({}))) as ClaimResponse;
+        return { status: res.status, data };
+      } catch {
+        return { status: 0, data: { error: "Network error. Check your connection and try again." } };
+      }
+    }
+
+    function startCooldown(seconds: number) {
+      if (!resendButton) return;
+      window.clearInterval(cooldownTimer);
+      let remaining = Math.max(0, Math.ceil(seconds));
+      const render = () => {
+        resendButton.disabled = remaining > 0;
+        resendButton.textContent = remaining > 0 ? `Send a new code (${remaining}s)` : "Send a new code";
+      };
+      render();
+      if (remaining === 0) return;
+      cooldownTimer = window.setInterval(() => {
+        remaining -= 1;
+        render();
+        if (remaining <= 0) window.clearInterval(cooldownTimer);
+      }, 1000);
+    }
+
+    function enterOtp(data: ClaimResponse, intro: string) {
+      const introEl = root!.querySelector<HTMLElement>("[data-otp-intro]");
+      if (introEl) introEl.textContent = intro;
+      const wrap = root!.querySelector<HTMLElement>("[data-otp-destination-wrap]");
+      const dest = root!.querySelector<HTMLElement>("[data-otp-destination]");
+      if (wrap && dest && data.destinationHint) {
+        dest.textContent = data.destinationHint;
+        wrap.hidden = false;
+      }
+      const attempts = root!.querySelector<HTMLElement>("[data-attempts]");
+      if (attempts) attempts.textContent = "Letters and numbers only. Not case-sensitive.";
+      if (codeInput) codeInput.value = "";
+      setError(otpForm, null);
+      showView("otp");
+      startCooldown(data.resendAvailableInSeconds ?? 60);
+    }
+
+    function handleConflict(form: HTMLElement | null, data: ClaimResponse): boolean {
+      if (data.alreadyClaimed || data.owned || data.ownsOtherProfile) {
+        setError(form, data.error ?? "This profile can no longer be claimed from this account.");
+        window.setTimeout(() => window.location.reload(), 2500);
+        return true;
+      }
+      return false;
+    }
+
+    // Conditional firm email field: synced on load (back/forward or reload can
+    // restore a checked radio) and on every change.
+    const methodRadios = root.querySelectorAll<HTMLInputElement>('input[name="verificationMethod"]');
+    function syncFirmEmailField() {
+      if (!firmField || !firmInput) return;
+      const isEmail = Array.from(methodRadios).some((radio) => radio.checked && radio.value === "email");
+      firmField.hidden = !isEmail;
+      firmInput.required = isEmail;
+    }
+    methodRadios.forEach((radio) => radio.addEventListener("change", syncFirmEmailField));
+    syncFirmEmailField();
+
+    claimForm?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      setError(claimForm, null);
+      const form = new FormData(claimForm);
+      const verificationMethod = String(form.get("verificationMethod") ?? "bar_lookup");
+      const barMembershipNumber = String(form.get("barMembershipNumber") ?? "").trim();
+      const firmEmail = String(form.get("firmEmail") ?? "").trim();
+      if (!barMembershipNumber) {
+        setError(claimForm, "Enter your Bar membership number.");
+        return;
+      }
+      if (verificationMethod === "email" && !firmEmail) {
+        setError(claimForm, "Enter your firm email address.");
+        return;
+      }
+      setBusy(claimForm, true);
+      track("claim_started", { claim_method: verificationMethod });
+      const { status, data } = await call("POST", {
+        verificationMethod,
+        barMembershipNumber,
+        ...(verificationMethod === "email" ? { firmEmail } : {}),
+      });
+      setBusy(claimForm, false);
+
+      if (status === 200 && data.verificationSent) {
+        enterOtp(data, "Enter the 6-character code we just emailed.");
+      } else if (status === 200 && data.pendingReview) {
+        const title = root.querySelector<HTMLElement>("[data-review-title]");
+        if (title) title.textContent = data.existing ? "Your claim is under review" : "Claim submitted for review";
+        showView("review");
+      } else if (!handleConflict(claimForm, data)) {
+        setError(claimForm, data.error ?? "Something went wrong. Please try again.");
+      }
+    });
+
+    codeInput?.addEventListener("input", () => {
+      const cleaned = codeInput.value.toUpperCase().replace(CODE_ALPHABET, "").slice(0, 6);
+      if (cleaned !== codeInput.value) codeInput.value = cleaned;
+    });
+
+    otpForm?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      setError(otpForm, null);
+      const code = (codeInput?.value ?? "").toUpperCase().replace(CODE_ALPHABET, "");
+      if (code.length !== 6) {
+        setError(otpForm, "Enter the 6-character code from your email.");
+        return;
+      }
+      setBusy(otpForm, true);
+      const { status, data } = await call("PATCH", { verificationCode: code });
+      if (status === 200) {
+        track("claim_completed", { claim_flow: "self_service" });
+        window.location.assign(data.redirectTo ?? "/dashboard?claimed=1");
+        return;
+      }
+      setBusy(otpForm, false);
+      if (handleConflict(otpForm, data)) return;
+      if (data.pendingReview) {
+        showView("review");
+        return;
+      }
+      const attempts = root.querySelector<HTMLElement>("[data-attempts]");
+      if (attempts) {
+        if (data.attemptsExhausted) {
+          attempts.textContent = "No attempts remaining. Send a new code to try again.";
+        } else if (data.codeExpired || data.codeStale) {
+          attempts.textContent = "Send a new code below to continue.";
+        } else if (typeof data.attemptsRemaining === "number") {
+          attempts.textContent = `${data.attemptsRemaining} attempt${data.attemptsRemaining === 1 ? "" : "s"} remaining.`;
+        }
+      }
+      setError(otpForm, data.error ?? "Verification failed. Please try again.");
+      if (codeInput) {
+        codeInput.select();
+      }
+    });
+
+    resendButton?.addEventListener("click", async () => {
+      if (resendButton.disabled) return;
+      resendButton.disabled = true;
+      if (resendStatus) resendStatus.textContent = "Sending…";
+      const { status, data } = await call("POST", { action: "resend" });
+      if (status === 200 && data.verificationSent) {
+        if (resendStatus) resendStatus.textContent = "A new code is on its way.";
+        enterOtp(data, "We sent a new 6-character code. Earlier codes no longer work.");
+        return;
+      }
+      if (resendStatus) resendStatus.textContent = "";
+      if (status === 200 && data.pendingReview) {
+        showView("review");
+        return;
+      }
+      if (handleConflict(otpForm, data)) return;
+      setError(otpForm, data.error ?? "Couldn't send a new code. Please try again.");
+      startCooldown(data.retryAfterSeconds ?? 0);
+    });
+
+    if (root.dataset.initialView === "otp") {
+      startCooldown(Number(root.dataset.resendIn ?? "0"));
+    }
+  }
+</script>

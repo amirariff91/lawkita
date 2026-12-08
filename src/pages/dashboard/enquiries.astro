@@ -1,0 +1,433 @@
+---
+/**
+ * Enquiries inbox. Fully available to every claimed lawyer on every plan:
+ * full contact details, full threads, reply/close actions. No paywall.
+ */
+import DashboardLayout from "@/layouts/DashboardLayout.astro";
+import { authLinkWithCallback } from "@/lib/auth-helpers";
+import Icon from "@/components/Icon.astro";
+import { getDashboardEnquiries, getOwnedDashboardLawyer } from "@/lib/dashboard/queries";
+import { enquiryCaseTypeLabel } from "@/lib/enquiries/options";
+import { badge, button, card, textarea } from "@/lib/ui";
+import { formatMalaysiaDate } from "@/lib/utils/date";
+
+const user = Astro.locals.user;
+if (!user) {
+  return Astro.redirect(authLinkWithCallback("/auth/signin", Astro.url.pathname), 302);
+}
+
+const lawyer = await getOwnedDashboardLawyer(user.id);
+const enquiryList = lawyer ? await getDashboardEnquiries(lawyer.id, 50) : [];
+
+const STATUSES = ["pending", "viewed", "responded", "closed"] as const;
+type Status = (typeof STATUSES)[number];
+const STATUS_LABELS: Record<Status, string> = {
+  pending: "Pending",
+  viewed: "Viewed",
+  responded: "Responded",
+  closed: "Closed",
+};
+const STATUS_CLASSES: Record<Status, string> = {
+  pending: "border-amber-200 bg-amber-50 text-amber-900",
+  viewed: "border-sky-200 bg-sky-50 text-sky-900",
+  responded: "border-emerald-200 bg-emerald-50 text-emerald-900",
+  closed: "border-slate-200 bg-slate-100 text-slate-700",
+};
+
+const URGENCY: Record<string, { label: string; icon: "Flame" | "ArrowUp" | "Minus" | "ArrowDown"; cls: string }> = {
+  urgent: { label: "Urgent", icon: "Flame", cls: "border-red-200 bg-red-50 text-red-800" },
+  high: { label: "High urgency", icon: "ArrowUp", cls: "border-orange-200 bg-orange-50 text-orange-800" },
+  medium: { label: "Medium urgency", icon: "Minus", cls: "border-slate-200 bg-slate-50 text-slate-700" },
+  low: { label: "Low urgency", icon: "ArrowDown", cls: "border-slate-200 bg-slate-50 text-slate-600" },
+};
+const BUDGET_LABELS: Record<string, string> = {
+  under_5k: "Budget: under RM5,000",
+  "5k_to_20k": "Budget: RM5,000 – RM20,000",
+  above_20k: "Budget: above RM20,000",
+};
+const TIMELINE_LABELS: Record<string, string> = {
+  court_date_soon: "Court date soon",
+  ready_to_hire: "Ready to hire",
+  just_researching: "Just researching",
+};
+
+const counts: Record<"all" | Status, number> = { all: enquiryList.length, pending: 0, viewed: 0, responded: 0, closed: 0 };
+for (const e of enquiryList) counts[e.status] += 1;
+
+const filters: Array<{ id: "all" | Status; label: string }> = [
+  { id: "all", label: "All" },
+  ...STATUSES.map((s) => ({ id: s, label: STATUS_LABELS[s] })),
+];
+
+const pillBase = "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium";
+---
+
+<DashboardLayout title="Enquiries" activeNav="enquiries" lawyer={lawyer} pendingEnquiryCount={counts.pending}>
+  {
+    lawyer && (
+      <div class="space-y-6" data-enquiries-root>
+        <div>
+          <h1 class="font-heading text-3xl font-semibold tracking-tight">Enquiries</h1>
+          <p class="mt-1 text-sm text-muted-foreground">
+            Client enquiries sent through your LawKita profile. Replies are emailed to the client with your contact email
+            as the reply-to address.
+          </p>
+        </div>
+
+        <p role="status" aria-live="polite" data-enquiry-status class="sr-only" />
+
+        {enquiryList.length === 0 ? (
+          <div class={`${card} p-10 text-center`}>
+            <Icon name="Inbox" class="mx-auto size-10 text-muted-foreground" />
+            <h2 class="mt-4 font-heading text-xl font-semibold">No enquiries yet</h2>
+            <p class="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
+              When clients contact you through your profile, their enquiries will appear here. A complete profile helps
+              clients find you.
+            </p>
+            <a href="/dashboard/profile" class={button({ variant: "outline", class: "mt-5" })}>
+              Complete your profile
+            </a>
+          </div>
+        ) : (
+          <>
+            <div role="group" aria-label="Filter enquiries by status" class="flex flex-wrap gap-2">
+              {filters.map((f) => (
+                <button
+                  type="button"
+                  data-filter={f.id}
+                  aria-pressed={f.id === "all" ? "true" : "false"}
+                  class="inline-flex items-center gap-2 rounded-full border bg-background px-3 py-1.5 text-sm font-medium transition-colors hover:bg-accent aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+                >
+                  {f.label}
+                  <span data-status-count={f.id} class="rounded-full bg-muted px-1.5 text-xs tabular-nums text-foreground">
+                    {counts[f.id]}
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            <p data-filter-empty hidden class="text-sm text-muted-foreground">No enquiries with this status.</p>
+
+            <ul class="space-y-4">
+              {enquiryList.map((e) => {
+                const urgency = URGENCY[e.urgency ?? "medium"] ?? URGENCY.medium;
+                const budget = e.budgetRange ? BUDGET_LABELS[e.budgetRange] : undefined;
+                const timeline = e.timeline ? TIMELINE_LABELS[e.timeline] : undefined;
+                return (
+                  <li data-enquiry-card data-enquiry-id={e.id} data-status={e.status}>
+                    <article class={`${card} p-5 sm:p-6`} aria-labelledby={`enquiry-${e.id}-title`}>
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span data-status-pill class={`${pillBase} ${STATUS_CLASSES[e.status]}`}>
+                          {STATUS_LABELS[e.status]}
+                        </span>
+                        <span class={`${pillBase} ${urgency.cls}`}>
+                          <Icon name={urgency.icon} class="size-3.5" />
+                          {urgency.label}
+                        </span>
+                        {e.caseType && <span class={badge("secondary")}>{enquiryCaseTypeLabel(e.caseType)}</span>}
+                        <span class="ml-auto text-xs text-muted-foreground">
+                          <time datetime={e.createdAt.toISOString()}>{formatMalaysiaDate(e.createdAt)}</time>
+                        </span>
+                      </div>
+
+                      <h2 id={`enquiry-${e.id}-title`} class="mt-4 font-heading text-lg font-semibold">
+                        {e.senderName}
+                      </h2>
+                      <ul class="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+                        <li>
+                          <a href={`mailto:${e.senderEmail}`} class="inline-flex items-center gap-1.5 text-primary hover:underline">
+                            <Icon name="Mail" class="size-4" />
+                            {e.senderEmail}
+                          </a>
+                        </li>
+                        {e.senderPhone && (
+                          <li>
+                            <a
+                              href={`tel:${e.senderPhone.replace(/[^\d+]/g, "")}`}
+                              class="inline-flex items-center gap-1.5 text-primary hover:underline"
+                            >
+                              <Icon name="Phone" class="size-4" />
+                              {e.senderPhone}
+                            </a>
+                          </li>
+                        )}
+                      </ul>
+
+                      {(budget || timeline) && (
+                        <div class="mt-3 flex flex-wrap gap-2">
+                          {budget && (
+                            <span class={badge("outline")}>
+                              <Icon name="Wallet" class="size-3.5" />
+                              {budget}
+                            </span>
+                          )}
+                          {timeline && (
+                            <span class={badge("outline")}>
+                              <Icon name="CalendarClock" class="size-3.5" />
+                              {timeline}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      <div class="mt-5 space-y-3" data-thread aria-label="Conversation">
+                        <div class="max-w-[85%] rounded-lg rounded-tl-none border bg-muted/40 p-3">
+                          <p class="text-xs font-medium text-muted-foreground">
+                            {e.senderName} · {formatMalaysiaDate(e.createdAt)}
+                          </p>
+                          <p class="mt-1 whitespace-pre-line break-words text-sm">{e.description}</p>
+                        </div>
+                        {e.messages.map((m) => (
+                          <div
+                            class={
+                              m.senderType === "lawyer"
+                                ? "ml-auto max-w-[85%] rounded-lg rounded-tr-none border border-primary/20 bg-primary/5 p-3"
+                                : "max-w-[85%] rounded-lg rounded-tl-none border bg-muted/40 p-3"
+                            }
+                          >
+                            <p class="text-xs font-medium text-muted-foreground">
+                              {m.senderType === "lawyer" ? "You" : e.senderName} · {formatMalaysiaDate(m.createdAt)}
+                            </p>
+                            <p class="mt-1 whitespace-pre-line break-words text-sm">{m.content}</p>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div class="mt-5 border-t pt-4">
+                        <form data-reply-form hidden={e.status === "closed"} class="space-y-2">
+                          <label for={`reply-${e.id}`} class="text-sm font-medium">
+                            Reply to {e.senderName}
+                          </label>
+                          <textarea
+                            id={`reply-${e.id}`}
+                            name="message"
+                            rows="4"
+                            maxlength="5000"
+                            required
+                            class={textarea}
+                            placeholder="Write your reply. It will be emailed to the client."
+                          />
+                          <div class="flex flex-wrap items-center gap-2">
+                            <button type="submit" class={button({ size: "sm" })}>
+                              <Icon name="Send" class="size-4" />
+                              Send reply
+                            </button>
+                            <button
+                              type="button"
+                              data-action="mark_viewed"
+                              hidden={e.status !== "pending"}
+                              class={button({ variant: "outline", size: "sm" })}
+                            >
+                              <Icon name="Eye" class="size-4" />
+                              Mark as viewed
+                            </button>
+                            <button
+                              type="button"
+                              data-action="close"
+                              class={button({ variant: "ghost", size: "sm", class: "ml-auto" })}
+                            >
+                              <Icon name="X" class="size-4" />
+                              Close enquiry
+                            </button>
+                          </div>
+                          <p data-card-error role="alert" class="text-sm text-destructive" />
+                        </form>
+                        <p data-closed-note hidden={e.status !== "closed"} class="text-sm text-muted-foreground">
+                          This enquiry is closed.
+                        </p>
+                      </div>
+                    </article>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+      </div>
+    )
+  }
+</DashboardLayout>
+
+<script>
+  type Status = "pending" | "viewed" | "responded" | "closed";
+  type Filter = "all" | Status;
+  const STATUS_LABELS: Record<Status, string> = {
+    pending: "Pending",
+    viewed: "Viewed",
+    responded: "Responded",
+    closed: "Closed",
+  };
+  const STATUS_CLASSES: Record<Status, string> = {
+    pending: "border-amber-200 bg-amber-50 text-amber-900",
+    viewed: "border-sky-200 bg-sky-50 text-sky-900",
+    responded: "border-emerald-200 bg-emerald-50 text-emerald-900",
+    closed: "border-slate-200 bg-slate-100 text-slate-700",
+  };
+  const PILL_BASE = "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium";
+  const FMT = new Intl.DateTimeFormat("en-MY", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Asia/Kuala_Lumpur",
+  });
+
+  const root = document.querySelector<HTMLElement>("[data-enquiries-root]");
+  if (root) {
+    const liveRegion = root.querySelector<HTMLElement>("[data-enquiry-status]");
+    const cards = () => Array.from(root.querySelectorAll<HTMLElement>("[data-enquiry-card]"));
+    const filterButtons = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-filter]"));
+    const filterEmpty = root.querySelector<HTMLElement>("[data-filter-empty]");
+    let activeFilter: Filter = "all";
+
+    const announce = (msg: string) => {
+      if (!liveRegion) return;
+      liveRegion.textContent = "";
+      window.setTimeout(() => {
+        liveRegion.textContent = msg;
+      }, 50);
+    };
+
+    const applyFilter = () => {
+      let visible = 0;
+      for (const c of cards()) {
+        const show = activeFilter === "all" || c.dataset.status === activeFilter;
+        c.hidden = !show;
+        if (show) visible += 1;
+      }
+      if (filterEmpty) filterEmpty.hidden = visible > 0 || cards().length === 0;
+      filterButtons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.filter === activeFilter)));
+    };
+
+    const recount = () => {
+      const counts: Record<Filter, number> = { all: 0, pending: 0, viewed: 0, responded: 0, closed: 0 };
+      for (const c of cards()) {
+        counts.all += 1;
+        const s = c.dataset.status as Status | undefined;
+        if (s && s in counts) counts[s] += 1;
+      }
+      root.querySelectorAll<HTMLElement>("[data-status-count]").forEach((el) => {
+        const key = el.dataset.statusCount as Filter;
+        el.textContent = String(counts[key] ?? 0);
+      });
+    };
+
+    const setStatus = (card: HTMLElement, status: Status) => {
+      card.dataset.status = status;
+      const pill = card.querySelector<HTMLElement>("[data-status-pill]");
+      if (pill) {
+        pill.className = `${PILL_BASE} ${STATUS_CLASSES[status]}`;
+        pill.textContent = STATUS_LABELS[status];
+      }
+      const replyForm = card.querySelector<HTMLFormElement>("[data-reply-form]");
+      const closedNote = card.querySelector<HTMLElement>("[data-closed-note]");
+      const markViewed = card.querySelector<HTMLElement>('[data-action="mark_viewed"]');
+      if (replyForm) replyForm.hidden = status === "closed";
+      if (closedNote) closedNote.hidden = status !== "closed";
+      if (markViewed) markViewed.hidden = status !== "pending";
+      recount();
+      applyFilter();
+    };
+
+    const appendReply = (card: HTMLElement, content: string, createdAt: string | undefined) => {
+      const thread = card.querySelector<HTMLElement>("[data-thread]");
+      if (!thread) return;
+      const bubble = document.createElement("div");
+      bubble.className = "ml-auto max-w-[85%] rounded-lg rounded-tr-none border border-primary/20 bg-primary/5 p-3";
+      const meta = document.createElement("p");
+      meta.className = "text-xs font-medium text-muted-foreground";
+      const date = createdAt ? new Date(createdAt) : new Date();
+      meta.textContent = `You · ${FMT.format(Number.isNaN(date.getTime()) ? new Date() : date)}`;
+      const body = document.createElement("p");
+      body.className = "mt-1 whitespace-pre-line break-words text-sm";
+      body.textContent = content;
+      bubble.append(meta, body);
+      thread.append(bubble);
+    };
+
+    const patch = async (id: string, payload: Record<string, unknown>) => {
+      const res = await fetch(`/api/enquiries/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        enquiry?: { status?: Status };
+        message?: { content?: string; createdAt?: string };
+        emailSent?: boolean;
+      };
+      if (!res.ok) throw new Error(data.error ?? "Something went wrong. Please try again.");
+      return data;
+    };
+
+    filterButtons.forEach((b) => {
+      b.addEventListener("click", () => {
+        activeFilter = (b.dataset.filter as Filter) ?? "all";
+        applyFilter();
+      });
+    });
+
+    root.addEventListener("click", async (event) => {
+      const btn = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>("[data-action]");
+      if (!btn) return;
+      const card = btn.closest<HTMLElement>("[data-enquiry-card]");
+      const id = card?.dataset.enquiryId;
+      if (!card || !id) return;
+      const action = btn.dataset.action;
+      if (action !== "mark_viewed" && action !== "close") return;
+      const errorEl = card.querySelector<HTMLElement>("[data-card-error]");
+      if (errorEl) errorEl.textContent = "";
+      btn.disabled = true;
+      try {
+        const data = await patch(id, { action });
+        setStatus(card, data.enquiry?.status ?? (action === "close" ? "closed" : "viewed"));
+        announce(action === "close" ? "Enquiry closed." : "Enquiry marked as viewed.");
+      } catch (err) {
+        if (errorEl) errorEl.textContent = err instanceof Error ? err.message : "Something went wrong.";
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    root.querySelectorAll<HTMLFormElement>("[data-reply-form]").forEach((form) => {
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const card = form.closest<HTMLElement>("[data-enquiry-card]");
+        const id = card?.dataset.enquiryId;
+        const field = form.querySelector<HTMLTextAreaElement>("textarea[name='message']");
+        const submit = form.querySelector<HTMLButtonElement>("button[type='submit']");
+        const errorEl = form.querySelector<HTMLElement>("[data-card-error]");
+        if (!card || !id || !field || !submit) return;
+        if (errorEl) errorEl.textContent = "";
+        const message = field.value.trim();
+        if (!message) {
+          if (errorEl) errorEl.textContent = "Write a reply before sending.";
+          field.focus();
+          return;
+        }
+        submit.disabled = true;
+        try {
+          const data = await patch(id, { action: "respond", message });
+          appendReply(card, data.message?.content ?? message, data.message?.createdAt);
+          field.value = "";
+          setStatus(card, data.enquiry?.status ?? "responded");
+          announce(
+            data.emailSent
+              ? "Reply sent and emailed to the client."
+              : "Reply saved, but the email could not be delivered. Contact the client directly."
+          );
+          if (!data.emailSent && errorEl) {
+            errorEl.textContent = "Reply saved, but the email could not be delivered. Contact the client directly.";
+          }
+        } catch (err) {
+          if (errorEl) errorEl.textContent = err instanceof Error ? err.message : "Something went wrong.";
+        } finally {
+          submit.disabled = false;
+        }
+      });
+    });
+
+    applyFilter();
+  }
+</script>

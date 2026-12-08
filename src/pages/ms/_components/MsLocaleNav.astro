@@ -1,0 +1,52 @@
+---
+import Icon from "@/components/Icon.astro";
+import { MS_UI, normalizeSitePath } from "@/lib/i18n/ms";
+
+interface Props {
+  currentPath: string;
+  enPath: string;
+}
+
+const { currentPath, enPath } = Astro.props;
+const active = normalizeSitePath(currentPath);
+---
+
+<div class="border-b bg-muted/40">
+  <div class="container mx-auto flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm">
+    <nav class="flex flex-wrap items-center gap-x-4 gap-y-1" aria-label="Navigasi Bahasa Malaysia">
+      <span class="inline-flex items-center gap-1 rounded bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
+        <Icon name="Globe" class="size-3.5" />
+        {MS_UI.languageBadge}
+      </span>
+      {
+        MS_UI.nav.map((item) => {
+          const isActive =
+            item.href === "/ms"
+              ? active === "/ms"
+              : active === item.href || active.startsWith(`${item.href}/`);
+          return (
+            <a
+              href={item.href}
+              aria-current={isActive ? "page" : undefined}
+              class={
+                isActive
+                  ? "font-semibold text-foreground underline decoration-primary decoration-2 underline-offset-4"
+                  : "text-muted-foreground transition-colors hover:text-foreground"
+              }
+            >
+              {item.label}
+            </a>
+          );
+        })
+      }
+    </nav>
+    <a
+      href={normalizeSitePath(enPath)}
+      hreflang="en-MY"
+      class="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+    >
+      <Icon name="Languages" class="size-3.5" />
+      {MS_UI.switchToEnglish}
+    </a>
+  </div>
+</div>

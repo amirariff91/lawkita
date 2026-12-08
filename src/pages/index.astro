@@ -1,0 +1,533 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Icon from "@/components/Icon.astro";
+import LawyerCard from "@/components/LawyerCard.astro";
+import { button, badge, card, cardInteractive, input, select } from "@/lib/ui";
+import {
+  getFeaturedLawyers,
+  getHomepageStats,
+  getLawyerCountsByPracticeArea,
+  getLawyerCountsByState,
+  type HomepageStats,
+} from "@/lib/db/queries/lawyers";
+import { MALAYSIAN_STATES } from "@/lib/constants/locations";
+import { CREDENTIAL_HUBS } from "@/lib/constants/credentials";
+import { TOOLS } from "@/lib/tools/registry";
+import { buildBilingualHreflang } from "@/lib/utils/hub-seo";
+import type { LawyerCardData } from "@/types/lawyer";
+
+const EMPTY_STATS: HomepageStats = {
+  lawyerCount: 0,
+  firmCount: 0,
+  activeFirmCount: 0,
+  stateCount: MALAYSIAN_STATES.length,
+  practiceAreaCount: 0,
+  newlyAdmittedCount: 0,
+};
+
+const [stats, featuredLawyers, stateCounts, practiceCounts] = await Promise.all([
+  getHomepageStats().catch(() => EMPTY_STATS),
+  getFeaturedLawyers(6).catch(() => [] as LawyerCardData[]),
+  getLawyerCountsByState().catch(() => [] as { state: string; count: number }[]),
+  getLawyerCountsByPracticeArea().catch(() => [] as { slug: string; name: string; count: number }[]),
+]);
+
+const stateCountMap = new Map(stateCounts.map((row) => [row.state.toLowerCase(), row.count]));
+
+const popularPractices = [
+  { label: "Family Law", slug: "family-law" },
+  { label: "Conveyancing", slug: "conveyancing" },
+  { label: "Criminal Law", slug: "criminal-law" },
+  { label: "Corporate & Commercial", slug: "corporate-commercial" },
+  { label: "Employment Law", slug: "employment-law" },
+  { label: "Wills & Estate", slug: "wills-estate" },
+  { label: "Civil Litigation", slug: "civil-litigation" },
+  { label: "Personal Injury", slug: "personal-injury" },
+];
+
+const featuredBankPanels = [
+  { name: "Maybank", slug: "maybank" },
+  { name: "CIMB", slug: "cimb" },
+  { name: "Public Bank", slug: "public-bank" },
+  { name: "RHB", slug: "rhb" },
+  { name: "Hong Leong Bank", slug: "hong-leong-bank" },
+  { name: "AmBank", slug: "ambank" },
+  { name: "Bank Islam", slug: "bank-islam" },
+  { name: "LPPSA", slug: "lppsa" },
+];
+
+const featuredResources = [
+  {
+    title: "Malaysian Legal Guides",
+    description: "Step-by-step guides on divorce, tenancy stamping, wills, probate, and verifying Bar status.",
+    href: "/guides",
+    icon: "BookOpen" as const,
+  },
+  {
+    title: "Malaysian Statutes Reference",
+    description: "Plain-language references to the Employment Act 1955, Contracts Act 1950, Penal Code, and SRO 2023.",
+    href: "/statutes",
+    icon: "Scale" as const,
+  },
+  {
+    title: "Famous Malaysian Cases",
+    description: "Factual timelines, court records, and verified counsel involvement in landmark cases.",
+    href: "/cases",
+    icon: "Gavel" as const,
+  },
+  {
+    title: "State of the Malaysian Bar 2026",
+    description: "Live directory statistics on lawyers by state, seniority cohorts, and practice distribution.",
+    href: "/reports/malaysian-bar-2026",
+    icon: "BarChart3" as const,
+  },
+];
+
+const topPracticeHubs = practiceCounts.slice(0, 12);
+const lawyerCountFormatted = stats.lawyerCount > 0 ? stats.lawyerCount.toLocaleString("en-MY") : null;
+const firmCountFormatted = stats.firmCount > 0 ? stats.firmCount.toLocaleString("en-MY") : null;
+
+const pageTitle = "Find a Lawyer or Law Firm in Malaysia";
+const pageDescription =
+  lawyerCountFormatted && firmCountFormatted
+    ? `Search ${lawyerCountFormatted} lawyers and ${firmCountFormatted} law firms by practice area, city, bank panel, and language. Free stamp duty and SRO 2023 calculators.`
+    : "Search lawyers and law firms by practice area, state, city, bank panel, and language. Free Malaysian stamp duty and SRO 2023 legal fee calculators.";
+const hreflangAlternates = buildBilingualHreflang("/", "/ms");
+---
+
+<BaseLayout
+  title={pageTitle}
+  description={pageDescription}
+  canonical="/"
+  hreflang={hreflangAlternates}
+>
+  <div class="flex flex-col">
+    <!-- Hero & Search -->
+    <section class="bg-gradient-hero border-b py-16 md:py-24">
+      <div class="container mx-auto px-4">
+        <div class="mx-auto max-w-4xl text-center">
+          <div class="mb-4 inline-flex items-center gap-2 rounded-full border bg-background px-3.5 py-1 text-xs font-medium text-muted-foreground">
+            <Icon name="ShieldCheck" class="size-3.5 text-primary" />
+            <span>Malaysian Bar Directory &amp; Free Legal Calculators</span>
+          </div>
+
+          <h1 class="text-display text-balance text-foreground">
+            Find a Lawyer or Law Firm in Malaysia
+          </h1>
+
+          <p class="text-hero-subtitle mx-auto mt-5 max-w-2xl">
+            {
+              lawyerCountFormatted && firmCountFormatted
+                ? `Search ${lawyerCountFormatted} Advocates & Solicitors across ${firmCountFormatted} law firms in all ${stats.stateCount || 16} Malaysian states and territories.`
+                : "Search lawyers and law firms across every state and territory in Malaysia."
+            }
+          </p>
+
+          <!-- Working Search Form -->
+          <form
+            action="/lawyers"
+            method="get"
+            role="search"
+            aria-label="Search Malaysian lawyers"
+            class="mx-auto mt-8 max-w-3xl rounded-xl border bg-card p-3 shadow-md"
+          >
+            <div class="grid gap-2.5 sm:grid-cols-[1fr_11rem_auto]">
+              <label class="sr-only" for="home-search-query">Search by lawyer name, firm, or keyword</label>
+              <div class="relative flex items-center">
+                <Icon name="Search" class="pointer-events-none absolute left-3 size-4 text-muted-foreground" />
+                <input
+                  id="home-search-query"
+                  name="query"
+                  type="search"
+                  placeholder="Lawyer name, law firm, or legal issue..."
+                  class={`${input} pl-9`}
+                />
+              </div>
+
+              <label class="sr-only" for="home-search-state">State</label>
+              <select id="home-search-state" name="state" class={select}>
+                <option value="">All States</option>
+                {MALAYSIAN_STATES.map((st) => <option value={st.name}>{st.name}</option>)}
+              </select>
+
+              <button type="submit" class={button({ size: "default", class: "h-10 px-6" })}>
+                Search Lawyers
+              </button>
+            </div>
+          </form>
+
+          <!-- Canonical Popular Practice Chips -->
+          <div class="mt-5 flex flex-wrap items-center justify-center gap-2 text-sm">
+            <span class="text-xs font-medium text-muted-foreground">Popular:</span>
+            {
+              popularPractices.map((item) => (
+                <a
+                  href={`/lawyers/practice-area/${item.slug}`}
+                  class="rounded-full border bg-background px-3 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                >
+                  {item.label}
+                </a>
+              ))
+            }
+          </div>
+
+          <!-- Quick Directory Links -->
+          <div class="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm text-muted-foreground">
+            <a href="/lawyers" class="inline-flex items-center gap-1 hover:text-primary">
+              <Icon name="Users" class="size-4" /> All Lawyers
+            </a>
+            <a href="/firms" class="inline-flex items-center gap-1 hover:text-primary">
+              <Icon name="Building2" class="size-4" /> All Law Firms
+            </a>
+            <a href="/lawyers/new" class="inline-flex items-center gap-1 hover:text-primary">
+              <Icon name="GraduationCap" class="size-4" /> Newly Admitted Lawyers
+            </a>
+            <a href="/ms" class="inline-flex items-center gap-1 hover:text-primary">
+              <Icon name="Globe" class="size-4" /> Bahasa Malaysia
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Directory Stats Strip -->
+    {
+      (stats.lawyerCount > 0 || stats.firmCount > 0) && (
+        <section aria-label="Directory coverage" class="border-b bg-muted/30 py-8">
+          <div class="container mx-auto px-4">
+            <dl class="grid grid-cols-2 gap-6 text-center md:grid-cols-4">
+              <div>
+                <dt class="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Registered Lawyers
+                </dt>
+                <dd class="nums-stat mt-1 text-2xl text-foreground md:text-3xl">
+                  {stats.lawyerCount.toLocaleString("en-MY")}
+                </dd>
+              </div>
+              <div>
+                <dt class="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Law Firms
+                </dt>
+                <dd class="nums-stat mt-1 text-2xl text-foreground md:text-3xl">
+                  {stats.firmCount.toLocaleString("en-MY")}
+                </dd>
+              </div>
+              <div>
+                <dt class="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  States &amp; Territories
+                </dt>
+                <dd class="nums-stat mt-1 text-2xl text-foreground md:text-3xl">
+                  {stats.stateCount || MALAYSIAN_STATES.length}
+                </dd>
+              </div>
+              <div>
+                <dt class="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Practice Areas
+                </dt>
+                <dd class="nums-stat mt-1 text-2xl text-foreground md:text-3xl">
+                  {stats.practiceAreaCount > 0 ? stats.practiceAreaCount : topPracticeHubs.length}
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+      )
+    }
+
+    <!-- Browse by State Hub Strip -->
+    <section class="py-14 md:py-16" aria-labelledby="states-heading">
+      <div class="container mx-auto px-4">
+        <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h2 id="states-heading" class="text-h2 text-foreground">Browse Lawyers by State</h2>
+            <p class="mt-1 text-sm text-muted-foreground">
+              Explore Advocates &amp; Solicitors, law firms, and local services across all 16 Malaysian states and federal territories.
+            </p>
+          </div>
+          <a href="/lawyers/location" class={button({ variant: "outline", size: "sm" })}>
+            All Locations
+            <Icon name="ArrowRight" class="size-4" />
+          </a>
+        </div>
+
+        <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+          {
+            MALAYSIAN_STATES.map((st) => {
+              const count = stateCountMap.get(st.name.toLowerCase());
+              return (
+                <li>
+                  <a
+                    href={`/lawyers/location/${st.slug}`}
+                    class={`${cardInteractive} flex items-center justify-between gap-2 px-4 py-3 text-sm`}
+                  >
+                    <span class="truncate font-medium text-foreground">{st.name}</span>
+                    {typeof count === "number" && count > 0 && (
+                      <span class="shrink-0 text-xs text-muted-foreground tabular-nums">
+                        {count.toLocaleString("en-MY")}
+                      </span>
+                    )}
+                  </a>
+                </li>
+              );
+            })
+          }
+        </ul>
+      </div>
+    </section>
+
+    <!-- Browse by Practice Area Hub Strip -->
+    <section class="border-t bg-muted/20 py-14 md:py-16" aria-labelledby="practices-heading">
+      <div class="container mx-auto px-4">
+        <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h2 id="practices-heading" class="text-h2 text-foreground">Browse by Practice Area</h2>
+            <p class="mt-1 text-sm text-muted-foreground">
+              Find lawyers by legal specialty across civil, family, property, corporate, employment, and criminal law.
+            </p>
+          </div>
+          <a href="/lawyers/practice-area" class={button({ variant: "outline", size: "sm" })}>
+            All Practice Areas
+            <Icon name="ArrowRight" class="size-4" />
+          </a>
+        </div>
+
+        <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {
+            (topPracticeHubs.length > 0
+              ? topPracticeHubs
+              : popularPractices.map((p) => ({ slug: p.slug, name: p.label, count: 0 }))
+            ).map((area) => (
+              <li>
+                <a
+                  href={`/lawyers/practice-area/${area.slug}`}
+                  class={`${cardInteractive} flex items-center justify-between gap-2 px-4 py-3.5 text-sm`}
+                >
+                  <span class="truncate font-medium text-foreground">{area.name}</span>
+                  {area.count > 0 && (
+                    <span class="shrink-0 text-xs text-muted-foreground tabular-nums">
+                      {area.count.toLocaleString("en-MY")}
+                    </span>
+                  )}
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+    </section>
+
+    <!-- Services & Credentials Hub Strip -->
+    <section class="border-t py-14 md:py-16" aria-labelledby="services-heading">
+      <div class="container mx-auto px-4">
+        <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h2 id="services-heading" class="text-h2 text-foreground">
+              Specialist Appointments &amp; Legal Services
+            </h2>
+            <p class="mt-1 text-sm text-muted-foreground">
+              Locate Commissioners for Oaths (Pesuruhjaya Sumpah), Notaries Public, Peguam Syarie, YBGK Legal Aid panels, and accredited mediators.
+            </p>
+          </div>
+          <a href="/lawyers/services" class={button({ variant: "outline", size: "sm" })}>
+            All Services
+            <Icon name="ArrowRight" class="size-4" />
+          </a>
+        </div>
+
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          {
+            CREDENTIAL_HUBS.map((hub) => (
+              <a
+                href={`/lawyers/services/${hub.slug}`}
+                class={`${cardInteractive} flex flex-col justify-between p-4`}
+              >
+                <div>
+                  <h3 class="text-sm font-semibold text-foreground">{hub.name}</h3>
+                  <p class="mt-0.5 text-xs font-medium text-primary">{hub.malayName}</p>
+                  <p class="mt-2 line-clamp-3 text-xs leading-relaxed text-muted-foreground">
+                    {hub.summary}
+                  </p>
+                </div>
+                <span class="mt-3 inline-flex items-center gap-1 text-xs font-medium text-primary">
+                  Browse directory <Icon name="ChevronRight" class="size-3.5" />
+                </span>
+              </a>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+
+    <!-- Free Legal Calculators & Bank Panel Law Firms -->
+    <section class="border-t bg-muted/20 py-14 md:py-16" aria-labelledby="tools-heading">
+      <div class="container mx-auto px-4 space-y-12">
+        <div>
+          <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <h2 id="tools-heading" class="text-h2 text-foreground">Free Malaysian Legal Calculators</h2>
+              <p class="mt-1 text-sm text-muted-foreground">
+                Estimate MOT stamp duty, SRO 2023 conveyancing fees, tenancy agreement duty, and statutory entitlements.
+              </p>
+            </div>
+            <a href="/tools" class={button({ variant: "outline", size: "sm" })}>
+              All Calculators
+              <Icon name="ArrowRight" class="size-4" />
+            </a>
+          </div>
+
+          <div class="grid gap-4 md:grid-cols-3">
+            {
+              TOOLS.map((tool) => (
+                <a href={tool.path} class={`${cardInteractive} flex flex-col justify-between p-5`}>
+                  <div>
+                    <div class="mb-3 inline-flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                      <Icon name="Calculator" class="size-5" />
+                    </div>
+                    <h3 class="text-base font-semibold text-foreground">{tool.name}</h3>
+                    <p class="mt-2 text-sm text-muted-foreground">{tool.summary}</p>
+                  </div>
+                  <span class="mt-4 inline-flex items-center gap-1 text-sm font-medium text-primary">
+                    Open calculator <Icon name="ArrowRight" class="size-4" />
+                  </span>
+                </a>
+              ))
+            }
+          </div>
+        </div>
+
+        <!-- Bank Panel Law Firms Strip -->
+        <div class={`${card} p-6`}>
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h3 class="text-lg font-semibold text-foreground">Bank Panel Law Firms in Malaysia</h3>
+              <p class="mt-1 text-sm text-muted-foreground">
+                Find conveyancing firms listed on major Malaysian bank and LPPSA housing loan panels.
+              </p>
+            </div>
+            <a href="/firms/bank-panel" class={button({ variant: "outline", size: "sm" })}>
+              All Bank Panels
+            </a>
+          </div>
+
+          <ul class="mt-4 flex flex-wrap gap-2">
+            {
+              featuredBankPanels.map((bank) => (
+                <li>
+                  <a
+                    href={`/firms/bank-panel/${bank.slug}`}
+                    class="inline-flex items-center rounded-md border bg-background px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                  >
+                    {bank.name} Panel Firms
+                  </a>
+                </li>
+              ))
+            }
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Featured Lawyers -->
+    {
+      featuredLawyers.length > 0 && (
+        <section class="border-t py-14 md:py-16" aria-labelledby="featured-heading">
+          <div class="container mx-auto px-4">
+            <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <h2 id="featured-heading" class="text-h2 text-foreground">Featured Lawyers</h2>
+                <p class="mt-1 text-sm text-muted-foreground">
+                  Advocates &amp; Solicitors listed in the LawKita Malaysian Bar directory.
+                </p>
+              </div>
+              <div class="flex items-center gap-2">
+                <a href="/lawyers/new" class={button({ variant: "ghost", size: "sm" })}>
+                  Newly Admitted
+                  {stats.newlyAdmittedCount > 0 && (
+                    <span class={badge("secondary")}>{stats.newlyAdmittedCount.toLocaleString("en-MY")}</span>
+                  )}
+                </a>
+                <a href="/lawyers" class={button({ variant: "outline", size: "sm" })}>
+                  Browse All
+                  <Icon name="ArrowRight" class="size-4" />
+                </a>
+              </div>
+            </div>
+
+            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {featuredLawyers.map((lawyer) => <LawyerCard lawyer={lawyer} />)}
+            </div>
+          </div>
+        </section>
+      )
+    }
+
+    <!-- Guides, Statutes, Famous Cases & Bar Report -->
+    <section class="border-t bg-muted/20 py-14 md:py-16" aria-labelledby="resources-heading">
+      <div class="container mx-auto px-4">
+        <div class="mb-6">
+          <h2 id="resources-heading" class="text-h2 text-foreground">
+            Malaysian Legal Guides, Statutes &amp; Research
+          </h2>
+          <p class="mt-1 text-sm text-muted-foreground">
+            Neutral, cited reference materials to help you understand Malaysian legal procedures and institutions.
+          </p>
+        </div>
+
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {
+            featuredResources.map((res) => (
+              <a href={res.href} class={`${cardInteractive} flex flex-col justify-between p-5`}>
+                <div>
+                  <div class="mb-3 inline-flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                    <Icon name={res.icon} class="size-5" />
+                  </div>
+                  <h3 class="text-base font-semibold text-foreground">{res.title}</h3>
+                  <p class="mt-2 text-sm text-muted-foreground">{res.description}</p>
+                </div>
+                <span class="mt-4 inline-flex items-center gap-1 text-sm font-medium text-primary">
+                  Explore <Icon name="ArrowRight" class="size-4" />
+                </span>
+              </a>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+
+    <!-- For Lawyers CTA -->
+    <section class="bg-gradient-primary py-16 text-white">
+      <div class="container mx-auto px-4 text-center">
+        <div class="mx-auto max-w-2xl">
+          <h2 class="font-heading text-3xl tracking-tight text-balance md:text-4xl">
+            Are You a Malaysian Advocate &amp; Solicitor?
+          </h2>
+          <p class="mt-4 text-base text-white/85 md:text-lg">
+            Claim your LawKita profile to verify your Malaysian Bar membership, keep your practice details accurate, and receive direct client enquiries.
+          </p>
+          <div class="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+            <a
+              href="/claim"
+              class={button({
+                size: "lg",
+                class: "bg-white text-primary hover:bg-white/90",
+              })}
+            >
+              Claim Your Profile
+              <Icon name="ArrowRight" class="size-4" />
+            </a>
+            <a
+              href="/pricing"
+              class={button({
+                variant: "outline",
+                size: "lg",
+                class: "border-white/30 bg-transparent text-white hover:bg-white/10 hover:text-white",
+              })}
+            >
+              View Plans
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</BaseLayout>

@@ -1,0 +1,251 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Icon from "@/components/Icon.astro";
+import { searchFirms } from "@/lib/db/queries/firms";
+import {
+  MS_PRACTICE_AREAS,
+  MS_STATES,
+  MS_UI,
+  buildHreflangAlternates,
+  buildMsCollectionSchema,
+  fitMsDescription,
+  fitMsTitle,
+  formatMsNumber,
+  getMsPracticeAreaByEnSlug,
+  getMsPracticeAreaByMsSlug,
+  getMsStateBySlug,
+} from "@/lib/i18n/ms";
+import {
+  hasActiveFilters,
+  parseFirmSearch,
+  resolvePaginationState,
+} from "@/lib/search/search-params";
+import { button, card, input, select } from "@/lib/ui";
+import { formatFirmName } from "@/lib/utils/name-format";
+import MsBreadcrumbs from "../_components/MsBreadcrumbs.astro";
+import MsFirmCard from "../_components/MsFirmCard.astro";
+import MsHead from "../_components/MsHead.astro";
+import MsLocaleNav from "../_components/MsLocaleNav.astro";
+import MsPagination from "../_components/MsPagination.astro";
+
+const BASE_PATH = "/ms/firma";
+const EN_BASE_PATH = "/firms";
+const LIMIT = 20;
+
+const params = Astro.url.searchParams;
+const parsed = parseFirmSearch(params);
+
+const matchedState = parsed.state
+  ? getMsStateBySlug(parsed.state.toLowerCase()) ??
+    MS_STATES.find((s) => s.dbName.toLowerCase() === parsed.state!.toLowerCase())
+  : undefined;
+
+const matchedArea = parsed.practiceArea
+  ? getMsPracticeAreaByMsSlug(parsed.practiceArea) ?? getMsPracticeAreaByEnSlug(parsed.practiceArea)
+  : undefined;
+
+const rawPage = params.get("page");
+const prePage = resolvePaginationState(BASE_PATH, rawPage, 500);
+
+let result = {
+  firms: [] as Awaited<ReturnType<typeof searchFirms>>["firms"],
+  total: 0,
+  page: prePage.page,
+  totalPages: 0,
+};
+let queryFailed = false;
+
+try {
+  result = await searchFirms({
+    query: parsed.query || undefined,
+    state: matchedState?.dbName ?? (parsed.state || undefined),
+    city: parsed.city || undefined,
+    practiceArea: matchedArea?.enSlug ?? (parsed.practiceArea || undefined),
+    sort: parsed.sort,
+    page: prePage.page,
+    limit: LIMIT,
+  });
+} catch {
+  queryFailed = true;
+}
+
+const pagination = resolvePaginationState(BASE_PATH, rawPage, result.totalPages);
+const isFiltered =
+  hasActiveFilters(params, ["query", "state", "city", "practiceArea"]) ||
+  (params.get("sort") !== null && params.get("sort") !== "" && params.get("sort") !== "lawyers");
+
+const noindex = queryFailed || isFiltered || pagination.isOutOfRange || result.total === 0;
+const canonicalPath = isFiltered ? BASE_PATH : pagination.canonicalPath;
+const enCanonicalPath =
+  !isFiltered && !pagination.isOutOfRange && pagination.page > 1
+    ? `${EN_BASE_PATH}?page=${pagination.page}`
+    : EN_BASE_PATH;
+
+const title = fitMsTitle([
+  !isFiltered && pagination.page > 1
+    ? `Direktori Firma Guaman Malaysia - Hal ${pagination.page}`
+    : result.total > 0 && !isFiltered
+      ? `Direktori ${formatMsNumber(result.total)} Firma Guaman Malaysia`
+      : "Direktori Firma Guaman Malaysia",
+  "Direktori Firma Guaman Malaysia",
+]);
+
+const description = fitMsDescription(
+  result.total > 0 && !isFiltered
+    ? `Semak ${formatMsNumber(result.total)} firma guaman berdaftar di Malaysia lengkap dengan lokasi pejabat, bilangan peguam dan bidang amalan.`
+    : "Layari senarai firma guaman berdaftar di seluruh Malaysia mengikut negeri, bandar dan bidang undang-undang di LawKita."
+);
+
+const collectionSchema = buildMsCollectionSchema({
+  name: "Direktori Firma Guaman Malaysia",
+  description,
+  path: canonicalPath,
+  total: result.total,
+  startPosition: (pagination.page - 1) * LIMIT + 1,
+  items: result.firms.map((firm) => ({
+    name: formatFirmName(firm.name),
+    path: `/firms/${firm.slug}`,
+  })),
+});
+const hreflangAlternates =
+  !isFiltered && !pagination.isOutOfRange
+    ? buildHreflangAlternates(enCanonicalPath, canonicalPath)
+    : undefined;
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  canonical={canonicalPath}
+  noindex={noindex}
+  lang="ms-MY"
+  hreflang={hreflangAlternates}
+>
+  <Fragment slot="head">
+    <MsHead jsonLd={collectionSchema} />
+  </Fragment>
+
+  <MsLocaleNav currentPath={BASE_PATH} enPath={EN_BASE_PATH} />
+
+  <div class="container mx-auto max-w-6xl px-4 py-8">
+    <MsBreadcrumbs items={[{ label: "Firma Guaman", href: BASE_PATH }]} />
+
+    <header class="max-w-3xl">
+      <h1 class="text-3xl font-bold tracking-tight sm:text-4xl">Direktori Firma Guaman Malaysia</h1>
+      <p class="mt-3 text-base leading-relaxed text-muted-foreground">
+        Bandingkan firma guaman berdaftar di seluruh 16 negeri Malaysia mengikut bilangan peguam, alamat pejabat,
+        bidang kepakaran, dan purata tempoh pengalaman di Majlis Peguam.
+      </p>
+    </header>
+
+    <form action={BASE_PATH} method="get" class={`${card} mt-6 grid gap-3 p-4 md:grid-cols-12`}>
+      <div class="md:col-span-4">
+        <label for="ms-firm-q" class="sr-only">Nama firma atau alamat</label>
+        <input
+          id="ms-firm-q"
+          type="search"
+          name="query"
+          value={parsed.query}
+          placeholder={MS_UI.searchPlaceholderFirms}
+          class={input}
+        />
+      </div>
+
+      <div class="md:col-span-3">
+        <label for="ms-firm-state" class="sr-only">Negeri</label>
+        <select id="ms-firm-state" name="state" class={select}>
+          <option value="">{MS_UI.allStates}</option>
+          {
+            MS_STATES.map((st) => (
+              <option value={st.slug} selected={matchedState?.slug === st.slug}>
+                {st.msName}
+              </option>
+            ))
+          }
+        </select>
+      </div>
+
+      <div class="md:col-span-3">
+        <label for="ms-firm-area" class="sr-only">Bidang Undang-Undang</label>
+        <select id="ms-firm-area" name="practiceArea" class={select}>
+          <option value="">{MS_UI.allPracticeAreas}</option>
+          {
+            MS_PRACTICE_AREAS.map((area) => (
+              <option value={area.msSlug} selected={matchedArea?.msSlug === area.msSlug}>
+                {area.msName}
+              </option>
+            ))
+          }
+        </select>
+      </div>
+
+      <div class="flex gap-2 md:col-span-2">
+        <button type="submit" class={button({ class: "flex-1" })}>
+          <Icon name="Search" class="size-4" />
+          {MS_UI.searchButton}
+        </button>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3 pt-1 md:col-span-12">
+        <div class="flex items-center gap-2">
+          <label for="ms-firm-sort" class="text-xs font-medium text-muted-foreground">Susunan:</label>
+          <select id="ms-firm-sort" name="sort" class={`${select} h-8 w-auto text-xs`}>
+            {
+              MS_UI.firmSortOptions.map((opt) => (
+                <option value={opt.value} selected={parsed.sort === opt.value}>
+                  {opt.label}
+                </option>
+              ))
+            }
+          </select>
+        </div>
+
+        {
+          isFiltered && (
+            <a href={BASE_PATH} class="text-xs font-medium text-primary hover:underline">
+              {MS_UI.resetFilters}
+            </a>
+          )
+        }
+      </div>
+    </form>
+
+    <div class="mt-6 flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+      <p>
+        {
+          result.total > 0
+            ? `Memaparkan ${formatMsNumber(result.firms.length)} daripada ${formatMsNumber(result.total)} firma guaman.`
+            : "Tiada firma guaman sepadan ditemui."
+        }
+      </p>
+      <a href="/ms/peguam" class="text-xs font-medium text-primary hover:underline">
+        Cari mengikut nama peguam &rarr;
+      </a>
+    </div>
+
+    {
+      result.firms.length > 0 ? (
+        <div class="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {result.firms.map((firm) => <MsFirmCard firm={firm} />)}
+        </div>
+      ) : (
+        <div class={`${card} mt-6 p-10 text-center`}>
+          <h2 class="text-lg font-semibold">{MS_UI.noResultsTitle}</h2>
+          <p class="mx-auto mt-2 max-w-md text-sm text-muted-foreground">{MS_UI.noResultsBody}</p>
+          <a href={BASE_PATH} class={button({ variant: "outline", class: "mt-4" })}>
+            {MS_UI.resetFilters}
+          </a>
+        </div>
+      )
+    }
+
+    <MsPagination
+      basePath={BASE_PATH}
+      page={pagination.page}
+      totalPages={result.totalPages}
+      searchParams={params}
+    />
+
+    <p class="mt-10 text-xs leading-relaxed text-muted-foreground">{MS_UI.neutralDisclaimer}</p>
+  </div>
+</BaseLayout>

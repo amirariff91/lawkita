@@ -1,0 +1,321 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Icon from "@/components/Icon.astro";
+import {
+  MS_STATES,
+  MS_UI,
+  buildHreflangAlternates,
+  buildMsCalculatorSchema,
+  formatMsIsoDate,
+  getMsCalculatorByMsSlug,
+} from "@/lib/i18n/ms";
+import {
+  msEstateScenario,
+  msEstateShareText,
+  msLegalBasis,
+  msSourceLabel,
+  msStatutoryClause,
+} from "@/lib/i18n/ms-tools";
+import { ESTATE_METADATA, calculateEstateDistribution } from "@/lib/tools/estate-distribution";
+import { formatRM } from "@/lib/tools/format";
+import { VERIFIED_ON } from "@/lib/tools/rates";
+import { badge, card, input, label, select } from "@/lib/ui";
+import MsBreadcrumbs from "../_components/MsBreadcrumbs.astro";
+import MsFaqSection from "../_components/MsFaqSection.astro";
+import MsHead from "../_components/MsHead.astro";
+import MsLocaleNav from "../_components/MsLocaleNav.astro";
+
+const calc = getMsCalculatorByMsSlug("pembahagian-pusaka")!;
+const initial = calculateEstateDistribution({
+  netEstateValue: 800_000,
+  hasSpouse: true,
+  childrenCount: 2,
+  parentsCount: 2,
+});
+const initialShares = initial.shares.map((share) => ({ share, text: msEstateShareText(share) }));
+---
+
+<BaseLayout
+  title={calc.metaTitle}
+  description={calc.description}
+  canonical={calc.msPath}
+  lang="ms-MY"
+  hreflang={buildHreflangAlternates(calc.enPath, calc.msPath)}
+>
+  <Fragment slot="head">
+    <MsHead jsonLd={buildMsCalculatorSchema(calc)} />
+  </Fragment>
+
+  <MsLocaleNav currentPath={calc.msPath} enPath={calc.enPath} />
+
+  <div class="container mx-auto max-w-5xl px-4 py-8">
+    <MsBreadcrumbs
+      items={[
+        { label: "Kalkulator", href: "/ms/kalkulator" },
+        { label: "Kalkulator Akta Pembahagian 1958", href: calc.msPath },
+      ]}
+    />
+
+    <header class="max-w-3xl">
+      <span class={badge("secondary")}>
+        Wasiat &amp; Harta Pusaka · Kadar terakhir disahkan: {formatMsIsoDate(VERIFIED_ON)}
+      </span>
+      <h1 class="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">{calc.name}</h1>
+      <p class="mt-3 rounded-xl border bg-muted/40 p-4 text-sm leading-relaxed text-foreground">
+        {calc.directAnswer}
+      </p>
+    </header>
+
+    <section
+      class="mt-8 grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      aria-label="Kalkulator Pembahagian Harta Pusaka"
+      data-widget="ms-estate-distribution"
+    >
+      <div class={`${card} p-5`}>
+        <h2 class="mb-4 text-lg font-semibold">Waris yang masih hidup &amp; harta pusaka bersih</h2>
+        <form class="space-y-4" aria-label="Input kalkulator Akta Pembahagian 1958">
+          <div class="space-y-1.5">
+            <label for="ms-ed-value" class={label}>Nilai harta pusaka bersih (RM)</label>
+            <input id="ms-ed-value" type="text" inputmode="decimal" value="800,000" class={`${input} tabular-nums`} />
+            <p class="text-xs text-muted-foreground">
+              Jumlah aset ditolak hutang, kos pengebumian, cukai dan perbelanjaan Surat Kuasa Mentadbir.
+            </p>
+          </div>
+
+          <div class="space-y-1.5">
+            <label for="ms-ed-spouse" class={label}>Pasangan sah yang masih hidup?</label>
+            <select id="ms-ed-spouse" class={select}>
+              <option value="yes" selected>Ya, pasangan masih hidup</option>
+              <option value="no">Tiada pasangan yang masih hidup</option>
+            </select>
+          </div>
+
+          <div class="grid gap-3 sm:grid-cols-2">
+            <div class="space-y-1.5">
+              <label for="ms-ed-children" class={label}>Anak (zuriat) yang masih hidup</label>
+              <input id="ms-ed-children" type="number" min="0" max="50" step="1" value="2" class={`${input} tabular-nums`} />
+            </div>
+            <div class="space-y-1.5">
+              <label for="ms-ed-parents" class={label}>Ibu bapa yang masih hidup</label>
+              <select id="ms-ed-parents" class={select}>
+                <option value="0">Tiada (0)</option>
+                <option value="1">Seorang ibu atau bapa masih hidup (1)</option>
+                <option value="2" selected>Kedua-dua ibu bapa masih hidup (2)</option>
+              </select>
+            </div>
+          </div>
+
+          <p class="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+            <strong>Notis skop:</strong> Akta Pembahagian 1958 hanya terpakai kepada orang <strong>bukan Islam</strong>{" "}
+            yang berdomisil di Semenanjung Malaysia dan Sarawak. Harta pusaka orang Islam tertakluk kepada hukum Faraid;
+            Sabah menggunakan Ordinan Pewarisan Tak Berwasiat 1960.
+          </p>
+        </form>
+      </div>
+
+      <div class={`${card} space-y-4 p-5`} aria-live="polite">
+        <div class="border-b pb-3">
+          <p class="text-xs uppercase tracking-wide text-muted-foreground" data-field="clause">
+            {msStatutoryClause(initial.statutoryClause)}
+          </p>
+          <p class="mt-1 text-lg font-semibold text-foreground" data-field="scenario">
+            {msEstateScenario(initial.statutoryClause, initial.scenarioLabel)}
+          </p>
+        </div>
+
+        <div class="overflow-x-auto rounded-md border">
+          <table class="w-full text-xs">
+            <thead class="bg-muted/50">
+              <tr class="text-left">
+                <th class="px-3 py-2 font-medium">Kumpulan benefisiari</th>
+                <th class="px-3 py-2 font-medium">Bahagian berkanun</th>
+                <th class="px-3 py-2 text-right font-medium">Jumlah kumpulan</th>
+                <th class="px-3 py-2 text-right font-medium">Setiap orang</th>
+              </tr>
+            </thead>
+            <tbody data-field="rows">
+              {
+                initialShares.map(({ share, text }) => (
+                  <tr class="border-t">
+                    <td class="px-3 py-2">
+                      <div class="font-medium text-foreground">{text.label}</div>
+                      {text.note && <div class="text-muted-foreground">{text.note}</div>}
+                    </td>
+                    <td class="px-3 py-2 tabular-nums">
+                      {share.fractionLabel} ({share.percent}%)
+                    </td>
+                    <td class="px-3 py-2 text-right font-semibold tabular-nums">{formatRM(share.groupAmount)}</td>
+                    <td class="px-3 py-2 text-right tabular-nums">
+                      {share.perPersonAmount !== null ? formatRM(share.perPersonAmount) : "—"}
+                    </td>
+                  </tr>
+                ))
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class={`${card} mt-10 bg-muted/30 p-6`}>
+      <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h2 class="text-base font-semibold">Perlukan bantuan memohon Surat Kuasa Mentadbir atau menyediakan wasiat?</h2>
+          <p class="mt-1 text-sm text-muted-foreground">
+            Hubungi peguam wasiat, probet dan pentadbiran harta pusaka yang berdaftar dengan Majlis Peguam Malaysia untuk
+            melindungi keluarga anda atau mengendalikan pemfailan di Mahkamah Tinggi dan permohonan harta pusaka kecil.
+          </p>
+        </div>
+        <a
+          href="/ms/peguam/bidang/wills-estate"
+          class="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+        >
+          Cari Peguam Wasiat &amp; Harta Pusaka
+          <Icon name="ArrowRight" class="size-4" />
+        </a>
+      </div>
+      <div class="mt-4 flex flex-wrap gap-2 border-t pt-4">
+        {
+          MS_STATES.slice(0, 6).map((st) => (
+            <a
+              href={`/ms/peguam/lokasi/${st.slug}`}
+              class="rounded-md border bg-background px-3 py-1.5 text-xs font-medium hover:border-primary hover:text-primary"
+            >
+              Peguam di {st.msName}
+            </a>
+          ))
+        }
+      </div>
+    </section>
+
+    <section class="mt-10 space-y-4" aria-labelledby="ms-ed-how-heading">
+      <h2 id="ms-ed-how-heading" class="text-2xl font-bold tracking-tight">Cara Angka Ini Dikira</h2>
+      <div class="overflow-x-auto rounded-md border">
+        <table class="w-full text-sm">
+          <thead class="bg-muted/50">
+            <tr class="text-left">
+              <th class="px-3 py-2 font-medium">Waris yang masih hidup (Seksyen 6(1))</th>
+              <th class="px-3 py-2 font-medium">Pasangan</th>
+              <th class="px-3 py-2 font-medium">Zuriat (anak)</th>
+              <th class="px-3 py-2 font-medium">Ibu bapa</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="border-t"><td class="px-3 py-2">Pasangan sahaja: s.6(1)(a)</td><td class="px-3 py-2">1/1 (100%)</td><td class="px-3 py-2">—</td><td class="px-3 py-2">—</td></tr>
+            <tr class="border-t"><td class="px-3 py-2">Pasangan + Ibu bapa: s.6(1)(b)</td><td class="px-3 py-2">1/2 (50%)</td><td class="px-3 py-2">—</td><td class="px-3 py-2">1/2 (50%)</td></tr>
+            <tr class="border-t"><td class="px-3 py-2">Zuriat sahaja: s.6(1)(c)</td><td class="px-3 py-2">—</td><td class="px-3 py-2">1/1 (100%)</td><td class="px-3 py-2">—</td></tr>
+            <tr class="border-t"><td class="px-3 py-2">Ibu bapa sahaja: s.6(1)(d)</td><td class="px-3 py-2">—</td><td class="px-3 py-2">—</td><td class="px-3 py-2">1/1 (100%)</td></tr>
+            <tr class="border-t"><td class="px-3 py-2">Pasangan + Zuriat: s.6(1)(e)</td><td class="px-3 py-2">1/3 (33.3%)</td><td class="px-3 py-2">2/3 (66.7%)</td><td class="px-3 py-2">—</td></tr>
+            <tr class="border-t"><td class="px-3 py-2">Zuriat + Ibu bapa: s.6(1)(f)</td><td class="px-3 py-2">—</td><td class="px-3 py-2">2/3 (66.7%)</td><td class="px-3 py-2">1/3 (33.3%)</td></tr>
+            <tr class="border-t"><td class="px-3 py-2">Pasangan + Zuriat + Ibu bapa: s.6(1)(g)</td><td class="px-3 py-2">1/4 (25%)</td><td class="px-3 py-2">1/2 (50%)</td><td class="px-3 py-2">1/4 (25%)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="text-xs text-muted-foreground">
+        Asas berkanun: {msLegalBasis(ESTATE_METADATA.legalBasis)}. Terakhir disahkan pada{" "}
+        {formatMsIsoDate(ESTATE_METADATA.verifiedOn)} berdasarkan{" "}
+        {
+          ESTATE_METADATA.sources.map((src, i) => (
+            <>
+              {i > 0 && " dan "}
+              <a href={src.url} target="_blank" rel="noopener noreferrer" class="underline underline-offset-2">
+                {msSourceLabel(src.label)}
+              </a>
+            </>
+          ))
+        }
+        .
+      </p>
+    </section>
+
+    <MsFaqSection title="Soalan Lazim Pembahagian Harta Pusaka" faqs={calc.faqs} emitSchema={false} />
+
+    <aside class="mt-8 rounded-lg border bg-muted/40 p-4 text-xs leading-relaxed text-muted-foreground">
+      <strong>{MS_UI.calculatorGeneralNoticeLead}</strong> {MS_UI.calculatorGeneralNotice}
+    </aside>
+  </div>
+</BaseLayout>
+
+<script>
+  import { msEstateScenario, msEstateShareText, msStatutoryClause } from "@/lib/i18n/ms-tools";
+  import { calculateEstateDistribution } from "@/lib/tools/estate-distribution";
+  import { formatRM, parseAmountInput } from "@/lib/tools/format";
+
+  document.querySelectorAll<HTMLElement>('[data-widget="ms-estate-distribution"]').forEach((root) => {
+    const valueInput = root.querySelector<HTMLInputElement>("#ms-ed-value");
+    const spouseSelect = root.querySelector<HTMLSelectElement>("#ms-ed-spouse");
+    const childrenInput = root.querySelector<HTMLInputElement>("#ms-ed-children");
+    const parentsSelect = root.querySelector<HTMLSelectElement>("#ms-ed-parents");
+    const clauseEl = root.querySelector<HTMLElement>('[data-field="clause"]');
+    const scenarioEl = root.querySelector<HTMLElement>('[data-field="scenario"]');
+    const rowsEl = root.querySelector<HTMLTableSectionElement>('[data-field="rows"]');
+    const form = root.querySelector<HTMLFormElement>("form");
+
+    if (!valueInput || !spouseSelect || !childrenInput || !parentsSelect || !clauseEl || !scenarioEl || !rowsEl) return;
+    form?.addEventListener("submit", (e) => e.preventDefault());
+
+    const update = () => {
+      const netEstateValue = parseAmountInput(valueInput.value);
+      const hasSpouse = spouseSelect.value === "yes";
+      const childrenCount = Math.max(0, Math.min(50, Math.floor(Number(childrenInput.value) || 0)));
+      const parentsRaw = Number(parentsSelect.value);
+      const parentsCount = (parentsRaw === 1 || parentsRaw === 2 ? parentsRaw : 0) as 0 | 1 | 2;
+
+      rowsEl.innerHTML = "";
+      if (netEstateValue === null) {
+        clauseEl.textContent = "Akta Pembahagian 1958, s.6(1)";
+        scenarioEl.textContent = "Masukkan nilai harta pusaka bersih yang sah dalam RM untuk melihat pembahagian berkanun.";
+        return;
+      }
+
+      const res = calculateEstateDistribution({
+        netEstateValue,
+        hasSpouse,
+        childrenCount,
+        parentsCount,
+      });
+
+      clauseEl.textContent = msStatutoryClause(res.statutoryClause);
+      scenarioEl.textContent = msEstateScenario(res.statutoryClause, res.scenarioLabel);
+
+      for (const share of res.shares) {
+        const text = msEstateShareText(share);
+        const tr = document.createElement("tr");
+        tr.className = "border-t";
+
+        const td1 = document.createElement("td");
+        td1.className = "px-3 py-2";
+        const titleDiv = document.createElement("div");
+        titleDiv.className = "font-medium text-foreground";
+        titleDiv.textContent = text.label;
+        td1.appendChild(titleDiv);
+        if (text.note) {
+          const noteDiv = document.createElement("div");
+          noteDiv.className = "text-muted-foreground";
+          noteDiv.textContent = text.note;
+          td1.appendChild(noteDiv);
+        }
+
+        const td2 = document.createElement("td");
+        td2.className = "px-3 py-2 tabular-nums";
+        td2.textContent = `${share.fractionLabel} (${share.percent}%)`;
+
+        const td3 = document.createElement("td");
+        td3.className = "px-3 py-2 text-right tabular-nums font-semibold";
+        td3.textContent = formatRM(share.groupAmount);
+
+        const td4 = document.createElement("td");
+        td4.className = "px-3 py-2 text-right tabular-nums";
+        td4.textContent = share.perPersonAmount !== null ? formatRM(share.perPersonAmount) : "—";
+
+        tr.append(td1, td2, td3, td4);
+        rowsEl.appendChild(tr);
+      }
+    };
+
+    valueInput.addEventListener("input", update);
+    spouseSelect.addEventListener("change", update);
+    childrenInput.addEventListener("input", update);
+    parentsSelect.addEventListener("change", update);
+  });
+</script>

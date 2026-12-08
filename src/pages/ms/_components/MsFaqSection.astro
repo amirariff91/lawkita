@@ -1,0 +1,38 @@
+---
+import Icon from "@/components/Icon.astro";
+import JsonLd from "@/components/JsonLd.astro";
+import { buildMsFaqSchema, type MsFaqItem } from "@/lib/i18n/ms";
+
+interface Props {
+  title?: string;
+  faqs: readonly MsFaqItem[];
+  emitSchema?: boolean;
+}
+
+const { title = "Soalan Lazim (FAQ)", faqs, emitSchema = true } = Astro.props;
+---
+
+{
+  faqs.length > 0 && (
+    <section class="mt-12 border-t pt-8" aria-labelledby="ms-faq-heading">
+      {emitSchema && <JsonLd data={buildMsFaqSchema(faqs)} />}
+      <h2 id="ms-faq-heading" class="text-2xl font-bold tracking-tight">
+        {title}
+      </h2>
+      <div class="mt-4 divide-y rounded-xl border bg-card">
+        {faqs.map((faq, idx) => (
+          <details class="group p-5" open={idx === 0}>
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold text-foreground [&::-webkit-details-marker]:hidden">
+              <span>{faq.question}</span>
+              <Icon
+                name="ChevronDown"
+                class="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+              />
+            </summary>
+            <p class="mt-3 text-sm leading-relaxed text-muted-foreground">{faq.answer}</p>
+          </details>
+        ))}
+      </div>
+    </section>
+  )
+}

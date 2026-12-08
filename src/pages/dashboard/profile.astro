@@ -1,0 +1,599 @@
+---
+import DashboardLayout from "@/layouts/DashboardLayout.astro";
+import { authLinkWithCallback } from "@/lib/auth-helpers";
+import Icon from "@/components/Icon.astro";
+import { MALAYSIAN_STATES } from "@/lib/constants/locations";
+import { PROFILE_FIELD_LIMITS } from "@/lib/dashboard/profile-validation";
+import { getOwnedDashboardLawyer, getUserFacingPracticeAreas } from "@/lib/dashboard/queries";
+import { LANGUAGE_DEFINITIONS, resolveLanguage } from "@/lib/db/queries/hubs";
+import { badge, button, card, input, label, select, textarea } from "@/lib/ui";
+import { formatMalaysiaDate } from "@/lib/utils/date";
+import { formatPersonName } from "@/lib/utils/name-format";
+
+const user = Astro.locals.user;
+if (!user) {
+  return Astro.redirect(authLinkWithCallback("/auth/signin", Astro.url.pathname), 302);
+}
+
+const lawyer = await getOwnedDashboardLawyer(user.id);
+const allPracticeAreas = lawyer ? await getUserFacingPracticeAreas() : [];
+const selectedPracticeAreaIds = new Set(lawyer?.practiceAreaIds ?? []);
+
+const canonicalLanguageNames = new Set(LANGUAGE_DEFINITIONS.map((l) => l.name));
+const currentLanguages = new Set<string>();
+const unrecognisedLanguages: string[] = [];
+for (const raw of lawyer?.languages ?? []) {
+  if (!raw?.trim()) continue;
+  const resolved = resolveLanguage(raw).name;
+  if (canonicalLanguageNames.has(resolved)) currentLanguages.add(resolved);
+  else unrecognisedLanguages.push(raw.trim());
+}
+
+const stateNames = MALAYSIAN_STATES.map((s) => s.name);
+const legacyState = lawyer?.state && !stateNames.includes(lawyer.state) ? lawyer.state : null;
+
+const BAR_STATUS_LABELS: Record<string, string> = {
+  active: "Active",
+  inactive: "Inactive",
+  suspended: "Suspended",
+  deceased: "Deceased",
+  struck_off: "Struck off",
+};
+
+/** Bar-verified names are locked to the Bar record (the API rejects renames with 400). */
+const nameLocked = lawyer?.isVerified === true;
+const maxPracticeAreas = PROFILE_FIELD_LIMITS.practiceAreaIds;
+const sectionClass = `${card} scroll-mt-24 p-6`;
+const fieldHint = "mt-1.5 text-xs text-muted-foreground";
+---
+
+<DashboardLayout title="Edit Profile" activeNav="profile" lawyer={lawyer}>
+  {
+    lawyer && (
+      <div class="space-y-6">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 class="font-heading text-3xl font-semibold tracking-tight">Edit profile</h1>
+            <p class="mt-1 text-sm text-muted-foreground">
+              Changes appear on your public LawKita profile after saving.
+            </p>
+          </div>
+          <span data-dirty-badge hidden class={badge("outline", "border-amber-300 bg-amber-50 text-amber-900")}>
+            <Icon name="Pencil" class="size-3.5" />
+            Unsaved changes
+          </span>
+        </div>
+
+        <form data-profile-form data-lawyer-id={lawyer.id} class="space-y-6" novalidate>
+          <section id="basic-info" class={sectionClass} aria-labelledby="basic-info-heading">
+            <h2 id="basic-info-heading" class="font-heading text-xl font-semibold">Basic &amp; contact information</h2>
+            <div class="mt-5 grid gap-5 sm:grid-cols-2">
+              <div class="sm:col-span-2">
+                <label for="name" class={label}>
+                  Full name{" "}
+                  {nameLocked ? (
+                    <span class="ml-1 inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                      <Icon name="Lock" class="size-3.5" />
+                      Locked to Bar record
+                    </span>
+                  ) : (
+                    <span class="text-destructive" aria-hidden="true">*</span>
+                  )}
+                </label>
+                <input
+                  id="name"
+                  name="name"
+                  type="text"
+                  required={!nameLocked}
+                  aria-required={nameLocked ? undefined : "true"}
+                  readonly={nameLocked}
+                  aria-readonly={nameLocked ? "true" : undefined}
+                  aria-describedby={nameLocked ? "name-locked-note" : undefined}
+                  data-locked={nameLocked ? "true" : undefined}
+                  maxlength={PROFILE_FIELD_LIMITS.name}
+                  autocomplete="name"
+                  value={lawyer.name}
+                  class={`${input} mt-2${nameLocked ? " cursor-not-allowed bg-muted text-muted-foreground" : ""}`}
+                />
+                {nameLocked && (
+                  <p id="name-locked-note" class={fieldHint}>
+                    Locked to Bar record: your name matches your verified Malaysian Bar record and can't be edited
+                    here. For official Bar record corrections,{" "}
+                    <a href="/contact" class="font-medium text-primary underline-offset-4 hover:underline">
+                      contact us
+                    </a>
+                    .
+                  </p>
+                )}
+              </div>
+              <div>
+                <label for="designation" class={label}>Designation</label>
+                <input
+                  id="designation"
+                  name="designation"
+                  type="text"
+                  maxlength={PROFILE_FIELD_LIMITS.designation}
+                  placeholder="e.g. Partner"
+                  value={lawyer.designation ?? ""}
+                  class={`${input} mt-2`}
+                />
+              </div>
+              <div>
+                <label for="firmName" class={label}>Firm name</label>
+                <input
+                  id="firmName"
+                  name="firmName"
+                  type="text"
+                  maxlength={PROFILE_FIELD_LIMITS.firmName}
+                  autocomplete="organization"
+                  value={lawyer.firmName ?? ""}
+                  class={`${input} mt-2`}
+                />
+              </div>
+              <div class="scroll-mt-24">
+                <label for="email" class={label}>Contact email</label>
+                <input
+                  id="email"
+                  name="email"
+                  type="email"
+                  maxlength={PROFILE_FIELD_LIMITS.email}
+                  autocomplete="email"
+                  value={lawyer.email ?? ""}
+                  class={`${input} mt-2 scroll-mt-24`}
+                />
+                <p class={fieldHint}>Shown on your public profile and used as the reply-to address for enquiry replies.</p>
+              </div>
+              <div>
+                <label for="phone" class={label}>Phone number</label>
+                <input
+                  id="phone"
+                  name="phone"
+                  type="tel"
+                  maxlength={PROFILE_FIELD_LIMITS.phone}
+                  autocomplete="tel"
+                  value={lawyer.phone ?? ""}
+                  class={`${input} mt-2 scroll-mt-24`}
+                />
+              </div>
+              <div class="sm:col-span-2">
+                <label for="linkedin" class={label}>LinkedIn profile</label>
+                <input
+                  id="linkedin"
+                  name="linkedin"
+                  type="url"
+                  inputmode="url"
+                  maxlength={PROFILE_FIELD_LIMITS.linkedin}
+                  placeholder="https://www.linkedin.com/in/..."
+                  aria-describedby="linkedin-hint"
+                  value={lawyer.linkedin ?? ""}
+                  class={`${input} mt-2 scroll-mt-24`}
+                />
+                <p id="linkedin-hint" class={fieldHint}>Must be a linkedin.com URL, e.g. https://www.linkedin.com/in/...</p>
+              </div>
+              <div class="sm:col-span-2">
+                <div class="flex items-baseline justify-between gap-2">
+                  <label for="bio" class={label}>Bio</label>
+                  <span data-bio-counter class="nums-subtle text-xs text-muted-foreground" aria-live="polite">
+                    {(lawyer.bio ?? "").length.toLocaleString("en-MY")} / {PROFILE_FIELD_LIMITS.bio.toLocaleString("en-MY")}
+                  </span>
+                </div>
+                <textarea
+                  id="bio"
+                  name="bio"
+                  rows="8"
+                  maxlength={PROFILE_FIELD_LIMITS.bio}
+                  aria-describedby="bio-hint"
+                  class={`${textarea} mt-2 scroll-mt-24`}>{lawyer.bio ?? ""}</textarea>
+                <p id="bio-hint" class={fieldHint}>
+                  Summarise your experience, the matters you handle, and who you help. Avoid claims about case outcomes.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section id="bar-credentials" class={sectionClass} aria-labelledby="bar-credentials-heading">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="bar-credentials-heading" class="font-heading text-xl font-semibold">Malaysian Bar credentials</h2>
+              {lawyer.isVerified ? (
+                <span class={badge("success")}>
+                  <Icon name="BadgeCheck" class="size-3.5" />
+                  Bar verified
+                </span>
+              ) : (
+                <span class={badge("outline")}>Not yet verified</span>
+              )}
+            </div>
+            <p class="mt-2 text-sm text-muted-foreground">
+              Bar credentials are synced from official Malaysian Bar records and cannot be edited here. If something is
+              wrong, <a href="/contact" class="font-medium text-primary underline-offset-4 hover:underline">request a correction</a>.
+            </p>
+            <dl class="mt-5 grid gap-4 sm:grid-cols-3">
+              <div class="rounded-lg border bg-muted/30 p-4">
+                <dt class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Membership number</dt>
+                <dd class="mt-1 font-medium tabular-nums">{lawyer.barMembershipNumber ?? "—"}</dd>
+              </div>
+              <div class="rounded-lg border bg-muted/30 p-4">
+                <dt class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Admitted to the Bar</dt>
+                <dd class="mt-1 font-medium">{formatMalaysiaDate(lawyer.barAdmissionDate) ?? "—"}</dd>
+              </div>
+              <div class="rounded-lg border bg-muted/30 p-4">
+                <dt class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Bar status</dt>
+                <dd class="mt-1 font-medium">{BAR_STATUS_LABELS[lawyer.barStatus ?? "active"] ?? lawyer.barStatus}</dd>
+              </div>
+              {lawyer.qualification && (
+                <div class="rounded-lg border bg-muted/30 p-4 sm:col-span-3">
+                  <dt class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Qualification</dt>
+                  <dd class="mt-1">{lawyer.qualification}</dd>
+                </div>
+              )}
+              {lawyer.standingNote && (
+                <div class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-amber-900 sm:col-span-3">
+                  <dt class="text-xs font-medium uppercase tracking-wide">Standing note</dt>
+                  <dd class="mt-1">{lawyer.standingNote}</dd>
+                </div>
+              )}
+            </dl>
+          </section>
+
+          <section id="office-location" class={sectionClass} aria-labelledby="office-location-heading">
+            <h2 id="office-location-heading" class="font-heading text-xl font-semibold">Office location</h2>
+            <div class="mt-5 grid gap-5 sm:grid-cols-2">
+              <div>
+                <label for="state" class={label}>State</label>
+                <select id="state" name="state" class={`${select} mt-2`}>
+                  <option value="" selected={!lawyer.state}>Select a state</option>
+                  {legacyState && (
+                    <option value={legacyState} selected>
+                      {legacyState} (please choose a listed state)
+                    </option>
+                  )}
+                  {stateNames.map((name) => (
+                    <option value={name} selected={lawyer.state === name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label for="city" class={label}>City / area</label>
+                <input
+                  id="city"
+                  name="city"
+                  type="text"
+                  maxlength={PROFILE_FIELD_LIMITS.city}
+                  autocomplete="address-level2"
+                  value={lawyer.city ?? ""}
+                  class={`${input} mt-2`}
+                />
+              </div>
+              <div class="sm:col-span-2">
+                <label for="address" class={label}>Office address</label>
+                <textarea
+                  id="address"
+                  name="address"
+                  rows="3"
+                  maxlength={PROFILE_FIELD_LIMITS.address}
+                  autocomplete="street-address"
+                  class={`${textarea} mt-2`}>{lawyer.address ?? ""}</textarea>
+              </div>
+            </div>
+          </section>
+
+          <section id="languages" class={sectionClass} aria-labelledby="languages-heading">
+            <fieldset>
+              <legend id="languages-heading" class="font-heading text-xl font-semibold">Languages spoken</legend>
+              <p class="mt-1 text-sm text-muted-foreground">Select every language you can consult in.</p>
+              <div class="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {LANGUAGE_DEFINITIONS.map((lang) => (
+                  <label class="flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors hover:bg-accent has-[:checked]:border-primary has-[:checked]:bg-primary/5">
+                    <input
+                      type="checkbox"
+                      name="languages"
+                      value={lang.name}
+                      checked={currentLanguages.has(lang.name)}
+                      class="size-4 accent-primary"
+                    />
+                    <span class="text-sm">
+                      <span class="font-medium">{lang.name}</span>
+                      {lang.nativeLabel && <span class="ml-1 text-muted-foreground">{lang.nativeLabel}</span>}
+                    </span>
+                  </label>
+                ))}
+              </div>
+              {unrecognisedLanguages.length > 0 && (
+                <p class="mt-3 flex items-start gap-2 text-xs text-muted-foreground">
+                  <Icon name="Info" class="mt-0.5 size-3.5 shrink-0" />
+                  <span>
+                    Imported languages not in our list ({unrecognisedLanguages.join(", ")}) are kept unless you change
+                    your language selection.
+                  </span>
+                </p>
+              )}
+            </fieldset>
+          </section>
+
+          <section id="practice-areas" class={sectionClass} aria-labelledby="practice-areas-heading">
+            <fieldset>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <legend id="practice-areas-heading" class="font-heading text-xl font-semibold">Practice areas</legend>
+                <span data-pa-count class={badge("secondary", "tabular-nums")} aria-live="polite">
+                  {selectedPracticeAreaIds.size} / {maxPracticeAreas} selected
+                </span>
+              </div>
+              <p class="mt-1 text-sm text-muted-foreground">
+                Choose up to {maxPracticeAreas} areas. These determine which directory pages list you.
+              </p>
+              <div class="mt-4 flex gap-2">
+                <div class="relative flex-1">
+                  <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-muted-foreground">
+                    <Icon name="Search" class="size-4" />
+                  </span>
+                  <label for="pa-search" class="sr-only">Filter practice areas</label>
+                  <input
+                    id="pa-search"
+                    type="search"
+                    data-pa-search
+                    placeholder="Filter practice areas…"
+                    autocomplete="off"
+                    class={`${input} pl-9`}
+                  />
+                </div>
+                <button type="button" data-pa-clear class={button({ variant: "outline" })}>
+                  Clear filter
+                </button>
+              </div>
+              <p data-pa-limit hidden class="mt-3 text-xs font-medium text-amber-800">
+                You have selected the maximum of {maxPracticeAreas} practice areas. Unselect one to choose another.
+              </p>
+              <ul class="mt-4 grid max-h-[28rem] gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2" data-pa-list>
+                {allPracticeAreas.map((pa) => (
+                  <li data-pa-item data-pa-name={pa.name.toLowerCase()}>
+                    <label class="flex cursor-pointer items-center gap-3 rounded-md border px-3 py-2 text-sm transition-colors hover:bg-accent has-[:checked]:border-primary has-[:checked]:bg-primary/5 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
+                      <input
+                        type="checkbox"
+                        name="practiceAreaIds"
+                        value={pa.id}
+                        checked={selectedPracticeAreaIds.has(pa.id)}
+                        class="size-4 accent-primary"
+                      />
+                      <span>{pa.name}</span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+              <p data-pa-empty hidden class="mt-3 text-sm text-muted-foreground">No practice areas match your filter.</p>
+            </fieldset>
+          </section>
+
+          <div class="sticky bottom-0 z-10 -mx-1 flex flex-col gap-3 rounded-xl border bg-background/95 p-4 shadow-sm backdrop-blur sm:flex-row sm:items-center sm:justify-between">
+            <div class="min-w-0 text-sm">
+              <p data-save-status role="status" aria-live="polite" class="text-emerald-700" />
+              <div data-save-error role="alert" class="text-destructive" />
+            </div>
+            <div class="flex shrink-0 gap-2">
+              <a href={`/lawyers/${encodeURIComponent(lawyer.slug)}`} target="_blank" rel="noopener" class={button({ variant: "outline" })}>
+                Preview
+                <span class="sr-only">public profile (opens in a new tab)</span>
+              </a>
+              <button type="submit" data-save class={button()}>
+                Save changes
+              </button>
+            </div>
+          </div>
+        </form>
+        <p class="text-xs text-muted-foreground">
+          Signed in as {formatPersonName(lawyer.name)}. Fields marked * are required.
+        </p>
+      </div>
+    )
+  }
+</DashboardLayout>
+
+<script>
+  const MAX_PRACTICE_AREAS = 30;
+  const BIO_MAX = 5000;
+  const FIELD_LABELS: Record<string, string> = {
+    name: "Full name",
+    email: "Contact email",
+    phone: "Phone number",
+    bio: "Bio",
+    designation: "Designation",
+    firmName: "Firm name",
+    address: "Office address",
+    city: "City / area",
+    state: "State",
+    languages: "Languages",
+    linkedin: "LinkedIn profile",
+    practiceAreaIds: "Practice areas",
+  };
+  const TEXT_FIELDS = [
+    "name",
+    "designation",
+    "firmName",
+    "email",
+    "phone",
+    "linkedin",
+    "bio",
+    "state",
+    "city",
+    "address",
+  ] as const;
+
+  type Payload = Record<string, string | string[]>;
+
+  const form = document.querySelector<HTMLFormElement>("[data-profile-form]");
+  if (form) {
+    const lawyerId = form.dataset.lawyerId ?? "";
+    const saveBtn = form.querySelector<HTMLButtonElement>("[data-save]");
+    const statusEl = form.querySelector<HTMLElement>("[data-save-status]");
+    const errorEl = form.querySelector<HTMLElement>("[data-save-error]");
+    const dirtyBadge = document.querySelector<HTMLElement>("[data-dirty-badge]");
+    const bio = form.querySelector<HTMLTextAreaElement>("#bio");
+    const bioCounter = form.querySelector<HTMLElement>("[data-bio-counter]");
+    const paSearch = form.querySelector<HTMLInputElement>("[data-pa-search]");
+    const paClear = form.querySelector<HTMLButtonElement>("[data-pa-clear]");
+    const paCount = form.querySelector<HTMLElement>("[data-pa-count]");
+    const paLimit = form.querySelector<HTMLElement>("[data-pa-limit]");
+    const paEmpty = form.querySelector<HTMLElement>("[data-pa-empty]");
+    const paItems = Array.from(form.querySelectorAll<HTMLElement>("[data-pa-item]"));
+    const paBoxes = Array.from(form.querySelectorAll<HTMLInputElement>('input[name="practiceAreaIds"]'));
+
+    const collect = (): Payload => {
+      const fd = new FormData(form);
+      const payload: Payload = {};
+      for (const field of TEXT_FIELDS) {
+        // Read-only fields (a Bar-verified name) are never sent: the API locks them.
+        if (form.querySelector<HTMLInputElement>(`[name="${field}"]`)?.readOnly) continue;
+        payload[field] = String(fd.get(field) ?? "");
+      }
+      payload.languages = fd.getAll("languages").map(String);
+      payload.practiceAreaIds = fd.getAll("practiceAreaIds").map(String);
+      return payload;
+    };
+
+    let snapshot = collect();
+    let dirty = false;
+    let saving = false;
+
+    const changedFields = (current: Payload): Payload => {
+      const diff: Payload = {};
+      for (const key of Object.keys(current)) {
+        if (JSON.stringify(current[key]) !== JSON.stringify(snapshot[key])) diff[key] = current[key];
+      }
+      return diff;
+    };
+
+    const refreshDirty = () => {
+      dirty = Object.keys(changedFields(collect())).length > 0;
+      if (dirtyBadge) dirtyBadge.hidden = !dirty;
+    };
+
+    window.addEventListener("beforeunload", (event) => {
+      if (!dirty || saving) return;
+      // Modern browsers show the native "leave site?" prompt when the event is cancelled.
+      event.preventDefault();
+    });
+
+    const updateBioCounter = () => {
+      if (!bio || !bioCounter) return;
+      bioCounter.textContent = `${bio.value.length.toLocaleString("en-MY")} / ${BIO_MAX.toLocaleString("en-MY")}`;
+    };
+
+    const updatePracticeAreaState = () => {
+      const selected = paBoxes.filter((b) => b.checked).length;
+      if (paCount) paCount.textContent = `${selected} / ${MAX_PRACTICE_AREAS} selected`;
+      const atLimit = selected >= MAX_PRACTICE_AREAS;
+      paBoxes.forEach((b) => {
+        b.disabled = atLimit && !b.checked;
+      });
+      if (paLimit) paLimit.hidden = !atLimit;
+    };
+
+    const applyFilter = () => {
+      const q = (paSearch?.value ?? "").trim().toLowerCase();
+      let visible = 0;
+      paItems.forEach((item) => {
+        const match = !q || (item.dataset.paName ?? "").includes(q);
+        item.hidden = !match;
+        if (match) visible += 1;
+      });
+      if (paEmpty) paEmpty.hidden = visible > 0;
+    };
+
+    form.addEventListener("input", (event) => {
+      if (event.target === paSearch) {
+        applyFilter();
+        return;
+      }
+      if (event.target === bio) updateBioCounter();
+      refreshDirty();
+    });
+    form.addEventListener("change", (event) => {
+      const target = event.target as HTMLInputElement | null;
+      if (target?.name === "practiceAreaIds") updatePracticeAreaState();
+      if (target !== paSearch) refreshDirty();
+    });
+    paClear?.addEventListener("click", () => {
+      if (!paSearch) return;
+      paSearch.value = "";
+      applyFilter();
+      paSearch.focus();
+    });
+
+    const showError = (message: string, details: string[] = []) => {
+      if (!errorEl) return;
+      errorEl.replaceChildren();
+      const p = document.createElement("p");
+      p.className = "font-medium";
+      p.textContent = message;
+      errorEl.append(p);
+      if (details.length > 0) {
+        const ul = document.createElement("ul");
+        ul.className = "mt-1 list-disc pl-5";
+        for (const d of details) {
+          const li = document.createElement("li");
+          li.textContent = d;
+          ul.append(li);
+        }
+        errorEl.append(ul);
+      }
+    };
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!saveBtn || saving) return;
+      if (statusEl) statusEl.textContent = "";
+      errorEl?.replaceChildren();
+
+      const current = collect();
+      if ("name" in current && !String(current.name).trim()) {
+        showError("Full name is required.");
+        form.querySelector<HTMLInputElement>("#name")?.focus();
+        return;
+      }
+      const changes = changedFields(current);
+      if (Object.keys(changes).length === 0) {
+        if (statusEl) statusEl.textContent = "No changes to save.";
+        return;
+      }
+
+      saving = true;
+      saveBtn.disabled = true;
+      const originalLabel = saveBtn.textContent;
+      saveBtn.textContent = "Saving…";
+      try {
+        const res = await fetch(`/api/lawyers/${encodeURIComponent(lawyerId)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify(changes),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          details?: Array<{ path?: string; message?: string }>;
+        };
+        if (!res.ok) {
+          const details = (data.details ?? []).map((d) => {
+            const key = (d.path ?? "").split(".")[0];
+            return `${FIELD_LABELS[key] ?? key ?? "Field"}: ${d.message ?? "Invalid value"}`;
+          });
+          showError(data.error ?? "Could not save your profile. Please try again.", details);
+          return;
+        }
+        snapshot = current;
+        refreshDirty();
+        if (statusEl) statusEl.textContent = "Profile saved.";
+      } catch {
+        showError("Network error. Check your connection and try again.");
+      } finally {
+        saving = false;
+        saveBtn.disabled = false;
+        saveBtn.textContent = originalLabel;
+      }
+    });
+
+    updateBioCounter();
+    updatePracticeAreaState();
+    snapshot = collect();
+  }
+</script>

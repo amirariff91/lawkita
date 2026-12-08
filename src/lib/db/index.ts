@@ -11,22 +11,19 @@ function getSqlClient(): ReturnType<typeof postgres> {
   const connectionString = process.env.DATABASE_URL;
 
   if (!connectionString) {
-    if (process.env.NEXT_PHASE === "phase-production-build") {
-      throw new Error(
-        "Database connection requested during the production build. " +
-          "Database health checks and workers must run at runtime."
-      );
-    }
-
+    // Not cached: a container whose env arrives after start must recover
+    // on the next access (regression guard for commit 39f41b6).
     throw new Error(
       "DATABASE_URL environment variable is not set. " +
         "Configure DATABASE_URL in your deployment environment."
     );
   }
 
-  // Disable prefetch as it is not supported for Transaction pool mode.
+  // Direct connection to self-hosted Postgres (no PgBouncer), so prepared
+  // statements stay on: repeated hub/profile queries skip re-planning.
   _sql = postgres(connectionString, {
-    prepare: false,
+    prepare: true,
+    max: Number(process.env.DATABASE_POOL_MAX) || 20,
     connect_timeout: 10,
     idle_timeout: 20,
     max_lifetime: 60 * 30,

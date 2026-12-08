@@ -1,0 +1,375 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Icon from "@/components/Icon.astro";
+import {
+  MS_STATES,
+  MS_UI,
+  buildHreflangAlternates,
+  buildMsCalculatorSchema,
+  formatMsIsoDate,
+  getMsCalculatorByMsSlug,
+} from "@/lib/i18n/ms";
+import {
+  MS_RPGT_DISPOSER_LABELS,
+  MS_RPGT_HOLDING_LABELS,
+  msLegalBasis,
+  msSourceLabel,
+} from "@/lib/i18n/ms-tools";
+import { formatRM } from "@/lib/tools/format";
+import { VERIFIED_ON } from "@/lib/tools/rates";
+import {
+  RPGT_DISPOSER_LABELS,
+  RPGT_METADATA,
+  RPGT_SCHEDULE_5_RATES,
+  calculateRpgt,
+  type RpgtDisposerType,
+} from "@/lib/tools/rpgt";
+import { badge, card, input, label, select } from "@/lib/ui";
+import MsBreadcrumbs from "../_components/MsBreadcrumbs.astro";
+import MsFaqSection from "../_components/MsFaqSection.astro";
+import MsHead from "../_components/MsHead.astro";
+import MsLocaleNav from "../_components/MsLocaleNav.astro";
+
+const calc = getMsCalculatorByMsSlug("cukai-keuntungan-harta-tanah")!;
+const disposers = Object.keys(RPGT_DISPOSER_LABELS) as RpgtDisposerType[];
+const initial = calculateRpgt({
+  disposalPrice: 700_000,
+  acquisitionPrice: 500_000,
+  allowableExpenses: 30_000,
+  disposer: "citizen-pr",
+  holdingYear: 4,
+  privateResidenceExemption: false,
+});
+---
+
+<BaseLayout
+  title={calc.metaTitle}
+  description={calc.description}
+  canonical={calc.msPath}
+  lang="ms-MY"
+  hreflang={buildHreflangAlternates(calc.enPath, calc.msPath)}
+>
+  <Fragment slot="head">
+    <MsHead jsonLd={buildMsCalculatorSchema(calc)} />
+  </Fragment>
+
+  <MsLocaleNav currentPath={calc.msPath} enPath={calc.enPath} />
+
+  <div class="container mx-auto max-w-5xl px-4 py-8">
+    <MsBreadcrumbs
+      items={[
+        { label: "Kalkulator", href: "/ms/kalkulator" },
+        { label: "Kalkulator CKHT Malaysia", href: calc.msPath },
+      ]}
+    />
+
+    <header class="max-w-3xl">
+      <span class={badge("secondary")}>
+        Hartanah &amp; Pemindahmilikan · Kadar terakhir disahkan: {formatMsIsoDate(VERIFIED_ON)}
+      </span>
+      <h1 class="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">{calc.name}</h1>
+      <p class="mt-3 rounded-xl border bg-muted/40 p-4 text-sm leading-relaxed text-foreground">
+        {calc.directAnswer}
+      </p>
+    </header>
+
+    <section
+      class="mt-8 grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      aria-label="Kalkulator Cukai Keuntungan Harta Tanah"
+      data-widget="ms-rpgt"
+    >
+      <div class={`${card} p-5`}>
+        <h2 class="mb-4 text-lg font-semibold">Butiran pelupusan hartanah</h2>
+        <form class="space-y-4" aria-label="Input kalkulator CKHT">
+          <div class="grid gap-3 sm:grid-cols-2">
+            <div class="space-y-1.5">
+              <label for="ms-rpgt-sell" class={label}>Harga jualan / pelupusan (RM)</label>
+              <input id="ms-rpgt-sell" type="text" inputmode="decimal" value="700,000" class={`${input} tabular-nums`} />
+            </div>
+            <div class="space-y-1.5">
+              <label for="ms-rpgt-buy" class={label}>Harga belian asal (RM)</label>
+              <input id="ms-rpgt-buy" type="text" inputmode="decimal" value="500,000" class={`${input} tabular-nums`} />
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <label for="ms-rpgt-expenses" class={label}>Perbelanjaan &amp; pengubahsuaian yang dibenarkan (RM)</label>
+            <input id="ms-rpgt-expenses" type="text" inputmode="decimal" value="30,000" class={`${input} tabular-nums`} />
+            <p class="text-xs text-muted-foreground">
+              Duti setem, fi guaman, komisen ejen, fi penilaian dan kos peningkatan nilai modal yang didokumenkan (Jadual 2).
+            </p>
+          </div>
+
+          <div class="space-y-1.5">
+            <label for="ms-rpgt-disposer" class={label}>Kategori penjual / pelupus</label>
+            <select id="ms-rpgt-disposer" class={select}>
+              {
+                disposers.map((value) => (
+                  <option value={value} selected={value === "citizen-pr"}>
+                    {MS_RPGT_DISPOSER_LABELS[value]}
+                  </option>
+                ))
+              }
+            </select>
+          </div>
+
+          <div class="space-y-1.5">
+            <label for="ms-rpgt-year" class={label}>Tempoh pegangan semasa pelupusan</label>
+            <select id="ms-rpgt-year" class={select}>
+              <option value="3">{MS_RPGT_HOLDING_LABELS["years-1-3"]}</option>
+              <option value="4" selected>{MS_RPGT_HOLDING_LABELS["year-4"]}</option>
+              <option value="5">{MS_RPGT_HOLDING_LABELS["year-5"]}</option>
+              <option value="6">{MS_RPGT_HOLDING_LABELS["year-6-plus"]}</option>
+            </select>
+          </div>
+
+          <div class="rounded-lg border bg-secondary/40 p-3">
+            <label class="flex cursor-pointer items-start gap-2.5 text-sm">
+              <input id="ms-rpgt-private-res" type="checkbox" class="mt-0.5 size-4 rounded border-input accent-primary" />
+              <span>
+                <span class="font-medium text-foreground">Pengecualian kediaman persendirian sekali seumur hidup (s.8)</span>
+                <span class="block text-xs text-muted-foreground">
+                  Diberikan sekali sahaja kepada warganegara Malaysia dan pemastautin tetap yang melupuskan hartanah kediaman
+                  persendirian.
+                </span>
+              </span>
+            </label>
+          </div>
+        </form>
+      </div>
+
+      <div class={`${card} space-y-5 p-5`} aria-live="polite">
+        <div class="border-b pb-4">
+          <p class="text-xs uppercase tracking-wide text-muted-foreground">Anggaran CKHT yang perlu dibayar</p>
+          <p class="mt-1 text-3xl font-bold tabular-nums text-foreground" data-field="total">
+            {formatRM(initial.rpgtPayable)}
+          </p>
+          <p class="mt-1 text-xs text-muted-foreground" data-field="rate-summary">
+            Kadar Jadual 5: {initial.ratePercent}% · Wang tahanan s.21B oleh pembeli ({initial.retentionPercent}% daripada
+            harga): {formatRM(initial.retentionSum)}
+          </p>
+        </div>
+
+        <div class="overflow-x-auto rounded-md border">
+          <table class="w-full text-xs">
+            <tbody data-field="rows">
+              <tr class="border-b">
+                <td class="px-3 py-2 text-muted-foreground">Keuntungan boleh cukai kasar (Pelupusan − Pemerolehan − Perbelanjaan)</td>
+                <td class="px-3 py-2 text-right font-medium tabular-nums">{formatRM(initial.grossChargeableGain)}</td>
+              </tr>
+              <tr class="border-b">
+                <td class="px-3 py-2 text-muted-foreground">Pengecualian Jadual 4 (RM10,000 atau 10%, individu)</td>
+                <td class="px-3 py-2 text-right font-medium tabular-nums">−{formatRM(initial.schedule4Exemption)}</td>
+              </tr>
+              <tr class="border-b">
+                <td class="px-3 py-2 text-muted-foreground">Keuntungan boleh cukai bersih</td>
+                <td class="px-3 py-2 text-right font-medium tabular-nums">{formatRM(initial.netChargeableGain)}</td>
+              </tr>
+              <tr class="border-b">
+                <td class="px-3 py-2 text-muted-foreground">Kadar CKHT Jadual 5 yang terpakai</td>
+                <td class="px-3 py-2 text-right font-medium tabular-nums">{initial.ratePercent}%</td>
+              </tr>
+              <tr class="bg-muted/30">
+                <td class="px-3 py-2 font-semibold">Anggaran CKHT yang perlu dibayar</td>
+                <td class="px-3 py-2 text-right font-bold tabular-nums">{formatRM(initial.rpgtPayable)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p class="text-xs text-muted-foreground" data-field="note">
+          Di bawah Seksyen 21B Akta Cukai Keuntungan Harta Tanah 1976, peguamcara pembeli menahan {initial.retentionPercent}%
+          daripada balasan pelupusan ({formatRM(initial.retentionSum)}) dan meremitkannya kepada LHDN dalam tempoh 60 hari.
+          Sebarang lebihan wang tahanan akan dikembalikan selepas LHDN mengeluarkan taksiran CKHT muktamad.
+        </p>
+      </div>
+    </section>
+
+    <section class={`${card} mt-10 bg-muted/30 p-6`}>
+      <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h2 class="text-base font-semibold">Menjual hartanah dan perlu memfailkan borang CKHT 1A / CKHT 3?</h2>
+          <p class="mt-1 text-sm text-muted-foreground">
+            Peguam pemindahmilikan menyediakan SPA anda, mengira potongan yang dibenarkan di bawah Jadual 2, dan memfailkan
+            penyata e-CKHT kepada LHDN dalam tempoh berkanun 60 hari.
+          </p>
+        </div>
+        <a
+          href="/ms/peguam/bidang/property-real-estate"
+          class="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+        >
+          Cari Peguam Pemindahmilikan
+          <Icon name="ArrowRight" class="size-4" />
+        </a>
+      </div>
+      <div class="mt-4 flex flex-wrap gap-2 border-t pt-4">
+        {
+          MS_STATES.slice(0, 6).map((st) => (
+            <a
+              href={`/ms/peguam/lokasi/${st.slug}`}
+              class="rounded-md border bg-background px-3 py-1.5 text-xs font-medium hover:border-primary hover:text-primary"
+            >
+              Peguam di {st.msName}
+            </a>
+          ))
+        }
+      </div>
+    </section>
+
+    <section class="mt-10 space-y-4" aria-labelledby="ms-rpgt-how-heading">
+      <h2 id="ms-rpgt-how-heading" class="text-2xl font-bold tracking-tight">Cara Angka Ini Dikira</h2>
+      <div class="overflow-x-auto rounded-md border">
+        <table class="w-full text-sm">
+          <thead class="bg-muted/50">
+            <tr class="text-left">
+              <th class="px-3 py-2 font-medium">Tempoh pelupusan</th>
+              <th class="px-3 py-2 text-right font-medium">Warganegara / PR</th>
+              <th class="px-3 py-2 text-right font-medium">Syarikat Malaysia</th>
+              <th class="px-3 py-2 text-right font-medium">Warga Asing / Syarikat Asing</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              RPGT_SCHEDULE_5_RATES.map((row) => (
+                <tr class="border-t">
+                  <td class="px-3 py-2">{MS_RPGT_HOLDING_LABELS[row.key]}</td>
+                  <td class="px-3 py-2 text-right tabular-nums">{row.citizenPr}%</td>
+                  <td class="px-3 py-2 text-right tabular-nums">{row.company}%</td>
+                  <td class="px-3 py-2 text-right tabular-nums">{row.foreigner}%</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="text-xs text-muted-foreground">
+        Asas berkanun: {msLegalBasis(RPGT_METADATA.legalBasis)}. Berkuat kuasa {formatMsIsoDate(RPGT_METADATA.effectiveFrom)}.
+        Terakhir disahkan pada {formatMsIsoDate(RPGT_METADATA.verifiedOn)} berdasarkan{" "}
+        {
+          RPGT_METADATA.sources.map((src, i) => (
+            <>
+              {i > 0 && " dan "}
+              <a href={src.url} target="_blank" rel="noopener noreferrer" class="underline underline-offset-2">
+                {msSourceLabel(src.label)}
+              </a>
+            </>
+          ))
+        }
+        .
+      </p>
+    </section>
+
+    <MsFaqSection title="Soalan Lazim Cukai Keuntungan Harta Tanah (CKHT)" faqs={calc.faqs} emitSchema={false} />
+
+    <aside class="mt-8 rounded-lg border bg-muted/40 p-4 text-xs leading-relaxed text-muted-foreground">
+      <strong>{MS_UI.calculatorGeneralNoticeLead}</strong> {MS_UI.calculatorGeneralNotice}
+    </aside>
+  </div>
+</BaseLayout>
+
+<script>
+  import { formatRM, parseAmountInput } from "@/lib/tools/format";
+  import { calculateRpgt, type RpgtDisposerType } from "@/lib/tools/rpgt";
+
+  document.querySelectorAll<HTMLElement>('[data-widget="ms-rpgt"]').forEach((root) => {
+    const sellInput = root.querySelector<HTMLInputElement>("#ms-rpgt-sell");
+    const buyInput = root.querySelector<HTMLInputElement>("#ms-rpgt-buy");
+    const expInput = root.querySelector<HTMLInputElement>("#ms-rpgt-expenses");
+    const disposerSelect = root.querySelector<HTMLSelectElement>("#ms-rpgt-disposer");
+    const yearSelect = root.querySelector<HTMLSelectElement>("#ms-rpgt-year");
+    const privResBox = root.querySelector<HTMLInputElement>("#ms-rpgt-private-res");
+    const totalEl = root.querySelector<HTMLElement>('[data-field="total"]');
+    const rateEl = root.querySelector<HTMLElement>('[data-field="rate-summary"]');
+    const rowsEl = root.querySelector<HTMLTableSectionElement>('[data-field="rows"]');
+    const noteEl = root.querySelector<HTMLElement>('[data-field="note"]');
+    const form = root.querySelector<HTMLFormElement>("form");
+
+    if (
+      !sellInput ||
+      !buyInput ||
+      !expInput ||
+      !disposerSelect ||
+      !yearSelect ||
+      !privResBox ||
+      !totalEl ||
+      !rateEl ||
+      !rowsEl ||
+      !noteEl
+    ) {
+      return;
+    }
+    form?.addEventListener("submit", (e) => e.preventDefault());
+
+    const update = () => {
+      const disposalPrice = parseAmountInput(sellInput.value);
+      const acquisitionPrice = parseAmountInput(buyInput.value);
+      const allowableExpenses = parseAmountInput(expInput.value) ?? 0;
+      const disposer = disposerSelect.value as RpgtDisposerType;
+      const holdingYear = Number(yearSelect.value);
+      const privateResidenceExemption = privResBox.checked;
+
+      privResBox.disabled = disposer !== "citizen-pr";
+      if (disposer !== "citizen-pr") privResBox.checked = false;
+
+      rowsEl.innerHTML = "";
+      if (disposalPrice === null || acquisitionPrice === null) {
+        totalEl.textContent = "—";
+        rateEl.textContent = "Masukkan harga jualan dan harga pemerolehan untuk mengira CKHT.";
+        return;
+      }
+
+      const res = calculateRpgt({
+        disposalPrice,
+        acquisitionPrice,
+        allowableExpenses,
+        disposer,
+        holdingYear,
+        privateResidenceExemption,
+      });
+
+      totalEl.textContent = formatRM(res.rpgtPayable);
+      rateEl.textContent = res.privateResidenceExemptionApplied
+        ? "Pengecualian kediaman persendirian sekali seumur hidup di bawah Seksyen 8 telah digunakan (cukai perlu dibayar: RM0)."
+        : `Kadar Jadual 5: ${res.ratePercent}% · Wang tahanan s.21B oleh pembeli (${res.retentionPercent}% daripada harga): ${formatRM(res.retentionSum)}`;
+
+      const items: [string, string, boolean][] = [
+        ["Keuntungan boleh cukai kasar (Pelupusan − Pemerolehan − Perbelanjaan)", formatRM(res.grossChargeableGain), false],
+        [
+          "Pengecualian Jadual 4 (RM10,000 atau 10%, individu sahaja)",
+          res.schedule4Exemption > 0 ? `−${formatRM(res.schedule4Exemption)}` : "RM0",
+          false,
+        ],
+        ["Keuntungan boleh cukai bersih", formatRM(res.netChargeableGain), false],
+        ["Kadar CKHT Jadual 5 yang terpakai", `${res.ratePercent}%`, false],
+        ["Anggaran CKHT yang perlu dibayar", formatRM(res.rpgtPayable), true],
+      ];
+
+      for (const [text, value, bold] of items) {
+        const tr = document.createElement("tr");
+        tr.className = bold ? "bg-muted/30" : "border-b";
+        const td1 = document.createElement("td");
+        td1.className = bold ? "px-3 py-2 font-semibold" : "px-3 py-2 text-muted-foreground";
+        td1.textContent = text;
+        const td2 = document.createElement("td");
+        td2.className = bold
+          ? "px-3 py-2 text-right tabular-nums font-bold"
+          : "px-3 py-2 text-right tabular-nums font-medium";
+        td2.textContent = value;
+        tr.append(td1, td2);
+        rowsEl.appendChild(tr);
+      }
+
+      noteEl.textContent =
+        res.retentionPercent > 0
+          ? `Di bawah Seksyen 21B Akta Cukai Keuntungan Harta Tanah 1976, peguamcara pembeli menahan ${res.retentionPercent}% daripada balasan pelupusan (${formatRM(res.retentionSum)}) dan meremitkannya kepada LHDN dalam tempoh 60 hari. Sebarang lebihan wang tahanan akan dikembalikan selepas taksiran muktamad LHDN.`
+          : "Tiada wang tahanan Seksyen 21B dikenakan bagi pelupusan yang dikecualikan (kemukakan CKHT 3 kepada LHDN dalam tempoh 60 hari dari tarikh pelupusan untuk memaklumkan pengecualian tersebut).";
+    };
+
+    sellInput.addEventListener("input", update);
+    buyInput.addEventListener("input", update);
+    expInput.addEventListener("input", update);
+    disposerSelect.addEventListener("change", update);
+    yearSelect.addEventListener("change", update);
+    privResBox.addEventListener("change", update);
+  });
+</script>

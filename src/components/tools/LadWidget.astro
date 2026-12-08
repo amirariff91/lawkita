@@ -1,0 +1,246 @@
+---
+import { formatRM } from "@/lib/tools/format";
+import { calculateLad } from "@/lib/tools/lad";
+import { card, input as inputClass, label as labelClass, select as selectClass } from "@/lib/ui";
+
+const initial = calculateLad({
+  spaPrice: 600_000,
+  delayDays: 180,
+  schedule: "schedule-h",
+  commonFacilitiesDelayDays: 0,
+});
+---
+
+<div class="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" data-widget="lad">
+  <div class={`${card} p-5`}>
+    <h2 class="text-lg font-semibold mb-4">SPA &amp; delivery delay details</h2>
+    <form class="space-y-4" aria-label="HDA 1966 LAD calculator inputs">
+      <div class="space-y-1.5">
+        <label for="lad-price" class={labelClass}>SPA purchase price (RM)</label>
+        <input
+          id="lad-price"
+          type="text"
+          inputmode="decimal"
+          autocomplete="off"
+          value="600,000"
+          class={`${inputClass} tabular-nums`}
+        />
+        <p class="text-xs text-muted-foreground">Use the gross purchase price stated in the statutory SPA.</p>
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="lad-schedule" class={labelClass}>Property type (HDA 1966 schedule)</label>
+        <select id="lad-schedule" class={selectClass}>
+          <option value="schedule-h" selected>Strata — Condo / Apartment / Service Residence (Schedule H, 36 months)</option>
+          <option value="schedule-g">Landed — Terrace / Semi-D / Bungalow (Schedule G, 24 months)</option>
+        </select>
+      </div>
+
+      <div class="grid gap-3 sm:grid-cols-2">
+        <div class="space-y-1.5">
+          <label for="lad-days" class={labelClass}>Vacant possession delay (days)</label>
+          <input id="lad-days" type="number" min="0" max="5000" step="1" value="180" class={`${inputClass} tabular-nums`} />
+        </div>
+        <div class="space-y-1.5" data-field="common-wrap">
+          <label for="lad-common-days" class={labelClass}>Common facilities delay (days)</label>
+          <input id="lad-common-days" type="number" min="0" max="5000" step="1" value="0" class={`${inputClass} tabular-nums`} />
+        </div>
+      </div>
+
+      <details class="rounded-lg border p-3 text-xs">
+        <summary class="cursor-pointer font-medium text-foreground">
+          Calculate delay days from booking/SPA &amp; handover dates
+        </summary>
+        <div class="mt-3 grid gap-3 sm:grid-cols-2">
+          <div class="space-y-1">
+            <label for="lad-start-date" class="font-medium">Booking fee or SPA date</label>
+            <input id="lad-start-date" type="date" class={inputClass} />
+          </div>
+          <div class="space-y-1">
+            <label for="lad-handover-date" class="font-medium">Vacant possession notice date</label>
+            <input id="lad-handover-date" type="date" class={inputClass} />
+          </div>
+        </div>
+        <p class="mt-2 text-muted-foreground" data-field="date-note">
+          Per <em>PJD Regency [2021] 2 MLJ 60</em>, time may run from the booking fee payment date if paid before the
+          SPA. Entering both dates automatically computes the statutory deadline and delay days above.
+        </p>
+      </details>
+    </form>
+  </div>
+
+  <div class={`${card} p-5 space-y-5`} aria-live="polite" data-output="lad">
+    <div class="border-b pb-4">
+      <p class="text-xs uppercase tracking-wide text-muted-foreground">Estimated LAD compensation</p>
+      <p class="mt-1 text-3xl font-bold tabular-nums text-foreground" data-field="total">
+        {formatRM(initial.totalLad)}
+      </p>
+      <p class="mt-1 text-xs text-muted-foreground" data-field="daily-rate">
+        Vacant possession daily rate: {formatRM(initial.dailyRate)}/day (10% p.a. ÷ 365 days)
+      </p>
+    </div>
+
+    <div class="overflow-x-auto rounded-md border">
+      <table class="w-full text-xs">
+        <thead class="bg-muted/50">
+          <tr class="text-left">
+            <th class="px-2.5 py-1.5 font-medium">Component</th>
+            <th class="px-2.5 py-1.5 font-medium">Formula</th>
+            <th class="px-2.5 py-1.5 text-right font-medium">Amount</th>
+          </tr>
+        </thead>
+        <tbody data-field="rows">
+          <tr class="border-t">
+            <td class="px-2.5 py-1.5">Late Vacant Possession ({initial.delayDays} days)</td>
+            <td class="px-2.5 py-1.5 text-muted-foreground">10% × {formatRM(initial.spaPrice)} × {initial.delayDays} ÷ 365</td>
+            <td class="px-2.5 py-1.5 text-right tabular-nums font-medium">{formatRM(initial.vacantPossessionLad)}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p class="rounded-md bg-secondary/40 p-3 text-xs text-muted-foreground" data-field="tribunal-note">
+      This estimate is within the RM50,000 monetary jurisdiction of the Tribunal for Homebuyer Claims (TTPR), provided
+      the claim is filed within 12 months from the Certificate of Completion and Compliance (CCC) or expiry of the
+      defect liability period.
+    </p>
+  </div>
+</div>
+
+<script>
+  import { trackCalculatorSubmit } from "@/lib/tools/analytics";
+  import { formatRM, parseAmountInput } from "@/lib/tools/format";
+  import {
+    addMonthsToIsoDate,
+    calculateLad,
+    daysBetweenIsoDates,
+    HDA_SCHEDULE_MONTHS,
+    type HdaSchedule,
+  } from "@/lib/tools/lad";
+
+  document.querySelectorAll<HTMLElement>('[data-widget="lad"]').forEach((root) => {
+    const priceInput = root.querySelector<HTMLInputElement>("#lad-price");
+    const scheduleSelect = root.querySelector<HTMLSelectElement>("#lad-schedule");
+    const daysInput = root.querySelector<HTMLInputElement>("#lad-days");
+    const commonDaysInput = root.querySelector<HTMLInputElement>("#lad-common-days");
+    const commonWrap = root.querySelector<HTMLElement>('[data-field="common-wrap"]');
+    const startDateInput = root.querySelector<HTMLInputElement>("#lad-start-date");
+    const handoverDateInput = root.querySelector<HTMLInputElement>("#lad-handover-date");
+    const dateNoteEl = root.querySelector<HTMLElement>('[data-field="date-note"]');
+    const totalEl = root.querySelector<HTMLElement>('[data-field="total"]');
+    const dailyRateEl = root.querySelector<HTMLElement>('[data-field="daily-rate"]');
+    const rowsEl = root.querySelector<HTMLTableSectionElement>('[data-field="rows"]');
+    const tribunalEl = root.querySelector<HTMLElement>('[data-field="tribunal-note"]');
+    const form = root.querySelector<HTMLFormElement>("form");
+
+    if (
+      !priceInput ||
+      !scheduleSelect ||
+      !daysInput ||
+      !commonDaysInput ||
+      !commonWrap ||
+      !totalEl ||
+      !dailyRateEl ||
+      !rowsEl ||
+      !tribunalEl
+    ) {
+      return;
+    }
+    form?.addEventListener("submit", (e) => e.preventDefault());
+
+    const syncFromDates = () => {
+      if (!startDateInput?.value || !handoverDateInput?.value) return;
+      try {
+        const sched = scheduleSelect.value as HdaSchedule;
+        const expected = addMonthsToIsoDate(startDateInput.value, HDA_SCHEDULE_MONTHS[sched]);
+        const computedDays = daysBetweenIsoDates(expected, handoverDateInput.value);
+        daysInput.value = String(computedDays);
+        if (dateNoteEl) {
+          dateNoteEl.textContent = `Statutory completion deadline (${HDA_SCHEDULE_MONTHS[sched]} months): ${expected}. Computed delay: ${computedDays} days.`;
+        }
+      } catch {
+        // Ignore partial dates
+      }
+    };
+
+    const update = () => {
+      const price = parseAmountInput(priceInput.value);
+      const schedule = scheduleSelect.value as HdaSchedule;
+      const delayDays = Math.floor(Number(daysInput.value));
+      const commonDays = Math.floor(Number(commonDaysInput.value) || 0);
+
+      commonWrap.classList.toggle("opacity-50", schedule !== "schedule-h");
+      commonDaysInput.disabled = schedule !== "schedule-h";
+
+      rowsEl.innerHTML = "";
+      if (price === null || !Number.isInteger(delayDays) || delayDays < 0) {
+        totalEl.textContent = "—";
+        dailyRateEl.textContent = "Enter a valid SPA price and non-negative delay days.";
+        return;
+      }
+
+      const res = calculateLad({
+        spaPrice: price,
+        delayDays,
+        schedule,
+        commonFacilitiesDelayDays: Math.max(0, commonDays),
+      });
+
+      totalEl.textContent = formatRM(res.totalLad);
+      dailyRateEl.textContent =
+        schedule === "schedule-h"
+          ? `Vacant possession: ${formatRM(res.dailyRate)}/day · Common facilities (last 20%): ${formatRM(res.commonFacilitiesDailyRate)}/day`
+          : `Vacant possession daily rate: ${formatRM(res.dailyRate)}/day (10% p.a. ÷ 365 days)`;
+
+      const addRow = (c1: string, c2: string, c3: string) => {
+        const tr = document.createElement("tr");
+        tr.className = "border-t";
+        const td1 = document.createElement("td");
+        td1.className = "px-2.5 py-1.5";
+        td1.textContent = c1;
+        const td2 = document.createElement("td");
+        td2.className = "px-2.5 py-1.5 text-muted-foreground";
+        td2.textContent = c2;
+        const td3 = document.createElement("td");
+        td3.className = "px-2.5 py-1.5 text-right tabular-nums font-medium";
+        td3.textContent = c3;
+        tr.append(td1, td2, td3);
+        rowsEl.appendChild(tr);
+      };
+
+      addRow(
+        `Late Vacant Possession (${res.delayDays} days)`,
+        `10% × ${formatRM(res.spaPrice)} × ${res.delayDays} ÷ 365`,
+        formatRM(res.vacantPossessionLad),
+      );
+      if (res.commonFacilitiesDelayDays > 0) {
+        addRow(
+          `Late Common Facilities (${res.commonFacilitiesDelayDays} days)`,
+          `10% × 20% × ${formatRM(res.spaPrice)} × ${res.commonFacilitiesDelayDays} ÷ 365`,
+          formatRM(res.commonFacilitiesLad),
+        );
+      }
+
+      tribunalEl.textContent = res.exceedsTribunalLimit
+        ? "This estimate exceeds the RM50,000 monetary jurisdiction of the Tribunal for Homebuyer Claims (TTPR). Claims above RM50,000 are typically filed in the Sessions or High Court (unless both parties consent in writing to Tribunal jurisdiction)."
+        : "This estimate is within the RM50,000 monetary jurisdiction of the Tribunal for Homebuyer Claims (TTPR), provided the claim is filed within 12 months from CCC or expiry of the defect liability period.";
+      trackCalculatorSubmit("lad-calculator");
+    };
+
+    startDateInput?.addEventListener("change", () => {
+      syncFromDates();
+      update();
+    });
+    handoverDateInput?.addEventListener("change", () => {
+      syncFromDates();
+      update();
+    });
+    scheduleSelect.addEventListener("change", () => {
+      syncFromDates();
+      update();
+    });
+    priceInput.addEventListener("input", update);
+    daysInput.addEventListener("input", update);
+    commonDaysInput.addEventListener("input", update);
+  });
+</script>

@@ -1,0 +1,390 @@
+---
+import DashboardLayout from "@/layouts/DashboardLayout.astro";
+import { authLinkWithCallback } from "@/lib/auth-helpers";
+import Icon from "@/components/Icon.astro";
+import { buildVerifiedBadgeEmbedHtml, isEligibleForVerifiedBadge } from "@/lib/badges";
+import { calculateProfileCompleteness } from "@/lib/dashboard/completeness";
+import { getDashboardOverviewStats, getOwnedDashboardLawyer } from "@/lib/dashboard/queries";
+import { absoluteUrl } from "@/lib/env";
+import { badge, button, card } from "@/lib/ui";
+import { formatPersonName } from "@/lib/utils/name-format";
+
+const user = Astro.locals.user;
+if (!user) {
+  return Astro.redirect(authLinkWithCallback("/auth/signin", Astro.url.pathname), 302);
+}
+
+const lawyer = await getOwnedDashboardLawyer(user.id);
+const stats = lawyer ? await getDashboardOverviewStats(lawyer.id) : null;
+const justClaimed = Astro.url.searchParams.get("claimed") === "1";
+
+const displayName = lawyer ? formatPersonName(lawyer.name) : "";
+const completeness = lawyer
+  ? calculateProfileCompleteness({
+      bio: lawyer.bio,
+      email: lawyer.email,
+      phone: lawyer.phone,
+      state: lawyer.state,
+      city: lawyer.city,
+      address: lawyer.address,
+      linkedin: lawyer.linkedin,
+      languages: lawyer.languages,
+      practiceAreaCount: lawyer.practiceAreaCount,
+      isVerified: lawyer.isVerified,
+    })
+  : null;
+
+const BAR_STATUS_LABELS: Record<string, string> = {
+  active: "Active — good standing",
+  inactive: "Inactive",
+  suspended: "Suspended",
+  deceased: "Deceased",
+  struck_off: "Struck off",
+};
+const TIER_LABELS: Record<string, string> = { free: "Free plan", premium: "Premium", featured: "Featured" };
+
+function formatHours(hours: number | null): string {
+  if (hours === null) return "—";
+  if (hours < 1) return "< 1 hour";
+  if (hours < 48) {
+    const rounded = Math.round(hours * 10) / 10;
+    return `${rounded} ${rounded === 1 ? "hour" : "hours"}`;
+  }
+  const days = Math.round((hours / 24) * 10) / 10;
+  return `${days} days`;
+}
+
+const eligible = lawyer ? isEligibleForVerifiedBadge(lawyer) : false;
+
+let studio: {
+  badgePath: string;
+  alt: string;
+  snippets: { html: { light: string; dark: string }; markdown: { light: string; dark: string } };
+} | null = null;
+
+if (lawyer && eligible) {
+  const safeSlug = encodeURIComponent(lawyer.slug);
+  const badgePath = `/badges/${safeSlug}.svg`;
+  const profileUrl = absoluteUrl(`/lawyers/${safeSlug}`);
+  const alt = `${displayName} — Bar-Verified on LawKita`;
+  const mdAlt = alt.replace(/[[\]\\]/g, "\\$&");
+  studio = {
+    badgePath,
+    alt,
+    snippets: {
+      html: {
+        light: buildVerifiedBadgeEmbedHtml({ slug: lawyer.slug, name: displayName, theme: "light" }),
+        dark: buildVerifiedBadgeEmbedHtml({ slug: lawyer.slug, name: displayName, theme: "dark" }),
+      },
+      markdown: {
+        light: `[![${mdAlt}](${absoluteUrl(badgePath)})](${profileUrl})`,
+        dark: `[![${mdAlt}](${absoluteUrl(`${badgePath}?theme=dark`)})](${profileUrl})`,
+      },
+    },
+  };
+}
+---
+
+<DashboardLayout
+  title="Dashboard"
+  activeNav="overview"
+  lawyer={lawyer}
+  pendingEnquiryCount={stats?.pendingEnquiries ?? lawyer?.pendingEnquiryCount ?? 0}
+>
+  {
+    lawyer && stats && completeness && (
+      <div class="space-y-6">
+        {justClaimed && (
+          <div role="status" class="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900">
+            <Icon name="PartyPopper" class="mt-0.5 size-5 shrink-0" />
+            <div>
+              <p class="font-semibold">Your profile is now claimed.</p>
+              <p class="mt-0.5 text-sm">
+                Welcome to LawKita. Complete your profile below so clients can find and contact you.
+              </p>
+            </div>
+          </div>
+        )}
+
+        <section class={`${card} overflow-hidden`} aria-labelledby="welcome-heading">
+          <div class="bg-gradient-card p-6 sm:p-8">
+            <p class="text-sm font-medium text-muted-foreground">Welcome back</p>
+            <h1 id="welcome-heading" class="mt-1 font-heading text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
+              {displayName}
+            </h1>
+            <div class="mt-4 flex flex-wrap items-center gap-2">
+              {lawyer.isVerified ? (
+                <span class={badge("success")}>
+                  <Icon name="BadgeCheck" class="size-3.5" />
+                  Bar verified
+                </span>
+              ) : (
+                <span class={badge("outline")}>
+                  <Icon name="ShieldCheck" class="size-3.5" />
+                  Claimed — Bar verification pending
+                </span>
+              )}
+              <span class={badge(lawyer.isActive && (lawyer.barStatus ?? "active") === "active" ? "secondary" : "destructive")}>
+                Bar status: {BAR_STATUS_LABELS[lawyer.barStatus ?? "active"] ?? lawyer.barStatus}
+              </span>
+              <span class={badge("outline")}>{TIER_LABELS[lawyer.subscriptionTier] ?? lawyer.subscriptionTier}</span>
+            </div>
+          </div>
+        </section>
+
+        <section aria-labelledby="stats-heading">
+          <h2 id="stats-heading" class="sr-only">Enquiry statistics</h2>
+          <div class="grid gap-4 sm:grid-cols-3">
+            <div class={`${card} p-5`}>
+              <div class="flex items-center justify-between text-sm text-muted-foreground">
+                <span>Enquiries (last 30 days)</span>
+                <Icon name="MessageSquare" class="size-4" />
+              </div>
+              <p class="nums-stat mt-2 text-3xl">{stats.enquiriesLast30Days.toLocaleString("en-MY")}</p>
+              <p class="mt-1 text-xs text-muted-foreground">{stats.totalEnquiries.toLocaleString("en-MY")} all-time</p>
+            </div>
+            <div class={`${card} p-5`}>
+              <div class="flex items-center justify-between text-sm text-muted-foreground">
+                <span>Pending enquiries</span>
+                <Icon name="Inbox" class="size-4" />
+              </div>
+              <p class="nums-stat mt-2 text-3xl">{stats.pendingEnquiries.toLocaleString("en-MY")}</p>
+              <a href="/dashboard/enquiries" class="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+                {stats.pendingEnquiries > 0 ? "Review pending enquiries" : "Open enquiries inbox"}
+                <Icon name="ArrowRight" class="size-3" />
+              </a>
+            </div>
+            <div class={`${card} p-5`}>
+              <div class="flex items-center justify-between text-sm text-muted-foreground">
+                <span>Response rate</span>
+                <Icon name="Clock" class="size-4" />
+              </div>
+              <p class="nums-stat mt-2 text-3xl">{stats.responseRate === null ? "—" : `${stats.responseRate}%`}</p>
+              <p class="mt-1 text-xs text-muted-foreground">
+                {stats.totalEnquiries === 0
+                  ? "No enquiries yet"
+                  : stats.avgResponseTimeHours === null
+                    ? "No responses yet"
+                    : `Avg. response time: ${formatHours(stats.avgResponseTimeHours)}`}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section class={`${card} p-6`} aria-labelledby="completeness-heading">
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="completeness-heading" class="font-heading text-xl font-semibold">Profile completeness</h2>
+            <p class="nums-stat text-sm text-muted-foreground">
+              {completeness.completedCount} of {completeness.totalCount} complete
+            </p>
+          </div>
+          <div
+            class="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-muted"
+            role="progressbar"
+            aria-label="Profile completeness"
+            aria-valuenow={completeness.percentage}
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuetext={`${completeness.percentage}% complete`}
+          >
+            <div class="h-full rounded-full bg-primary transition-all" style={`width: ${completeness.percentage}%`} />
+          </div>
+          <p class="nums-stat mt-2 text-2xl">{completeness.percentage}%</p>
+          {completeness.missingItems.length > 0 ? (
+            <ul class="mt-4 divide-y rounded-lg border">
+              {completeness.missingItems.map((item) => (
+                <li>
+                  <a href={item.href} class="flex items-start gap-3 p-3 transition-colors hover:bg-accent">
+                    <span class="mt-0.5 size-4 shrink-0 rounded-full border-2 border-muted-foreground/40" aria-hidden="true" />
+                    <span class="min-w-0 flex-1">
+                      <span class="block text-sm font-medium">{item.label}</span>
+                      <span class="block text-xs text-muted-foreground">{item.description}</span>
+                    </span>
+                    <Icon name="ArrowRight" class="mt-0.5 size-4 text-muted-foreground" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p class="mt-4 flex items-center gap-2 text-sm text-emerald-700">
+              <Icon name="CircleCheck" class="size-4" />
+              Your profile is complete.
+            </p>
+          )}
+        </section>
+
+        <section class={`${card} p-6`} aria-labelledby="badge-heading">
+          <div class="flex items-start gap-3">
+            <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+              <Icon name="BadgeCheck" class="size-5" />
+            </span>
+            <div>
+              <h2 id="badge-heading" class="font-heading text-xl font-semibold">Bar-Verified on LawKita badge</h2>
+              <p class="mt-1 text-sm text-muted-foreground">
+                Show clients your Malaysian Bar verification on your firm website, email signature, or blog.
+              </p>
+            </div>
+          </div>
+
+          {studio ? (
+            <div class="mt-6 space-y-5" data-badge-studio>
+              <div role="group" aria-label="Badge theme" class="inline-flex rounded-lg border bg-muted p-1">
+                <button
+                  type="button"
+                  data-theme-option="light"
+                  aria-pressed="true"
+                  class="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors aria-pressed:bg-background aria-pressed:shadow-sm"
+                >
+                  <Icon name="Sun" class="size-4" />
+                  Light
+                </button>
+                <button
+                  type="button"
+                  data-theme-option="dark"
+                  aria-pressed="false"
+                  class="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors aria-pressed:bg-background aria-pressed:shadow-sm"
+                >
+                  <Icon name="Moon" class="size-4" />
+                  Dark
+                </button>
+              </div>
+
+              <div
+                data-badge-preview
+                data-theme="light"
+                class="flex min-h-36 items-center justify-center rounded-xl border bg-white p-6 transition-colors data-[theme=dark]:border-slate-700 data-[theme=dark]:bg-slate-900"
+              >
+                <img
+                  src={studio.badgePath}
+                  data-light-src={studio.badgePath}
+                  data-dark-src={`${studio.badgePath}?theme=dark`}
+                  width="280"
+                  height="68"
+                  alt={studio.alt}
+                />
+              </div>
+
+              <div class="grid gap-4 lg:grid-cols-2">
+                {(["html", "markdown"] as const).map((format) => (
+                  <div>
+                    <div class="flex items-center justify-between gap-2">
+                      <h3 class="text-sm font-semibold">{format === "html" ? "HTML embed" : "Markdown"}</h3>
+                      <button
+                        type="button"
+                        data-copy-format={format}
+                        class={button({ variant: "secondary", size: "sm" })}
+                      >
+                        <Icon name="Copy" class="size-4" />
+                        {format === "html" ? "Copy HTML" : "Copy Markdown"}
+                      </button>
+                    </div>
+                    {(["light", "dark"] as const).map((theme) => (
+                      <pre
+                        data-snippet-format={format}
+                        data-snippet-theme={theme}
+                        hidden={theme === "dark"}
+                        tabindex="0"
+                        aria-label={`${format === "html" ? "HTML" : "Markdown"} snippet (${theme} theme)`}
+                        class="mt-2 max-h-40 overflow-auto rounded-md border bg-muted/50 p-3 text-xs leading-relaxed whitespace-pre-wrap break-all"
+                      ><code>{studio!.snippets[format][theme]}</code></pre>
+                    ))}
+                  </div>
+                ))}
+              </div>
+              <p role="status" aria-live="polite" data-copy-status class="min-h-5 text-sm text-emerald-700" />
+            </div>
+          ) : (
+            <div class="mt-6 flex items-start gap-3 rounded-lg border border-dashed bg-muted/40 p-5">
+              <Icon name="Lock" class="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+              <div class="text-sm">
+                <p class="font-medium">Badge locked</p>
+                <p class="mt-1 text-muted-foreground">
+                  The Bar-Verified badge is available once your Malaysian Bar credentials are verified and your Bar
+                  status is active and in good standing.
+                </p>
+                <p class="mt-2 text-muted-foreground">
+                  Believe your Bar standing needs review?{" "}
+                  <a href="/contact" class="font-medium text-primary underline-offset-4 hover:underline">
+                    Contact us
+                  </a>
+                  .
+                </p>
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
+    )
+  }
+</DashboardLayout>
+
+<script>
+  type BadgeTheme = "light" | "dark";
+  type BadgeFormat = "html" | "markdown";
+
+  const studio = document.querySelector<HTMLElement>("[data-badge-studio]");
+  if (studio) {
+    let theme: BadgeTheme = "light";
+    const preview = studio.querySelector<HTMLElement>("[data-badge-preview]");
+    const img = preview?.querySelector<HTMLImageElement>("img");
+    const status = studio.querySelector<HTMLElement>("[data-copy-status]");
+    const themeButtons = studio.querySelectorAll<HTMLButtonElement>("[data-theme-option]");
+
+    const setTheme = (next: BadgeTheme) => {
+      theme = next;
+      themeButtons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.themeOption === next)));
+      if (preview) preview.dataset.theme = next;
+      if (img) {
+        const src = next === "dark" ? img.dataset.darkSrc : img.dataset.lightSrc;
+        if (src) img.src = src;
+      }
+      studio.querySelectorAll<HTMLElement>("[data-snippet-theme]").forEach((el) => {
+        el.hidden = el.dataset.snippetTheme !== next;
+      });
+    };
+
+    themeButtons.forEach((b) => {
+      b.addEventListener("click", () => setTheme(b.dataset.themeOption === "dark" ? "dark" : "light"));
+    });
+
+    const announce = (message: string) => {
+      if (!status) return;
+      status.textContent = "";
+      window.setTimeout(() => {
+        status.textContent = message;
+      }, 50);
+    };
+
+    const selectText = (el: HTMLElement) => {
+      const selection = window.getSelection();
+      if (!selection) return;
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    };
+
+    studio.querySelectorAll<HTMLButtonElement>("[data-copy-format]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const format: BadgeFormat = btn.dataset.copyFormat === "markdown" ? "markdown" : "html";
+        const snippet = studio.querySelector<HTMLElement>(
+          `[data-snippet-format="${format}"][data-snippet-theme="${theme}"]`
+        );
+        const text = snippet?.textContent ?? "";
+        if (!snippet || !text) return;
+        try {
+          if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+          await navigator.clipboard.writeText(text);
+          announce(format === "html" ? "Copied HTML embed code" : "Copied Markdown snippet");
+          const w = window as Window & { dataLayer?: unknown[] };
+          w.dataLayer = w.dataLayer || [];
+          w.dataLayer.push({ event: "badge_copied", badge_format: format, badge_theme: theme });
+        } catch {
+          selectText(snippet);
+          snippet.focus();
+          announce("Copy is blocked in this browser. The snippet is selected — press Ctrl+C (or ⌘C) to copy.");
+        }
+      });
+    });
+  }
+</script>

@@ -1,0 +1,302 @@
+---
+/**
+ * Authenticated lawyer dashboard shell: sticky top bar, desktop sidebar,
+ * mobile <details> navigation, and claim/empty states.
+ *
+ * Auth: pages MUST redirect signed-out visitors in their own frontmatter
+ * (via `authLinkWithCallback` from `@/lib/auth-helpers`). Astro cannot send a
+ * redirect Response from a nested layout once page rendering has started
+ * (it throws ResponseSentError), so this layout only renders a defensive
+ * sign-in prompt and never renders the <slot /> without a signed-in user.
+ *
+ * Data: pass `lawyer` from the page to avoid a second lookup. When `lawyer`
+ * is `undefined` it is loaded here via `getOwnedDashboardLawyer()` (always
+ * scoped by `lawyerOwnerCondition`). The <slot /> renders only when the user
+ * owns a claimed lawyer profile.
+ */
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Icon from "@/components/Icon.astro";
+import { authLinkWithCallback } from "@/lib/auth-helpers";
+import {
+  getOwnedDashboardLawyer,
+  getUserPendingClaim,
+  type DashboardLawyer,
+  type PendingDashboardClaim,
+} from "@/lib/dashboard/queries";
+import { button, card } from "@/lib/ui";
+import { formatMalaysiaDate } from "@/lib/utils/date";
+import { formatPersonName } from "@/lib/utils/name-format";
+
+export type DashboardNav = "overview" | "profile" | "enquiries" | "case-associations";
+
+interface Props {
+  title: string;
+  description?: string;
+  activeNav: DashboardNav;
+  lawyer?: DashboardLawyer | null;
+  pendingEnquiryCount?: number;
+  pendingClaim?: PendingDashboardClaim | null;
+}
+
+const { title, description = "Manage your LawKita lawyer profile and client enquiries.", activeNav } = Astro.props;
+
+const user = Astro.locals.user;
+const signInHref = authLinkWithCallback("/auth/signin", Astro.url.pathname);
+
+const lawyer: DashboardLawyer | null = user
+  ? Astro.props.lawyer === undefined
+    ? await getOwnedDashboardLawyer(user.id)
+    : Astro.props.lawyer
+  : null;
+
+const pendingClaim: PendingDashboardClaim | null =
+  user && !lawyer
+    ? Astro.props.pendingClaim === undefined
+      ? await getUserPendingClaim(user.id)
+      : Astro.props.pendingClaim
+    : null;
+
+const pendingEnquiryCount = Astro.props.pendingEnquiryCount ?? lawyer?.pendingEnquiryCount ?? 0;
+
+type NavItem = {
+  id: DashboardNav;
+  label: string;
+  href: string;
+  icon: "LayoutDashboard" | "UserPen" | "Inbox" | "Scale";
+  count?: number;
+};
+
+const navItems: NavItem[] = [
+  { id: "overview", label: "Overview", href: "/dashboard", icon: "LayoutDashboard" },
+  { id: "profile", label: "Profile", href: "/dashboard/profile", icon: "UserPen" },
+  { id: "enquiries", label: "Enquiries", href: "/dashboard/enquiries", icon: "Inbox", count: pendingEnquiryCount },
+  {
+    id: "case-associations",
+    label: "Case Associations",
+    href: "/dashboard/settings/case-associations",
+    icon: "Scale",
+  },
+];
+
+const publicProfileHref = lawyer ? `/lawyers/${encodeURIComponent(lawyer.slug)}` : null;
+const displayName = lawyer ? formatPersonName(lawyer.name) : null;
+const navLinkBase =
+  "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
+---
+
+<BaseLayout bare={true} noindex={true} canonical={null} title={title} description={description}>
+  <div class="min-h-screen bg-muted/30">
+    <header class="sticky top-0 z-40 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+      <div class="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4">
+        <div class="flex min-w-0 items-center gap-3">
+          <a href="/" class="font-heading text-lg font-semibold tracking-tight text-foreground">LawKita</a>
+          <span class="hidden text-sm text-muted-foreground sm:inline" aria-hidden="true">/</span>
+          <a href="/dashboard" class="hidden text-sm font-medium text-muted-foreground hover:text-foreground sm:inline">
+            Lawyer Dashboard
+          </a>
+        </div>
+        {
+          user ? (
+            <div class="flex min-w-0 items-center gap-3">
+              <span class="hidden max-w-[16rem] truncate text-sm text-muted-foreground md:inline" title={user.email}>
+                {user.email}
+              </span>
+              <button type="button" data-sign-out class={button({ variant: "outline", size: "sm" })}>
+                <Icon name="LogOut" class="size-4" />
+                <span data-sign-out-label>Sign out</span>
+              </button>
+            </div>
+          ) : (
+            <a href={signInHref} class={button({ size: "sm" })}>
+              Sign in
+            </a>
+          )
+        }
+      </div>
+    </header>
+
+    {
+      !user ? (
+        <div class="mx-auto max-w-xl px-4 py-16">
+          <div class={`${card} p-8 text-center`}>
+            <Icon name="Lock" class="mx-auto size-8 text-muted-foreground" />
+            <h1 class="mt-4 font-heading text-2xl font-semibold">Sign in required</h1>
+            <p class="mt-2 text-sm text-muted-foreground">Sign in to manage your LawKita lawyer profile.</p>
+            <a href={signInHref} class={button({ class: "mt-6" })}>
+              Sign in
+            </a>
+          </div>
+        </div>
+      ) : !lawyer ? (
+        <div class="mx-auto max-w-2xl px-4 py-12 sm:py-16">
+          {pendingClaim ? (
+            <section class={`${card} p-6 sm:p-8`} aria-labelledby="claim-pending-heading">
+              <div class="flex items-start gap-4">
+                <span class="flex size-11 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-800">
+                  <Icon name="Hourglass" class="size-5" />
+                </span>
+                <div class="min-w-0">
+                  <p class="text-xs font-semibold uppercase tracking-wide text-amber-800">Claim pending review</p>
+                  <h1 id="claim-pending-heading" class="mt-1 font-heading text-2xl font-semibold text-balance">
+                    {formatPersonName(pendingClaim.lawyerName)}
+                  </h1>
+                  <p class="mt-2 text-sm text-muted-foreground">
+                    Submitted {formatMalaysiaDate(pendingClaim.createdAt) ?? "recently"}. We verify every claim against
+                    Malaysian Bar records before granting access to the dashboard. If you have not finished verification,
+                    you can resume it now.
+                  </p>
+                  <div class="mt-5 flex flex-wrap gap-3">
+                    <a href={`/claim/${encodeURIComponent(pendingClaim.lawyerId)}`} class={button()}>
+                      Resume verification
+                      <Icon name="ArrowRight" class="size-4" />
+                    </a>
+                    <a
+                      href={`/lawyers/${encodeURIComponent(pendingClaim.lawyerSlug)}`}
+                      class={button({ variant: "outline" })}
+                    >
+                      View public profile
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </section>
+          ) : (
+            <section class={`${card} p-6 text-center sm:p-10`} aria-labelledby="claim-empty-heading">
+              <span class="mx-auto flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <Icon name="BadgeCheck" class="size-6" />
+              </span>
+              <h1 id="claim-empty-heading" class="mt-4 font-heading text-2xl font-semibold sm:text-3xl">
+                Find &amp; claim your profile
+              </h1>
+              <p class="mx-auto mt-3 max-w-md text-sm text-muted-foreground">
+                Your account is not linked to a lawyer profile yet. Search the directory for your name, then claim your
+                profile to edit it and receive client enquiries.
+              </p>
+              <div class="mt-6 flex flex-wrap justify-center gap-3">
+                <a href="/claim" class={button()}>
+                  Claim your profile
+                </a>
+                <a href="/lawyers" class={button({ variant: "outline" })}>
+                  <Icon name="Search" class="size-4" />
+                  Search lawyers
+                </a>
+              </div>
+            </section>
+          )}
+        </div>
+      ) : (
+        <div class="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-6 lg:flex-row lg:py-8">
+          <details class={`${card} group lg:hidden`}>
+            <summary class="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
+              <span class="flex items-center gap-2">
+                <Icon name="Menu" class="size-4" />
+                Dashboard menu
+              </span>
+              <Icon name="ChevronDown" class="size-4 transition-transform group-open:rotate-180" />
+            </summary>
+            <nav aria-label="Dashboard (mobile)" class="border-t p-2">
+              <ul class="space-y-1">
+                {navItems.map((item) => (
+                  <li>
+                    <a
+                      href={item.href}
+                      aria-current={item.id === activeNav ? "page" : undefined}
+                      class={`${navLinkBase} ${item.id === activeNav ? "bg-primary/10 text-primary" : "text-foreground hover:bg-accent"}`}
+                    >
+                      <Icon name={item.icon} class="size-4" />
+                      <span class="flex-1">{item.label}</span>
+                      {item.count && item.count > 0 ? (
+                        <span class="rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground tabular-nums">
+                          {item.count}
+                          <span class="sr-only"> pending</span>
+                        </span>
+                      ) : null}
+                    </a>
+                  </li>
+                ))}
+                <li>
+                  <a href={publicProfileHref} target="_blank" rel="noopener" class={`${navLinkBase} text-foreground hover:bg-accent`}>
+                    <Icon name="ExternalLink" class="size-4" />
+                    <span class="flex-1">View Public Profile</span>
+                    <span class="sr-only">(opens in a new tab)</span>
+                  </a>
+                </li>
+              </ul>
+            </nav>
+          </details>
+
+          <aside class="hidden w-60 shrink-0 lg:block">
+            <div class="sticky top-20 space-y-4">
+              <div class="px-3">
+                <p class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Signed in as</p>
+                <p class="mt-1 truncate font-heading text-base font-semibold" title={displayName ?? undefined}>
+                  {displayName}
+                </p>
+              </div>
+              <nav aria-label="Dashboard">
+                <ul class="space-y-1">
+                  {navItems.map((item) => (
+                    <li>
+                      <a
+                        href={item.href}
+                        aria-current={item.id === activeNav ? "page" : undefined}
+                        class={`${navLinkBase} ${item.id === activeNav ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}
+                      >
+                        <Icon name={item.icon} class="size-4" />
+                        <span class="flex-1">{item.label}</span>
+                        {item.count && item.count > 0 ? (
+                          <span class="rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground tabular-nums">
+                            {item.count}
+                            <span class="sr-only"> pending</span>
+                          </span>
+                        ) : null}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+              <div class="border-t pt-4">
+                <a
+                  href={publicProfileHref}
+                  target="_blank"
+                  rel="noopener"
+                  class={`${navLinkBase} text-muted-foreground hover:bg-accent hover:text-foreground`}
+                >
+                  <Icon name="ExternalLink" class="size-4" />
+                  <span class="flex-1">View Public Profile</span>
+                  <span class="sr-only">(opens in a new tab)</span>
+                </a>
+              </div>
+            </div>
+          </aside>
+
+          <div class="min-w-0 flex-1">
+            <slot />
+          </div>
+        </div>
+      )
+    }
+  </div>
+</BaseLayout>
+
+<script>
+  document.querySelectorAll<HTMLButtonElement>("[data-sign-out]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      const label = btn.querySelector<HTMLElement>("[data-sign-out-label]");
+      if (label) label.textContent = "Signing out…";
+      try {
+        await fetch("/api/auth/sign-out", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+          credentials: "same-origin",
+        });
+      } catch {
+        // Network failure: still leave the dashboard; the session cookie expires server-side.
+      } finally {
+        window.location.href = "/";
+      }
+    });
+  });
+</script>
