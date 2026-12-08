@@ -27,7 +27,10 @@ ENV ASTRO_TELEMETRY_DISABLED=1
 ENV HOST=0.0.0.0
 ENV PORT=3000
 
-RUN addgroup --system --gid 1001 nodejs \
+# tini runs as PID 1 so SIGTERM stops node at once. Without it node ignores
+# SIGTERM as PID 1 and every deploy waits for the 10 s kill timeout.
+RUN apk add --no-cache tini \
+  && addgroup --system --gid 1001 nodejs \
   && adduser --system --uid 1001 astro
 
 COPY --from=builder --chown=astro:nodejs /app/package.json ./package.json
@@ -37,4 +40,5 @@ COPY --from=builder --chown=astro:nodejs /app/dist ./dist
 USER astro
 EXPOSE 3000
 
+ENTRYPOINT ["/sbin/tini", "--"]
 CMD ["node", "./dist/server/entry.mjs"]

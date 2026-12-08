@@ -1,7 +1,10 @@
 node_modules
+dist
+.astro
 .next
 .git
 .gitignore
+.github
 *.md
 .env
 .env.local
@@ -9,4 +12,13 @@ node_modules
 .DS_Store
 .vscode
 .idea
+.agents
+.agent-runs
+.claude
+.gemini
+.cursor
 coverage
+docs
+tests
+Dockerfile
+.dockerignore
