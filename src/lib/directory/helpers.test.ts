@@ -6,6 +6,7 @@ import {
   buildDirectoryCollectionSchema,
   buildFirmProfileSchema,
   buildLawyerNeutralSummary,
+  resolveLawyerRole,
   buildLawyerProfileGraphSchema,
   buildPageHref,
   buildPaginationNumbers,
@@ -187,6 +188,7 @@ describe("factual neutral lawyer summary", () => {
       practiceAreas: ["Family Law", "Conveyancing"],
       credentials: ["Commissioner for Oaths"],
       languages: ["English", "Bahasa Malaysia"],
+      isMalaysianBarMember: true,
     });
     expect(summary).toContain("Siti Aminah binti Ali is a Partner at Aminah & Co in Petaling Jaya, Selangor.");
     expect(summary).toContain("Admitted to the Malaysian Bar in 2015 (11 years at the Bar).");
@@ -199,8 +201,41 @@ describe("factual neutral lawyer summary", () => {
   });
 
   test("sparse record stays concise and factual", () => {
-    const summary = buildLawyerNeutralSummary({ name: "Tan Wei Ming" });
+    const summary = buildLawyerNeutralSummary({ name: "Tan Wei Ming", isMalaysianBarMember: true });
     expect(summary).toBe("Tan Wei Ming is an Advocate & Solicitor in Malaysia.");
+  });
+
+  test("never states Malaysian Bar membership or the A&S title without a supporting record", () => {
+    const unknown = buildLawyerNeutralSummary({
+      name: "Tan Wei Ming",
+      barAdmissionDate: new Date("2015-03-10T00:00:00+08:00"),
+      yearsAtBar: 11,
+    });
+    expect(unknown).toBe("Tan Wei Ming is a Lawyer in Malaysia. Admitted to practice in 2015 (11 years since admission).");
+    expect(unknown).not.toContain("Malaysian Bar");
+    expect(unknown).not.toContain("Advocate & Solicitor");
+
+    const sabah = buildLawyerNeutralSummary({
+      name: "Jane Lim",
+      city: "Kota Kinabalu",
+      state: "Sabah",
+      professionalTitle: "Advocate (Sabah)",
+      yearsAtBar: 4,
+      isMalaysianBarMember: false,
+    });
+    expect(sabah).toContain("Jane Lim is an Advocate (Sabah) in Kota Kinabalu, Sabah.");
+    expect(sabah).toContain("Recorded with 4 years since admission.");
+    expect(sabah).not.toContain("Malaysian Bar");
+
+    const syarie = buildLawyerNeutralSummary({ name: "Ahmad bin Ali", professionalTitle: "Peguam Syarie" });
+    expect(syarie).toBe("Ahmad bin Ali is a Peguam Syarie in Malaysia.");
+  });
+
+  test("resolveLawyerRole prefers designation, then the recorded title, then a safe default", () => {
+    expect(resolveLawyerRole({ designation: " Partner ", professionalTitle: "Advocate (Sabah)" })).toBe("Partner");
+    expect(resolveLawyerRole({ professionalTitle: "Advocate (Sarawak)", isMalaysianBarMember: false })).toBe("Advocate (Sarawak)");
+    expect(resolveLawyerRole({ isMalaysianBarMember: true })).toBe("Advocate & Solicitor");
+    expect(resolveLawyerRole({})).toBe("Lawyer");
   });
 });
 
@@ -250,6 +285,8 @@ describe("Schema.org JSON-LD builders", () => {
       primaryFirmId: "firm-1",
       firmName: "AMINAH & CO",
       firmSlug: "aminah-co-subang-jaya",
+      isMalaysianBarMember: true,
+      professionalTitle: "Advocate & Solicitor",
       isVerified: true,
       isClaimed: true,
       isActive: true,
@@ -327,6 +364,29 @@ describe("Schema.org JSON-LD builders", () => {
     expect((graph[1].worksFor as Record<string, unknown>)["@id"]).toBe(
       "https://lawkita.com/firms/aminah-co-subang-jaya#org"
     );
+    expect((graph[1].memberOf as Record<string, unknown>).name).toBe("Malaysian Bar");
+
+    // A lawyer the record does not place with the Malaysian Bar (for example a
+    // Sabah advocate): no memberOf, no "High Court of Malaya", no Malaysian Bar.
+    const sabahSchema = buildLawyerProfileGraphSchema(
+      {
+        ...mockLawyer,
+        designation: null,
+        barMembershipNumber: null,
+        isVerified: false,
+        isMalaysianBarMember: false,
+        professionalTitle: "Advocate (Sabah)",
+      },
+      "https://lawkita.com/lawyers/siti-aminah"
+    );
+    assertNoNullishValues(sabahSchema);
+    const sabahPerson = (sabahSchema["@graph"] as Record<string, unknown>[])[1];
+    expect(sabahPerson.jobTitle).toBe("Advocate (Sabah)");
+    expect(sabahPerson.memberOf).toBeUndefined();
+    const sabahSerialized = JSON.stringify(sabahSchema);
+    expect(sabahSerialized).not.toContain("Malaysian Bar");
+    expect(sabahSerialized).not.toContain("High Court of Malaya");
+    expect(sabahSerialized).toContain("Professional Admission");
   });
 
   test("buildFirmProfileSchema emits LegalService with image fallback, knowsAbout, employee refs, and zero serviceType", () => {

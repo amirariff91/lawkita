@@ -17,6 +17,8 @@ import { cached } from "@/lib/cache";
 import { db } from "@/lib/db";
 import {
   PUBLIC_LAWYER_COLUMNS,
+  malaysianBarMemberSql,
+  professionalTitleSql,
   publicCaseAssociationConditions,
   subscriptionTierOrderDesc,
 } from "@/lib/db/visibility";
@@ -258,6 +260,8 @@ export async function getLawyerBySlug(
     .select({
       ...PUBLIC_LAWYER_COLUMNS,
       firmSlug: firms.slug,
+      isMalaysianBarMember: malaysianBarMemberSql,
+      professionalTitle: professionalTitleSql,
     })
     .from(lawyers)
     .leftJoin(firms, eq(lawyers.primaryFirmId, firms.id))

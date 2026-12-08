@@ -29,6 +29,7 @@ import { safeHttpUrl, safeImageUrl } from "@/lib/utils/json-ld";
 import { getLawyerMetaDescription, getLawyerMetaTitle } from "@/lib/utils/seo";
 import {
   buildLawyerNeutralSummary,
+  resolveLawyerRole,
   buildLawyerProfileGraphSchema,
   formatDisplayDate,
   languageHubSlug,
@@ -110,7 +111,10 @@ const neutralSummary = buildLawyerNeutralSummary({
   credentials: lawyer.credentials,
   languages: lawyer.languages,
   qualification: lawyer.qualification,
+  professionalTitle: lawyer.professionalTitle,
+  isMalaysianBarMember: lawyer.isMalaysianBarMember,
 });
+const roleLabel = resolveLawyerRole(lawyer);
 
 const practiceLinks = lawyer.practiceAreas.map((entry) => ({
   name: entry.practiceArea.name,
@@ -239,7 +243,7 @@ const roleLabels: Record<string, string> = {
             </div>
 
             <p class="text-base text-muted-foreground">
-              <span>{lawyer.designation?.trim() || "Advocate & Solicitor"}</span>
+              <span>{roleLabel}</span>
               {
                 displayFirmName && (
                   <>
@@ -372,7 +376,9 @@ const roleLabels: Record<string, string> = {
           {
             lawyer.barMembershipNumber && (
               <div>
-                <dt class="text-muted-foreground">Malaysian Bar Membership No.</dt>
+                <dt class="text-muted-foreground">
+                  {lawyer.isMalaysianBarMember ? "Malaysian Bar Membership No." : "Membership No."}
+                </dt>
                 <dd class="mt-0.5 font-medium text-foreground tabular-nums">
                   {lawyer.barMembershipNumber}
                 </dd>
@@ -684,7 +690,7 @@ const roleLabels: Record<string, string> = {
             <div>
               <h2 class="text-base font-semibold text-foreground">Are you {displayName}?</h2>
               <p class="mt-1 text-sm text-muted-foreground">
-                Claim this profile to verify your Malaysian Bar credentials and keep your contact details up to date.
+                Claim this profile to verify your {lawyer.isMalaysianBarMember ? "Malaysian Bar credentials" : "credentials"} and keep your contact details up to date.
               </p>
             </div>
             <a href={`/claim/${lawyer.id}`} class={button({ size: "sm" })}>

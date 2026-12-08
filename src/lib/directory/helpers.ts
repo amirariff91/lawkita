@@ -212,6 +212,28 @@ export interface LawyerNeutralSummaryInput {
   credentials?: readonly string[] | null;
   languages?: readonly string[] | null;
   qualification?: string | null;
+  /** Title recorded by the source ("Advocate (Sabah)", "Peguam Syarie", ...). */
+  professionalTitle?: string | null;
+  /** Only true when the record supports Malaysian Bar membership. Defaults to false. */
+  isMalaysianBarMember?: boolean;
+}
+
+/**
+ * The role shown for a lawyer: their own designation, else the title the
+ * source records, else "Advocate & Solicitor" for recorded Malaysian Bar
+ * members, else the neutral "Lawyer". Sabah and Sarawak advocates and Peguam
+ * Syarie are not Advocates & Solicitors of the High Court of Malaya.
+ */
+export function resolveLawyerRole(input: {
+  designation?: string | null;
+  professionalTitle?: string | null;
+  isMalaysianBarMember?: boolean;
+}): string {
+  return (
+    input.designation?.trim() ||
+    input.professionalTitle?.trim() ||
+    (input.isMalaysianBarMember ? "Advocate & Solicitor" : "Lawyer")
+  );
 }
 
 /**
@@ -219,7 +241,8 @@ export interface LawyerNeutralSummaryInput {
  * verified database fields. Never invents claims, superlatives, or outcomes.
  */
 export function buildLawyerNeutralSummary(input: LawyerNeutralSummaryInput): string {
-  const role = input.designation?.trim() || "Advocate & Solicitor";
+  const role = resolveLawyerRole(input);
+  const isMember = input.isMalaysianBarMember === true;
   const article = /^[aeiou]/i.test(role) ? "an" : "a";
   const firm = input.firmName?.trim();
   const where = firmPlaceLabel(input.city ?? null, input.state ?? null);
@@ -231,14 +254,21 @@ export function buildLawyerNeutralSummary(input: LawyerNeutralSummaryInput): str
 
   if (input.barAdmissionDate) {
     const year = malaysiaYear(input.barAdmissionDate);
-    const yearsNote =
-      typeof input.yearsAtBar === "number" && input.yearsAtBar > 0
-        ? ` (${input.yearsAtBar} ${input.yearsAtBar === 1 ? "year" : "years"} at the Bar)`
-        : "";
-    sentences.push(`Admitted to the Malaysian Bar in ${year}${yearsNote}.`);
+    const yearsLabel = `${input.yearsAtBar} ${input.yearsAtBar === 1 ? "year" : "years"}`;
+    const hasYears = typeof input.yearsAtBar === "number" && input.yearsAtBar > 0;
+    if (isMember) {
+      const yearsNote = hasYears ? ` (${yearsLabel} at the Bar)` : "";
+      sentences.push(`Admitted to the Malaysian Bar in ${year}${yearsNote}.`);
+    } else {
+      const yearsNote = hasYears ? ` (${yearsLabel} since admission)` : "";
+      sentences.push(`Admitted to practice in ${year}${yearsNote}.`);
+    }
   } else if (typeof input.yearsAtBar === "number" && input.yearsAtBar > 0) {
+    const yearsLabel = `${input.yearsAtBar} ${input.yearsAtBar === 1 ? "year" : "years"}`;
     sentences.push(
-      `Recorded with ${input.yearsAtBar} ${input.yearsAtBar === 1 ? "year" : "years"} at the Malaysian Bar.`
+      isMember
+        ? `Recorded with ${yearsLabel} at the Malaysian Bar.`
+        : `Recorded with ${yearsLabel} since admission.`
     );
   }
 
@@ -281,8 +311,11 @@ export function buildLawyerProfileGraphSchema(
   const linkedin = safeHttpUrl(lawyer.linkedin);
   const firmUrl = lawyer.firmSlug ? absoluteUrl(`/firms/${lawyer.firmSlug}`) : null;
 
+  const isMember = lawyer.isMalaysianBarMember === true;
+  const role = resolveLawyerRole(lawyer);
+
   const hasCredential: Record<string, unknown>[] = [];
-  if (lawyer.barMembershipNumber || lawyer.barAdmissionDate) {
+  if (isMember && (lawyer.barMembershipNumber || lawyer.barAdmissionDate)) {
     hasCredential.push(
       stripNullish({
         "@type": "EducationalOccupationalCredential",
@@ -300,6 +333,15 @@ export function buildLawyerProfileGraphSchema(
           : {}),
       })
     );
+  } else if (!isMember && lawyer.barAdmissionDate) {
+    // Not recorded with the Malaysian Bar (Sabah or Sarawak advocate, Peguam
+    // Syarie, or unknown): state the admission date only, name no body.
+    hasCredential.push({
+      "@type": "EducationalOccupationalCredential",
+      credentialCategory: "Professional Admission",
+      name: lawyer.professionalTitle?.trim() || "Admission to legal practice",
+      dateCreated: lawyer.barAdmissionDate.toISOString().slice(0, 10),
+    });
   }
   for (const cred of lawyer.credentials ?? []) {
     const trimmed = cred?.trim();
@@ -342,7 +384,7 @@ export function buildLawyerProfileGraphSchema(
     "@id": personId,
     name: displayName,
     url: canonicalUrl,
-    jobTitle: lawyer.designation?.trim() || "Advocate & Solicitor",
+    jobTitle: role,
     description: lawyer.bio?.trim() || undefined,
     image: image ? absoluteUrl(image) : undefined,
     telephone: lawyer.phone?.trim() || undefined,
@@ -357,11 +399,13 @@ export function buildLawyerProfileGraphSchema(
           url: firmUrl ?? undefined,
         })
       : undefined,
-    memberOf: {
-      "@type": "Organization",
-      name: "Malaysian Bar",
-      url: "https://www.malaysianbar.org.my",
-    },
+    memberOf: isMember
+      ? {
+          "@type": "Organization",
+          name: "Malaysian Bar",
+          url: "https://www.malaysianbar.org.my",
+        }
+      : undefined,
     alumniOf: alumniOf.length > 0 ? alumniOf : undefined,
     hasCredential: hasCredential.length > 0 ? hasCredential : undefined,
     knowsAbout: knowsAbout.length > 0 ? knowsAbout : undefined,

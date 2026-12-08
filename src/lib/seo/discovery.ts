@@ -186,6 +186,5 @@ export function buildPricingMd(baseUrl = getAppUrl()): string {
 - Onboarding: There is no self-service online checkout. After claiming your profile, email lawyers@lawkita.com (or use ${origin}/contact) and the LawKita team activates your plan manually.
 - Invoicing: Paid plans are invoiced manually by the LawKita team via lawyers@lawkita.com; payment instructions are included on each invoice.
 - Plan changes: Email lawyers@lawkita.com to upgrade, downgrade or cancel; changes apply from the next invoiced billing period.
-- Refund policy: 14-day money-back guarantee for new subscribers on first payment (contact support@lawkita.com).
 `;
 }

@@ -51,6 +51,28 @@ export const PUBLIC_LAWYER_COLUMNS = {
 } as const;
 
 /**
+ * Whether the directory record supports the statement "member of the
+ * Malaysian Bar": the profile is Bar-verified, or an imported source lists the
+ * Malaysian Bar (or a State Bar Committee of it) as a jurisdiction. Sabah and
+ * Sarawak advocates and Peguam Syarie belong to other bodies, so pages must
+ * not state Malaysian Bar membership for them. Exposes one boolean derived
+ * from `importData`; the raw column stays private.
+ */
+export const malaysianBarMemberSql = sql<boolean>`(${lawyers.isVerified} OR coalesce((${lawyers.importData} -> 'jurisdictions')::text LIKE '%Malaysian Bar%', false))`;
+
+/**
+ * The professional title the imported source records for the lawyer, limited
+ * to a fixed allow-list. Null when the source records none of them.
+ */
+export const professionalTitleSql = sql<string | null>`CASE
+  WHEN jsonb_exists(${lawyers.importData} -> 'lawyer_types', 'Advocate & Solicitor') THEN 'Advocate & Solicitor'
+  WHEN jsonb_exists(${lawyers.importData} -> 'lawyer_types', 'Advocate (Sabah)') THEN 'Advocate (Sabah)'
+  WHEN jsonb_exists(${lawyers.importData} -> 'lawyer_types', 'Advocate (Sarawak)') THEN 'Advocate (Sarawak)'
+  WHEN jsonb_exists(${lawyers.importData} -> 'lawyer_types', 'Peguam Syarie') THEN 'Peguam Syarie'
+  ELSE NULL
+END`;
+
+/**
  * Public-safe column projection for `firms`.
  * Structurally excludes private/internal columns (`ownerId`, `importData`).
  */

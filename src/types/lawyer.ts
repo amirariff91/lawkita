@@ -10,6 +10,10 @@ export type PracticeArea = typeof practiceAreas.$inferSelect;
 // Extended lawyer type with relations (public-safe: excludes userId/scrapedData/importData)
 export interface LawyerWithRelations extends PublicLawyer {
   firmSlug: string | null;
+  /** True only when the record supports "member of the Malaysian Bar" (see visibility.ts). */
+  isMalaysianBarMember: boolean;
+  /** Title recorded by the imported source (fixed allow-list), or null. */
+  professionalTitle: string | null;
   practiceAreas: {
     practiceArea: PracticeArea;
     experienceLevel: "beginner" | "intermediate" | "expert" | null;
