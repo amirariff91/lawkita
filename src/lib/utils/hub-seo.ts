@@ -77,16 +77,16 @@ export function buildStateHubDescription(
 ): string {
   if (lawyerCount > 0 && firmCount > 0) {
     return truncateForDescription(
-      `Browse ${lawyerCount.toLocaleString("en-MY")} Bar-registered lawyers across ${firmCount.toLocaleString("en-MY")} law firms in ${stateName}, Malaysia. Explore ${cityCount} cities, practice areas, courts and services.`
+      `Browse ${lawyerCount.toLocaleString("en-MY")} lawyers across ${firmCount.toLocaleString("en-MY")} law firms in ${stateName}, Malaysia. Explore ${cityCount} cities, practice areas, courts and services.`
     );
   }
   if (lawyerCount > 0) {
     return truncateForDescription(
-      `Browse ${lawyerCount.toLocaleString("en-MY")} Bar-registered lawyers in ${stateName}, Malaysia by city, practice area, language and legal services.`
+      `Browse ${lawyerCount.toLocaleString("en-MY")} lawyers in ${stateName}, Malaysia by city, practice area, language and legal services.`
     );
   }
   return truncateForDescription(
-    `Find Bar-registered lawyers and law firms in ${stateName}, Malaysia. Browse by city, practice area, court jurisdiction and legal services.`
+    `Find lawyers and law firms in ${stateName}, Malaysia. Browse by city, practice area, court jurisdiction and legal services.`
   );
 }
 
@@ -124,16 +124,16 @@ export function buildCityHubDescription(
   const place = cityName.toLowerCase() === stateName.toLowerCase() ? cityName : `${cityName}, ${stateName}`;
   if (lawyerCount > 0 && firmCount > 0) {
     return truncateForDescription(
-      `Find ${lawyerCount.toLocaleString("en-MY")} Bar-registered lawyers across ${firmCount.toLocaleString("en-MY")} law firms in ${place}. Filter by practice area, Commissioner for Oaths, Peguam Syarie and languages.`
+      `Find ${lawyerCount.toLocaleString("en-MY")} lawyers across ${firmCount.toLocaleString("en-MY")} law firms in ${place}. Filter by practice area, Commissioner for Oaths, Peguam Syarie and languages.`
     );
   }
   if (lawyerCount > 0) {
     return truncateForDescription(
-      `Find ${lawyerCount.toLocaleString("en-MY")} Bar-registered lawyers in ${place}, with firm details, years at the Bar, practice areas and local services.`
+      `Find ${lawyerCount.toLocaleString("en-MY")} lawyers in ${place}, with firm details, years at the Bar, practice areas and local services.`
     );
   }
   return truncateForDescription(
-    `Find Bar-registered lawyers and law firms in ${place}. Browse by practice area, local services and languages spoken.`
+    `Find lawyers and law firms in ${place}. Browse by practice area, local services and languages spoken.`
   );
 }
 
@@ -244,11 +244,11 @@ export function buildLanguageHubDescription(
   if (lawyerCount > 0) {
     const noun = lawyerCount === 1 ? "lawyer" : "lawyers";
     return truncateForDescription(
-      `${lawyerCount.toLocaleString("en-MY")} ${languageName}-speaking Bar-registered ${noun} in ${where}, with firm details, practice areas and years at the Bar.`
+      `${lawyerCount.toLocaleString("en-MY")} ${languageName}-speaking ${noun} in ${where}, with firm details, practice areas and years at the Bar.`
     );
   }
   return truncateForDescription(
-    `Find ${languageName}-speaking Bar-registered lawyers in ${where} by practice area, city and firm on LawKita.`
+    `Find ${languageName}-speaking lawyers in ${where} by practice area, city and firm on LawKita.`
   );
 }
 

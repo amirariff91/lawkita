@@ -448,14 +448,14 @@ export const LANGUAGE_DEFINITIONS: readonly LanguageDefinition[] = [
     nativeLabel: "Bahasa Melayu",
     aliases: ["Bahasa Malaysia", "Bahasa Melayu", "Malay", "BM"],
     description:
-      "Malaysian Bar-registered lawyers who advise and conduct legal proceedings in Bahasa Malaysia.",
+      "Lawyers in Malaysia who advise and conduct legal proceedings in Bahasa Malaysia.",
   },
   {
     slug: "english",
     name: "English",
     aliases: ["English", "Eng"],
     description:
-      "Malaysian Bar-registered lawyers who provide legal advice, drafting, and representation in English.",
+      "Lawyers in Malaysia who provide legal advice, drafting, and representation in English.",
   },
   {
     slug: "mandarin",
@@ -610,7 +610,7 @@ export function resolveLanguage(raw: string): {
   return {
     slug: slugifyLabel(cleaned),
     name: cleaned,
-    description: `Malaysian Bar-registered lawyers who speak ${cleaned}.`,
+    description: `Lawyers in Malaysia who speak ${cleaned}.`,
   };
 }
 

@@ -23,7 +23,7 @@ const DEFAULT_OG_IMAGE_PATH = "/og-default.png";
 const SITE_LOGO_PATH = "/logo.png";
 const MALAYSIAN_BAR_URL = "https://www.malaysianbar.org.my";
 const SITE_DESCRIPTION =
-  "Malaysian lawyer and law firm directory covering Malaysian Bar registered advocates, solicitors, law firms, and free Malaysian legal calculators.";
+  "Malaysian lawyer and law firm directory covering advocates and solicitors, Sabah and Sarawak advocates, Peguam Syarie, law firms, and free Malaysian legal calculators.";
 
 /**
  * Recursively strips `null`, `undefined`, whitespace-only strings, empty

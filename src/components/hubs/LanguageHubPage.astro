@@ -128,7 +128,7 @@ const schema = buildHubCollectionSchema({
       <p class="text-base leading-relaxed text-muted-foreground">
         {
           result.total > 0
-            ? `LawKita lists ${result.total.toLocaleString("en-MY")} Bar-registered ${language.name}-speaking ${result.total === 1 ? "lawyer" : "lawyers"} in ${where}. ${language.description}`
+            ? `LawKita lists ${result.total.toLocaleString("en-MY")} ${language.name}-speaking ${result.total === 1 ? "lawyer" : "lawyers"} in ${where}. ${language.description}`
             : language.description
         }
       </p>

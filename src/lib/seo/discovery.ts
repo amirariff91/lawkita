@@ -70,11 +70,11 @@ export function buildLlmsTxt(stats?: LlmsTxtStats, baseUrl = getAppUrl()): strin
 
   return `# LawKita
 
-> Malaysia's independent directory of Malaysian Bar registered lawyers and law firms, paired with free Malaysian statutory calculators, legal guides, and public legal research.
+> Malaysia's independent directory of lawyers and law firms, paired with free Malaysian statutory calculators, legal guides, and public legal research.
 
 ## Coverage & Editorial Standards
 
-- Directory scope: ${lawyersLabel} Bar-registered Advocates & Solicitors and ${firmsLabel} law firms across all 16 Malaysian states and federal territories.
+- Directory scope: ${lawyersLabel} lawyers (Malaysian Bar advocates and solicitors, Sabah and Sarawak advocates, and Peguam Syarie) and ${firmsLabel} law firms across all 16 Malaysian states and federal territories.
 - Neutral facts only: LawKita publishes verifiable directory facts (Bar admission date, firm affiliation, location, practice areas, panel appointments such as Commissioner for Oaths, Notary Public, Peguam Syarie, YBGK Legal Aid, and MIMC/AIAC Mediators). LawKita does not publish star ratings, user reviews, or lawyer outcome ratios.
 - Case records: High-profile Malaysian court cases list only verified lawyer associations for active practitioners who have not opted out.
 - Statutory rates last verified: ${VERIFIED_ON} (sources: LHDN, Stamp Act 1949, Solicitors' Remuneration Order 2023, Malaysian Bar circulars).

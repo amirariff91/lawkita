@@ -158,8 +158,8 @@ export function getHomeMetaDescription(stats?: {
 }): string {
   const lawyersText =
     typeof stats?.lawyerCount === "number" && stats.lawyerCount > 0
-      ? `${formatRoundedCount(stats.lawyerCount)} Malaysian Bar registered lawyers`
-      : "Malaysian Bar registered lawyers";
+      ? `${formatRoundedCount(stats.lawyerCount)} lawyers in Malaysia`
+      : "lawyers in Malaysia";
   const firmsText =
     typeof stats?.firmCount === "number" && stats.firmCount > 0
       ? `${formatRoundedCount(stats.firmCount)} law firms`
@@ -350,8 +350,8 @@ export function getLocationHubMetaDescription(
   const place = formatPlace(city, state) || state;
   const lawyerPart =
     counts?.lawyers && counts.lawyers > 0
-      ? `${counts.lawyers.toLocaleString("en-US")} Bar-registered lawyers`
-      : "Bar-registered lawyers";
+      ? `${counts.lawyers.toLocaleString("en-US")} lawyers`
+      : "lawyers";
   const firmPart =
     counts?.firms && counts.firms > 0
       ? ` across ${counts.firms.toLocaleString("en-US")} law firms`
