@@ -105,7 +105,7 @@ const HUB_LAWYER_SELECTION = {
   credentials: lawyers.credentials,
 } as const;
 
-const HUB_FIRM_SELECTION = {
+export const HUB_FIRM_SELECTION = {
   id: firms.id,
   slug: firms.slug,
   name: firms.name,
@@ -131,7 +131,7 @@ function toNumberOrNull(value: string | number | null | undefined): number | nul
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function toHubFirmItem(row: {
+export function toHubFirmItem(row: {
   id: string;
   slug: string;
   name: string;

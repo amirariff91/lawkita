@@ -27,7 +27,13 @@ import {
 } from "@/lib/db/queries/hubs";
 import { parseStrictPage, resolvePaginationState } from "@/lib/search/search-params";
 import { card, container } from "@/lib/ui";
+import { getFirmPlaceSummary } from "@/lib/db/queries/firm-location-hubs";
 import { credentialHubPath } from "@/lib/utils/credential-hub-seo";
+import {
+  bestFirmHubLink,
+  firmStateHubPath,
+  type FirmPlaceSummary,
+} from "@/lib/utils/firm-location-hubs";
 import {
   buildBilingualHreflang,
   buildCityHubDescription,
@@ -65,7 +71,13 @@ const emptyStats: LocationHubStats = {
   topFirms: [],
 };
 
-const [result, stats, siblingCityCounts, areaCounts, serviceCounts] = await Promise.all([
+const emptyFirmSummary: FirmPlaceSummary = {
+  total: { count: 0, maxUpdatedAt: null },
+  states: new Map(),
+  cities: new Map(),
+};
+
+const [result, stats, siblingCityCounts, areaCounts, serviceCounts, firmSummary] = await Promise.all([
   getLocationLawyersPage({
     stateName: state.name,
     cityMatchNames,
@@ -84,7 +96,14 @@ const [result, stats, siblingCityCounts, areaCounts, serviceCounts] = await Prom
   getCredentialCountsForPlaceCached(state.name, cityMatchNames).catch(
     () => ({} as Record<string, number>)
   ),
+  getFirmPlaceSummary().catch(() => emptyFirmSummary),
 ]);
+
+// City firm hub when it passes the >= 5 firm gate, otherwise the state firm hub.
+const firmHubLink = bestFirmHubLink(firmSummary, { state, city }) ?? {
+  href: firmStateHubPath(state.slug),
+  label: state.name,
+};
 
 const pagination = resolvePaginationState(basePath, rawPage, result.totalPages);
 const indexable = isLocationHubIndexable(result.total) && !pagination.isOutOfRange;
@@ -251,10 +270,10 @@ const hreflangAlternates = buildBilingualHreflang(
             <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
               <h2 class="text-lg font-semibold text-foreground">Law Firms in {city.name}</h2>
               <a
-                href={`/firms?state=${encodeURIComponent(state.name)}`}
+                href={firmHubLink.href}
                 class="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
               >
-                All firms in {state.name}
+                All firms in {firmHubLink.label}
                 <Icon name="ArrowRight" class="size-4" />
               </a>
             </div>

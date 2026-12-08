@@ -200,6 +200,51 @@ describe("Cross-branch SEO integration invariants", () => {
     }
   });
 
+  test("firm location hubs exist for every state and city, 404 unknown places, and replace /firms?state= links", () => {
+    const pagesDir = join(ROOT, "src/pages");
+    const firmLocationPages = walkAstroPages(join(pagesDir, "firms/location")).map((f) =>
+      relative(pagesDir, f)
+    );
+    expect(firmLocationPages).toEqual([
+      "firms/location/[state].astro",
+      "firms/location/[state]/[city].astro",
+      "firms/location/index.astro",
+    ]);
+
+    // Same route shape as the lawyer location hubs
+    const lawyerLocationPages = walkAstroPages(join(pagesDir, "lawyers/location")).map((f) =>
+      relative(pagesDir, f).replace(/^lawyers\//, "firms/")
+    );
+    expect(lawyerLocationPages).toEqual(firmLocationPages);
+
+    for (const rel of ["firms/location/[state].astro", "firms/location/[state]/[city].astro"]) {
+      const src = readFileSync(join(pagesDir, rel), "utf8");
+      expect(src, `${rel} must 404 unknown places`).toMatch(/Astro\.response\.status = 404;\s*return Astro\.rewrite\("\/404"\)/);
+    }
+
+    // Crawlable firm paths replace the robots-disallowed ?state= filter links
+    for (const rel of ["lawyers/location/[state].astro", "lawyers/location/[state]/[city].astro"]) {
+      const src = readFileSync(join(pagesDir, rel), "utf8");
+      expect(src, `${rel} still links /firms?state=`).not.toContain("/firms?state=");
+    }
+    expect(readFileSync(join(pagesDir, "lawyers/location/[state].astro"), "utf8")).toContain(
+      "firmStateHubPath(state.slug)"
+    );
+    expect(readFileSync(join(pagesDir, "lawyers/location/[state]/[city].astro"), "utf8")).toContain(
+      "bestFirmHubLink(firmSummary, { state, city })"
+    );
+
+    // Firm profile breadcrumbs and /firms both link into the hubs
+    expect(readFileSync(join(pagesDir, "firms/[slug].astro"), "utf8")).toContain("...firmHubCrumbs");
+    expect(readFileSync(join(pagesDir, "firms/index.astro"), "utf8")).toContain("Browse Law Firms by State");
+
+    // Firm hubs are English-only: no hreflang pairing with /ms routes
+    const hubView = readFileSync(join(ROOT, "src/components/hubs/FirmLocationHubPage.astro"), "utf8");
+    expect(hubView).not.toContain("hreflang");
+    expect(hubView).toContain("resolvePaginationState(basePath, rawPage, result.totalPages)");
+    expect(hubView).toContain("canonical={pagination.canonicalPath}");
+  });
+
   test("homepage bank panel links point directly to canonical bank slugs (zero internal 301 hops)", () => {
     const homeSrc = readFileSync(join(ROOT, "src/pages/index.astro"), "utf8");
     const blockMatch = /const featuredBankPanels = \[([\s\S]*?)\];/.exec(homeSrc);

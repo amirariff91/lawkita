@@ -1,0 +1,236 @@
+---
+/**
+ * Shared Astro view for /firms/location/[state] and /firms/location/[state]/[city].
+ * Lists indexable firms (`indexableFirmCondition`) in hub firm order, with the
+ * `>= 5` firm indexation gate shared with bank panel hubs, strict
+ * self-canonical pagination, and links to city hubs and the lawyer location hubs.
+ */
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Breadcrumbs, { type BreadcrumbItem } from "@/components/Breadcrumbs.astro";
+import Icon from "@/components/Icon.astro";
+import JsonLd from "@/components/JsonLd.astro";
+import HubFirmCard from "@/components/hubs/HubFirmCard.astro";
+import HubLinkList, { type HubLinkItem } from "@/components/hubs/HubLinkList.astro";
+import HubPagination from "@/components/hubs/HubPagination.astro";
+import { getAllStates, type CityDefinition, type StateDefinition } from "@/lib/constants/locations";
+import { getFirmPlaceSummary, listFirmsByLocation } from "@/lib/db/queries/firm-location-hubs";
+import type { PaginatedFirms } from "@/lib/db/queries/hubs";
+import { parseStrictPage, resolvePaginationState } from "@/lib/search/search-params";
+import { card, container } from "@/lib/ui";
+import {
+  firmCityHubPath,
+  firmCountForCity,
+  firmCountForState,
+  firmLocationIndexPath,
+  firmStateHubPath,
+  type FirmPlaceSummary,
+} from "@/lib/utils/firm-location-hubs";
+import {
+  buildFirmLocationHubDescription,
+  buildFirmLocationHubTitle,
+  buildHubCollectionSchema,
+  isFirmLocationHubIndexable,
+} from "@/lib/utils/hub-seo";
+import { formatFirmName } from "@/lib/utils/name-format";
+import { areaPlaceLabel } from "@/lib/utils/practice-area-location-seo";
+
+interface Props {
+  state: StateDefinition;
+  city?: CityDefinition;
+}
+
+const PAGE_SIZE = 20;
+const { state, city } = Astro.props;
+
+const rawPage = Astro.url.searchParams.get("page");
+const { page } = parseStrictPage(rawPage);
+const basePath = city ? firmCityHubPath(state.slug, city.slug) : firmStateHubPath(state.slug);
+const placeText = city ? areaPlaceLabel({ state, city }) : `${state.name}, Malaysia`;
+const lawyerHubPath = city
+  ? `/lawyers/location/${state.slug}/${city.slug}`
+  : `/lawyers/location/${state.slug}`;
+
+const emptyPage: PaginatedFirms = { firms: [], total: 0, page, totalPages: 0 };
+const emptySummary: FirmPlaceSummary = {
+  total: { count: 0, maxUpdatedAt: null },
+  states: new Map(),
+  cities: new Map(),
+};
+
+const [result, summary] = await Promise.all([
+  listFirmsByLocation({ state, city, page, limit: PAGE_SIZE }).catch((err: unknown) => {
+    console.error(`firm location ${basePath}: firms query failed`, err);
+    return emptyPage;
+  }),
+  getFirmPlaceSummary().catch((err: unknown) => {
+    console.error(`firm location ${basePath}: counts query failed`, err);
+    return emptySummary;
+  }),
+]);
+
+const pagination = resolvePaginationState(basePath, rawPage, result.totalPages);
+const indexable = isFirmLocationHubIndexable(result.total) && !pagination.isOutOfRange;
+
+const cityLinks: HubLinkItem[] = state.cities
+  .filter((c) => c.slug !== city?.slug)
+  .map((c) => ({
+    href: firmCityHubPath(state.slug, c.slug),
+    label: c.name,
+    count: firmCountForCity(summary, state.slug, c.slug),
+  }))
+  .filter((item) => (item.count ?? 0) > 0)
+  .sort((a, b) => (b.count ?? 0) - (a.count ?? 0) || a.label.localeCompare(b.label));
+
+const otherStateLinks: HubLinkItem[] = getAllStates()
+  .filter((s) => s.slug !== state.slug)
+  .map((s) => ({
+    href: firmStateHubPath(s.slug),
+    label: s.name,
+    count: firmCountForState(summary, s.slug),
+  }));
+
+const heading = city ? `Law Firms in ${placeText}` : `Law Firms in ${state.name}, Malaysia`;
+const title = buildFirmLocationHubTitle(state.name, city?.name, result.total, pagination.page);
+const description = buildFirmLocationHubDescription(state.name, city?.name, result.total);
+
+const crumbs: BreadcrumbItem[] = [
+  { label: "Law Firms", href: "/firms" },
+  { label: "Locations", href: firmLocationIndexPath() },
+  { label: state.name, href: firmStateHubPath(state.slug) },
+];
+if (city) crumbs.push({ label: city.name, href: basePath });
+
+const schema = buildHubCollectionSchema({
+  name: heading,
+  description,
+  path: pagination.canonicalPath,
+  totalItems: result.total,
+  startPosition: (result.page - 1) * PAGE_SIZE + 1,
+  items: result.firms.map((firm) => ({
+    name: formatFirmName(firm.name),
+    path: `/firms/${firm.slug}`,
+  })),
+});
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  canonical={pagination.canonicalPath}
+  noindex={!indexable}
+>
+  <JsonLd slot="head" data={schema} />
+
+  <div class={`${container} py-8`}>
+    <Breadcrumbs items={crumbs} />
+
+    <header class="max-w-3xl">
+      <h1 class="text-3xl font-bold tracking-tight text-foreground">{heading}</h1>
+      <p class="mt-3 text-base leading-relaxed text-muted-foreground">
+        {
+          result.total > 0
+            ? `LawKita lists ${result.total.toLocaleString("en-MY")} ${result.total === 1 ? "law firm" : "law firms"} in ${placeText}. Each firm profile shows any lawyers listed under the firm, and its office address and contact details where recorded.`
+            : `No law firms in ${placeText} are listed on LawKita yet.`
+        }
+      </p>
+    </header>
+
+    <div class="mt-8 space-y-10">
+      {
+        !city && cityLinks.length > 0 && (
+          <HubLinkList title={`Browse Law Firms by City in ${state.name}`} items={cityLinks} />
+        )
+      }
+
+      <section>
+        <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="text-lg font-semibold text-foreground">
+            {city ? `Law Firms Listed in ${city.name}` : `All Law Firms in ${state.name}`}
+          </h2>
+          <p class="text-sm text-muted-foreground tabular-nums">
+            {result.total.toLocaleString("en-MY")} {result.total === 1 ? "firm" : "firms"} listed
+            {result.totalPages > 1 ? ` · Page ${result.page} of ${result.totalPages}` : ""}
+          </p>
+        </div>
+
+        {
+          result.firms.length > 0 ? (
+            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {result.firms.map((firm) => (
+                <HubFirmCard firm={firm} showBankPanels={firm.bankPanels.length > 0} />
+              ))}
+            </div>
+          ) : (
+            <div class={`${card} p-8 text-center text-sm text-muted-foreground`}>
+              No law firms in {placeText} are listed on this page.{" "}
+              <a
+                href={city ? firmStateHubPath(state.slug) : firmLocationIndexPath()}
+                class="font-medium text-primary hover:underline"
+              >
+                {city ? `See all law firms in ${state.name}` : "Browse all Malaysian states"}
+              </a>
+            </div>
+          )
+        }
+
+        <HubPagination
+          currentPage={result.page}
+          totalPages={result.totalPages}
+          basePath={basePath}
+        />
+      </section>
+
+      <section class={`${card} p-5`}>
+        <h2 class="text-base font-semibold text-foreground">
+          Looking for an Individual Lawyer in {city ? city.name : state.name}?
+        </h2>
+        <p class="mt-1 text-sm text-muted-foreground">
+          Browse Bar-registered lawyers in {placeText} in the LawKita lawyer directory.
+        </p>
+        <a
+          href={lawyerHubPath}
+          class="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+        >
+          Lawyers in {city ? city.name : state.name}
+          <Icon name="ArrowRight" class="size-3.5" />
+        </a>
+      </section>
+
+      {
+        city && (
+          <HubLinkList title={`Law Firms in Other Cities in ${state.name}`} items={cityLinks} />
+        )
+      }
+
+      {
+        !city && (
+          <HubLinkList title="Law Firms in Other Malaysian States" items={otherStateLinks} />
+        )
+      }
+
+      <nav aria-label="Related links" class="flex flex-wrap gap-3 border-t pt-5 text-sm">
+        {
+          city && (
+            <>
+              <a href={firmStateHubPath(state.slug)} class="font-medium text-primary hover:underline">
+                All law firms in {state.name}
+              </a>
+              <span class="text-muted-foreground">·</span>
+            </>
+          )
+        }
+        <a href={firmLocationIndexPath()} class="font-medium text-primary hover:underline">
+          Law firms by state
+        </a>
+        <span class="text-muted-foreground">·</span>
+        <a href="/firms/bank-panel" class="font-medium text-primary hover:underline">
+          Bank Panel Law Firms
+        </a>
+        <span class="text-muted-foreground">·</span>
+        <a href="/firms" class="font-medium text-primary hover:underline">
+          Browse All Law Firms
+        </a>
+      </nav>
+    </div>
+  </div>
+</BaseLayout>
