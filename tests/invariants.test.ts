@@ -9,7 +9,7 @@ import {
   subscriptionTierOrderDesc,
 } from "@/lib/db/visibility";
 import { getAppUrl } from "@/lib/env";
-import { notFound } from "@/lib/http";
+import { endpointNotFound, notFound } from "@/lib/http";
 import { parseStrictPage, resolvePaginationState } from "@/lib/search/search-params";
 import { formatMalaysiaDate } from "@/lib/utils/date";
 import { safeImageUrl } from "@/lib/utils/json-ld";
@@ -182,6 +182,16 @@ describe("LawKita mechanical product invariants", () => {
     };
     const res = await notFound(mockAstro);
     expect(mockAstro.response.status).toBe(404);
+    expect(await res.text()).toBe("rewrote:/404");
+  });
+
+  test("endpointNotFound renders /404 and forces HTTP 404 even if the rewrite returned 200", async () => {
+    const res = await endpointNotFound({
+      rewrite: async (path: string) =>
+        new Response(`rewrote:${path}`, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } }),
+    });
+    expect(res.status).toBe(404);
+    expect(res.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
     expect(await res.text()).toBe("rewrote:/404");
   });
 });
