@@ -4,7 +4,7 @@
  * Single source of truth for:
  * - Natural Bahasa Malaysia legal copy, UI labels, titles, meta descriptions,
  *   editorial paragraphs, and FAQs for all 16 Malaysian states, top 30 cities,
- *   all 20 Level-1 practice areas, all 5 credential services, and 3 calculators.
+ *   all 20 Level-1 practice areas, all 5 credential services, and 7 calculators.
  * - Symmetric reciprocal `hreflang` alternates (`en-MY`, `ms-MY`, `x-default`).
  * - Indexable BM hub path catalog (`getMsStaticHubPaths()`) for the sitemap shard.
  * - Valid `ms-MY` Schema.org JSON-LD builders with null/undefined stripping.
@@ -263,6 +263,10 @@ export const MS_UI = {
     "Maklumat pada halaman ini bersifat rujukan umum berdasarkan rekod direktori awam dan bukannya nasihat undang-undang rasmi. Sahkan kelayakan serta status Sijil Amalan semasa dengan Majlis Peguam Malaysia atau pihak berkuasa negeri yang berkaitan sebelum melantik peguam.",
   calculatorDisclaimer:
     "Anggaran ini dijana berdasarkan jadual kadar berkanun Malaysia yang disahkan untuk tujuan perancangan awal sahaja dan bukan nasihat undang-undang atau cukai. Jumlah akhir mungkin berbeza mengikut pengecualian semasa, perbelanjaan luar jangka (disbursements), dan SST.",
+  /** Translation of the English ToolShell notice, used by the BM pages of the four newer calculators. */
+  calculatorGeneralNoticeLead: "Maklumat umum sahaja:",
+  calculatorGeneralNotice:
+    "Kalkulator ini memberikan anggaran berdasarkan jadual berkanun Malaysia yang diterbitkan untuk tujuan maklumat umum. Ia bukan nasihat undang-undang atau cukai, dan pengecualian, perbelanjaan (disbursements), SST atau fakta khusus sesuatu kes boleh mengubah jumlah sebenar. Dapatkan nasihat peguambela dan peguamcara yang berdaftar dengan Majlis Peguam Malaysia sebelum bertindak berdasarkan sebarang pengiraan.",
 } as const;
 
 // ============================================================================
@@ -2255,7 +2259,7 @@ export const MS_SERVICES: readonly MsServiceInfo[] = [
 ];
 
 // ============================================================================
-// Core 3 Calculators (Bahasa Malaysia Copy)
+// All 7 Calculators (Bahasa Malaysia Copy)
 // ============================================================================
 
 export const MS_CALCULATORS: readonly MsCalculatorInfo[] = [
@@ -2364,6 +2368,174 @@ export const MS_CALCULATORS: readonly MsCalculatorInfo[] = [
         question: "Bagaimanakah cara mematikan setem perjanjian sewa secara dalam talian?",
         answer:
           "Anda atau peguam anda boleh memuat naik perjanjian yang telah ditandatangani melalui portal rasmi LHDN STAMPS dalam tempoh 30 hari dari tarikh tandatangan untuk mengelakkan penalti lewat setem.",
+      },
+    ],
+  },
+  {
+    enSlug: "employment-act-calculator",
+    enPath: "/tools/employment-act-calculator",
+    msSlug: "akta-kerja",
+    msPath: "/ms/kalkulator/akta-kerja",
+    name: "Kalkulator Kerja Lebih Masa & Faedah Penamatan Akta Kerja 1955",
+    metaTitle: "Kalkulator Lebih Masa & Penamatan Akta Kerja 1955",
+    description:
+      "Kira bayaran kerja lebih masa Akta Kerja 1955 (ORP/HRP 1.5x, 2x, 3x), tempoh notis minimum berkanun (s.12) dan faedah penamatan 1980.",
+    summary:
+      "Kira bayaran kerja lebih masa berdasarkan ORP/HRP (1.5x/2x/3x), tempoh notis berkanun di bawah s.12, dan faedah penamatan atau pemberhentian sementara di bawah Peraturan-Peraturan 1980.",
+    directAnswer:
+      "Di bawah Akta Kerja 1955 (dipinda 2023), Kadar Gaji Biasa (ORP) bagi pekerja bergaji bulanan ialah gaji bulanan dibahagi 26, manakala Kadar Gaji Sejam (HRP) ialah ORP dibahagi bilangan jam kerja biasa sehari (sehingga 8 jam). Bayaran kerja lebih masa berkanun ialah 1.5× HRP pada hari kerja biasa, 2.0× pada hari rehat dan 3.0× pada hari kelepasan am; tempoh notis minimum ialah 4–8 minggu (s.12) dan faedah penamatan ialah 10–20 hari bagi setiap tahun perkhidmatan.",
+    faqs: [
+      {
+        question:
+          "Siapakah yang layak menerima bayaran kerja lebih masa dan faedah penamatan berkanun di bawah Akta Kerja 1955?",
+        answer:
+          "Berikutan Akta Kerja (Pindaan) 2022 (berkuat kuasa 1 Januari 2023), Akta Kerja 1955 meliputi semua pekerja di Semenanjung Malaysia dan Labuan tanpa mengira gaji, KECUALI bayaran kerja lebih masa berkanun, kadar kerja pada hari rehat dan hari kelepasan am, elaun syif, serta faedah penamatan 1980, yang hanya terpakai secara automatik kepada pekerja bergaji RM4,000 sebulan atau kurang, atau pekerja yang melakukan kerja manual tanpa mengira gaji.",
+      },
+      {
+        question: "Mengapakah gaji bulanan dibahagi 26 bagi Kadar Gaji Biasa (ORP)?",
+        answer:
+          "Seksyen 60I(1)(a) Akta Kerja 1955 menetapkan bahawa gaji bulanan dibahagi 26 hari untuk mengira ORP pekerja bergaji bulanan, mencerminkan 26 hari kerja standard sebulan (tidak termasuk hari rehat mingguan). HRP kemudiannya ialah ORP dibahagi bilangan jam kerja biasa sehari.",
+      },
+      {
+        question: "Bagaimanakah faedah penamatan atau pemberhentian pekerja (retrenchment) berkanun dikira di Malaysia?",
+        answer:
+          "Di bawah Peraturan 6 Peraturan-Peraturan Kerja (Faedah Penamatan dan Pemberhentian Sementara) 1980, pekerja yang mempunyai sekurang-kurangnya 12 bulan perkhidmatan berterusan menerima gaji 10 hari bagi setiap tahun perkhidmatan (kurang daripada 2 tahun), 15 hari setahun (2 hingga kurang daripada 5 tahun), atau 20 hari setahun (5 tahun ke atas). Peraturan 6(2) mengira gaji sehari sebagai jumlah gaji bagi tempoh 12 bulan sebelumnya dibahagi 365.",
+      },
+      {
+        question: "Bolehkah majikan memberikan tempoh notis yang lebih pendek daripada s.12 Akta Kerja?",
+        answer:
+          "Di bawah Seksyen 12(2) Akta Kerja 1955, jika kontrak pekerjaan tidak menyatakan tempoh notis, tempoh minimum berkanun terpakai: 4 minggu (kurang daripada 2 tahun), 6 minggu (2 hingga kurang daripada 5 tahun), atau 8 minggu (5 tahun ke atas). Jika kontrak menyatakan tempoh notis, tempoh tersebut mestilah sama panjang bagi majikan dan pekerja (s.12(1)).",
+      },
+      {
+        question: "Adakah kalkulator ini terpakai di Sabah dan Sarawak?",
+        answer:
+          "Akta Kerja 1955 terpakai di Semenanjung Malaysia dan Wilayah Persekutuan Labuan. Sabah dan Sarawak tertakluk kepada Ordinan Buruh (Sabah Bab 67) dan Ordinan Buruh (Sarawak Bab 76), yang mempunyai struktur yang serupa tetapi dengan pindaan dan ambang yang diwartakan secara berasingan.",
+      },
+    ],
+  },
+  {
+    enSlug: "lad-calculator",
+    enPath: "/tools/lad-calculator",
+    msSlug: "lad",
+    msPath: "/ms/kalkulator/lad",
+    name: "Kalkulator LAD Kelewatan Penyerahan Hartanah Malaysia",
+    metaTitle: "Kalkulator LAD Malaysia (Kelewatan Penyerahan)",
+    description:
+      "Kalkulator LAD percuma di bawah Akta 118: kira pampasan lewat serah 10% setahun secara harian bagi SPA Jadual G (24 bulan) & Jadual H (36 bulan).",
+    summary:
+      "Kira Ganti Rugi Tertentu dan Ditetapkan (LAD) pada kadar 10% setahun secara harian bagi kelewatan penyerahan milikan kosong dan kemudahan bersama Jadual H di bawah Akta Pemajuan Perumahan (Kawalan dan Pelesenan) 1966.",
+    directAnswer:
+      "Di bawah Akta Pemajuan Perumahan (Kawalan dan Pelesenan) 1966 (Jadual G & H), pemaju yang lewat menyerahkan milikan kosong wajib membayar pembeli rumah Ganti Rugi Tertentu dan Ditetapkan (LAD) pada kadar 10% setahun yang dikira secara harian (harga SPA × 10% ÷ 365 × bilangan hari lewat), serta tambahan 10% setahun ke atas 20% terakhir harga bagi kelewatan kemudahan bersama strata.",
+    faqs: [
+      {
+        question:
+          "Berapa bulankah tempoh yang diberikan kepada pemaju untuk menyerahkan kunci di bawah Akta Pemajuan Perumahan 1966?",
+        answer:
+          "Di bawah Peraturan-Peraturan Pemajuan Perumahan (Kawalan dan Pelesenan) 1989, Jadual G (hartanah kediaman bertanah) menetapkan tempoh siap 24 bulan, manakala Jadual H (hartanah pecah bahagi atau strata seperti kondominium dan pangsapuri) menetapkan tempoh siap 36 bulan.",
+      },
+      {
+        question: "Adakah tempoh siap bagi LAD bermula dari tarikh bayaran tempahan atau tarikh SPA?",
+        answer:
+          "Dalam keputusan penting Mahkamah Persekutuan PJD Regency Sdn Bhd v Tribunal Tuntutan Pembeli Rumah [2021] 2 MLJ 60, Mahkamah Persekutuan memutuskan bahawa sekiranya pemaju mengutip bayaran tempahan sebelum SPA berkanun dimeterai, tempoh siap 24 bulan atau 36 bulan bermula dari tarikh bayaran tempahan tersebut dibuat.",
+      },
+      {
+        question: "Bagaimanakah cara menuntut pampasan LAD daripada pemaju perumahan di Malaysia?",
+        answer:
+          "Pembeli rumah boleh terlebih dahulu menghantar tuntutan bertulis secara rasmi kepada pemaju. Jika tidak dibayar atau dipertikaikan, tuntutan sehingga RM50,000 boleh difailkan di Tribunal Tuntutan Pembeli Rumah (TTPR) di bawah KPKT dengan fi pemfailan yang nominal tanpa memerlukan peguam, dalam tempoh 12 bulan dari tarikh CCC atau tamat tempoh liabiliti kecacatan. Tuntutan melebihi RM50,000 lazimnya diteruskan di mahkamah sivil.",
+      },
+      {
+        question: "Adakah LAD dikira berdasarkan harga bersih (selepas rebat pemaju) atau harga kasar SPA?",
+        answer:
+          "Dalam kes PJD Regency [2021] dan keputusan mahkamah rayuan Malaysia yang berikutnya, mahkamah telah memutuskan bahawa LAD dikira berdasarkan harga belian yang dinyatakan dalam SPA (melainkan terdapat pengecualian kontraktual yang khusus), walaupun pemaju kerap mempertikaikan potongan rebat. Dapatkan nasihat peguam litigasi hartanah jika SPA anda melibatkan rebat yang besar.",
+      },
+      {
+        question: "Bagaimana pula dengan lanjutan masa (EOT) Perintah Kawalan Pergerakan (PKP) COVID-19 ke atas tuntutan LAD?",
+        answer:
+          "Di bawah Akta Langkah-Langkah Sementara bagi Mengurangkan Kesan Penyakit Koronavirus 2019 (COVID-19) 2020, tempoh pengecualian berkanun tertentu (seperti 18 Mac 2020 hingga 31 Ogos 2020, dan lanjutan oleh Menteri sehingga 31 Disember 2020 jika diberikan) boleh dikecualikan daripada bilangan hari lewat LAD. Tolak sebarang tempoh pengecualian yang sah di sisi undang-undang semasa memasukkan bilangan hari lewat.",
+      },
+    ],
+  },
+  {
+    enSlug: "rpgt-calculator",
+    enPath: "/tools/rpgt-calculator",
+    msSlug: "cukai-keuntungan-harta-tanah",
+    msPath: "/ms/kalkulator/cukai-keuntungan-harta-tanah",
+    name: "Kalkulator Cukai Keuntungan Harta Tanah (CKHT/RPGT) Malaysia",
+    metaTitle: "Kalkulator CKHT (RPGT) Malaysia: Kadar Jadual 5",
+    description:
+      "Kalkulator CKHT percuma: kadar Jadual 5 Akta Cukai Keuntungan Harta Tanah 1976 bagi warganegara, PR, syarikat & warga asing serta pengecualian Jadual 4.",
+    summary:
+      "Anggarkan Cukai Keuntungan Harta Tanah di bawah Jadual 5 (warganegara/PR, syarikat Malaysia, penjual asing) dengan pengecualian Jadual 4 RM10,000/10% dan wang tahanan s.21B.",
+    directAnswer:
+      "Cukai Keuntungan Harta Tanah (CKHT/RPGT) di bawah Jadual 5 Akta Cukai Keuntungan Harta Tanah 1976 dikenakan ke atas keuntungan bersih pelupusan hartanah pada kadar 30% (Tahun 1–3), 20% (Tahun ke-4), 15% (Tahun ke-5) dan 0% mulai Tahun ke-6 dan seterusnya bagi warganegara Malaysia dan pemastautin tetap (10% bagi syarikat dan warga asing mulai Tahun ke-6 dan seterusnya). Penjual individu turut menerima pengecualian Jadual 4 sebanyak RM10,000 atau 10% daripada keuntungan boleh cukai, mengikut mana yang lebih tinggi.",
+    faqs: [
+      {
+        question: "Adakah warganegara Malaysia perlu membayar CKHT jika menjual hartanah selepas 5 tahun?",
+        answer:
+          "Tidak. Di bawah Akta Kewangan 2021 (berkuat kuasa 1 Januari 2022), warganegara Malaysia dan pemastautin tetap dikenakan CKHT 0% bagi pelupusan dalam tahun ke-6 dan tahun-tahun berikutnya. Walau bagaimanapun, penjual masih perlu mengemukakan borang CKHT 1A dan CKHT 3 kepada LHDN dalam tempoh 60 hari dari tarikh pelupusan.",
+      },
+      {
+        question: "Bagaimanakah pengecualian Jadual 4 sebanyak RM10,000 atau 10% berfungsi?",
+        answer:
+          "Di bawah Jadual 4 Akta Cukai Keuntungan Harta Tanah 1976, pelupus individu (warganegara, pemastautin tetap dan individu asing, tetapi bukan syarikat) boleh menolak RM10,000 atau 10% daripada keuntungan boleh cukai, mengikut mana yang lebih tinggi, sebelum kadar cukai Jadual 5 dikenakan.",
+      },
+      {
+        question: "Apakah perbelanjaan yang boleh ditolak daripada keuntungan boleh cukai CKHT?",
+        answer:
+          "Di bawah perenggan 4 dan 5 Jadual 2 Akta Cukai Keuntungan Harta Tanah 1976, potongan yang dibenarkan termasuk kos peningkatan nilai modal (seperti pengubahsuaian struktur yang disokong resit), fi guaman, duti setem yang dibayar semasa pemerolehan, fi penilaian, komisen ejen hartanah dan kos pengiklanan yang dilakukan untuk menjual hartanah.",
+      },
+      {
+        question: "Apakah wang tahanan Seksyen 21B yang ditolak oleh peguam pembeli?",
+        answer:
+          "Di bawah Seksyen 21B, peguamcara pemindahmilikan pembeli wajib menahan peratusan berkanun daripada harga belian (3% bagi warganegara/PR/syarikat dalam Tahun ke-4 dan seterusnya, 5% bagi syarikat dalam Tahun 1–3, atau 7% bagi bukan warganegara/syarikat asing) dan meremitkannya kepada LHDN dalam tempoh 60 hari sebagai jaminan bagi CKHT. Tiada wang tahanan diperlukan jika penjual mengemukakan CKHT 3 bagi pelupusan yang dikecualikan (seperti pelupusan oleh warganegara dalam Tahun ke-6 dan seterusnya atau pengecualian kediaman persendirian di bawah s.8).",
+      },
+      {
+        question: "Bilakah borang CKHT (CKHT 1A / 2A / 3) perlu dikemukakan kepada LHDN?",
+        answer:
+          "Kedua-dua penjual (CKHT 1A, serta CKHT 3 jika menuntut pengecualian) dan pembeli (CKHT 2A) wajib mengemukakan borang dalam tempoh 60 hari dari tarikh SPA (atau tarikh semua syarat duluan dipenuhi bagi kontrak bersyarat) melalui e-CKHT di MyTax LHDN.",
+      },
+    ],
+  },
+  {
+    enSlug: "estate-distribution-calculator",
+    enPath: "/tools/estate-distribution-calculator",
+    msSlug: "pembahagian-pusaka",
+    msPath: "/ms/kalkulator/pembahagian-pusaka",
+    name: "Kalkulator Pembahagian Harta Pusaka Tanpa Wasiat (Akta Pembahagian 1958)",
+    metaTitle: "Kalkulator Pusaka Akta Pembahagian 1958",
+    description:
+      "Kira bahagian harta pusaka tanpa wasiat bagi bukan Islam di Malaysia di bawah s.6 Akta Pembahagian 1958 untuk pasangan, anak (zuriat) dan ibu bapa.",
+    summary:
+      "Kira bahagian pecahan dan nilai RM yang tepat bagi harta pusaka orang bukan Islam yang meninggal dunia tanpa wasiat di Semenanjung Malaysia dan Sarawak di bawah s.6 Akta Pembahagian 1958.",
+    directAnswer:
+      "Apabila seorang bukan Islam di Semenanjung Malaysia atau Sarawak meninggal dunia tanpa wasiat yang sah (tidak berwasiat), Seksyen 6(1) Akta Pembahagian 1958 membahagikan harta pusaka bersih mengikut pecahan berkanun yang tetap: jika pasangan, anak (zuriat) dan ibu bapa semuanya masih hidup, pasangan menerima 1/4, anak-anak berkongsi 1/2 sama rata, dan ibu bapa berkongsi 1/4.",
+    faqs: [
+      {
+        question: "Siapakah yang tertakluk kepada Akta Pembahagian 1958 di Malaysia?",
+        answer:
+          "Akta Pembahagian 1958 (Akta 300) hanya terpakai kepada orang bukan Islam yang berdomisil di Semenanjung Malaysia dan Sarawak yang meninggal dunia tanpa wasiat yang sah, sama ada sepenuhnya atau sebahagiannya. Harta pusaka orang Islam tertakluk kepada hukum Faraid yang ditadbir di Mahkamah Syariah, manakala harta pusaka orang bukan Islam di Sabah tertakluk kepada Ordinan Pewarisan Tak Berwasiat 1960 (Intestate Succession Ordinance 1960).",
+      },
+      {
+        question:
+          "Bagaimanakah harta pusaka dibahagikan jika pasangan dan anak-anak masih hidup, tetapi kedua-dua ibu bapa telah meninggal dunia?",
+        answer:
+          "Di bawah Seksyen 6(1)(e) Akta Pembahagian 1958, pasangan yang masih hidup menerima 1/3 daripada harta pusaka bersih dan anak-anak (zuriat) yang masih hidup berkongsi baki 2/3 sama rata.",
+      },
+      {
+        question: "Apakah yang berlaku jika seorang anak meninggal dunia lebih awal daripada si mati tetapi meninggalkan cucu?",
+        answer:
+          "Di bawah peraturan berkanun 'per stirpes' (Seksyen 7 Akta Pembahagian 1958), anak-anak yang masih hidup kepada anak yang telah meninggal dunia terlebih dahulu mengambil tempat ibu atau bapa mereka dan berkongsi sama rata bahagian yang sepatutnya diterima oleh ibu atau bapa mereka.",
+      },
+      {
+        question:
+          "Adakah simpanan KWSP dan polisi insurans hayat yang mempunyai penama tertakluk kepada Akta Pembahagian 1958?",
+        answer:
+          "Secara amnya tidak. Bagi orang bukan Islam, penamaan KWSP menamakan benefisiari secara langsung, dan penamaan amanah ke atas polisi insurans hayat (bagi pasangan, anak atau ibu bapa di bawah Jadual 10 Akta Perkhidmatan Kewangan 2013) berada di luar harta pusaka. Akaun tanpa penama, baki bank dan hartanah atas nama tunggal membentuk sebahagian daripada harta pusaka yang memerlukan Surat Kuasa Mentadbir.",
+      },
+      {
+        question: "Apakah perbezaan antara Geran Probet dan Surat Kuasa Mentadbir?",
+        answer:
+          "Geran Probet dipohon di Mahkamah Tinggi apabila si mati meninggalkan wasiat yang sah yang menamakan wasi (lazimnya lebih cepat, 3–6 bulan). Surat Kuasa Mentadbir (LA) diperlukan apabila tiada wasiat; pemohon lazimnya memerlukan dua orang penjamin (melainkan dikecualikan atau harta pusaka adalah kecil di bawah Akta Harta Pusaka Kecil (Pembahagian) 1955) dan pembahagian mesti mematuhi Seksyen 6 dengan ketat.",
       },
     ],
   },

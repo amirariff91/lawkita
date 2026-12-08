@@ -116,6 +116,10 @@ export function buildLlmsTxt(stats?: LlmsTxtStats, baseUrl = getAppUrl()): strin
 - [Kalkulator Duti Setem & MOT](${origin}/ms/kalkulator/duti-setem)
 - [Kalkulator Yuran Guaman SRO 2023](${origin}/ms/kalkulator/yuran-guaman)
 - [Kalkulator Duti Setem Perjanjian Sewa](${origin}/ms/kalkulator/duti-setem-sewa)
+- [Kalkulator Lebih Masa & Penamatan Akta Kerja 1955](${origin}/ms/kalkulator/akta-kerja)
+- [Kalkulator LAD Kelewatan Penyerahan Hartanah](${origin}/ms/kalkulator/lad)
+- [Kalkulator Cukai Keuntungan Harta Tanah (CKHT)](${origin}/ms/kalkulator/cukai-keuntungan-harta-tanah)
+- [Kalkulator Pembahagian Harta Pusaka (Akta Pembahagian 1958)](${origin}/ms/kalkulator/pembahagian-pusaka)
 
 ## Machine-Readable & Pricing
 

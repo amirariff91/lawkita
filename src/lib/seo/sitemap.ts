@@ -215,6 +215,34 @@ const MS_STATIC_PAIRS: readonly MsStaticPair[] = [
     changefreq: "monthly",
     lastmod: VERIFIED_ON,
   },
+  {
+    msPath: "/ms/kalkulator/akta-kerja",
+    enPath: "/tools/employment-act-calculator",
+    priority: 0.8,
+    changefreq: "monthly",
+    lastmod: VERIFIED_ON,
+  },
+  {
+    msPath: "/ms/kalkulator/lad",
+    enPath: "/tools/lad-calculator",
+    priority: 0.8,
+    changefreq: "monthly",
+    lastmod: VERIFIED_ON,
+  },
+  {
+    msPath: "/ms/kalkulator/cukai-keuntungan-harta-tanah",
+    enPath: "/tools/rpgt-calculator",
+    priority: 0.8,
+    changefreq: "monthly",
+    lastmod: VERIFIED_ON,
+  },
+  {
+    msPath: "/ms/kalkulator/pembahagian-pusaka",
+    enPath: "/tools/estate-distribution-calculator",
+    priority: 0.8,
+    changefreq: "monthly",
+    lastmod: VERIFIED_ON,
+  },
 ];
 
 const MS_STATIC_BY_EN_PATH = new Map<string, string>(
