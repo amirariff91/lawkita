@@ -1,0 +1,30 @@
+---
+// One-line "as of" note for hub pages whose listed facts can go stale.
+// Renders nothing when the import date is unknown or the lookup fails.
+import { getDirectoryDataDate } from "@/lib/db/queries/data-freshness";
+import { formatMalaysiaDate } from "@/lib/utils/date";
+
+interface Props {
+  /** Optional sentence shown before the date, e.g. where the facts come from. */
+  note?: string;
+}
+
+const { note } = Astro.props;
+
+let asOf: string | null = null;
+try {
+  asOf = formatMalaysiaDate(await getDirectoryDataDate());
+} catch (error) {
+  console.error("Directory data date lookup failed:", error);
+}
+---
+
+{
+  (note || asOf) && (
+    <p class="text-xs text-muted-foreground" data-as-of-note>
+      {note}
+      {note && asOf ? " " : ""}
+      {asOf && `Directory records last imported on ${asOf}.`}
+    </p>
+  )
+}

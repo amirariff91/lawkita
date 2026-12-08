@@ -4,6 +4,7 @@
  * Uses `>= 10` fail-closed indexation gate, strict pagination, and
  * CollectionPage+ItemList JSON-LD.
  */
+import DataAsOfNote from "@/components/hubs/DataAsOfNote.astro";
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import Breadcrumbs, { type BreadcrumbItem } from "@/components/Breadcrumbs.astro";
 import JsonLd from "@/components/JsonLd.astro";
@@ -131,6 +132,9 @@ const schema = buildHubCollectionSchema({
             : language.description
         }
       </p>
+      <DataAsOfNote
+        note="Languages are compiled from public lawyer and firm listings. Confirm with the lawyer before you instruct them."
+      />
     </header>
 
     <div class="mt-8 space-y-10">
