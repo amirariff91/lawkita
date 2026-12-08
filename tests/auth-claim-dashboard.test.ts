@@ -546,6 +546,34 @@ describe("Astro route hygiene", () => {
     expect(readCode("src/pages/contact.astro")).toMatch(/<ContactForm\s*\/>/);
     expect(readCode("src/pages/lawyers/[slug].astro")).toContain("href={`/claim/${lawyer.id}`}");
   });
+
+  test("footer links the statutes, every calculator and the newer hubs, and every footer link has a route", () => {
+    const footer = readCode("src/components/Footer.astro");
+    for (const href of [
+      "/statutes",
+      "/tools/stamp-duty-calculator",
+      "/tools/legal-fees-calculator",
+      "/tools/tenancy-stamp-duty-calculator",
+      "/tools/employment-act-calculator",
+      "/tools/estate-distribution-calculator",
+      "/tools/lad-calculator",
+      "/tools/rpgt-calculator",
+      "/firms/bank-panel",
+      "/lawyers/language",
+      "/firms/ranked",
+    ]) {
+      expect({ href, linked: footer.includes(`href: "${href}"`) }).toEqual({ href, linked: true });
+    }
+    const hrefs = [...footer.matchAll(/href: "(\/[^"]*)"/g)].map((m) => m[1]);
+    expect(hrefs.length).toBeGreaterThan(20);
+    for (const href of hrefs) {
+      const base = join(PAGES, href === "/" ? "index" : href.slice(1));
+      const exists = [`${base}.astro`, `${base}.ts`, join(base, "index.astro"), join(base, "index.ts")].some((p) =>
+        existsSync(p),
+      );
+      expect({ href, exists }).toEqual({ href, exists: true });
+    }
+  });
 });
 
 // ---------------------------------------------------------------------------
