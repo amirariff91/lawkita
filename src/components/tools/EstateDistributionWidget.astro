@@ -95,6 +95,7 @@ const initial = calculateEstateDistribution({
 </div>
 
 <script>
+  import { trackCalculatorSubmit } from "@/lib/tools/analytics";
   import { calculateEstateDistribution } from "@/lib/tools/estate-distribution";
   import { formatRM, parseAmountInput } from "@/lib/tools/format";
 
@@ -167,6 +168,7 @@ const initial = calculateEstateDistribution({
         tr.append(td1, td2, td3, td4);
         rowsEl.appendChild(tr);
       }
+      trackCalculatorSubmit("estate-distribution-calculator");
     };
 
     valueInput.addEventListener("input", update);

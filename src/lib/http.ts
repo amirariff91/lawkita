@@ -53,3 +53,13 @@ export function notFound(astro: {
   astro.response.status = 404;
   return astro.rewrite("/404");
 }
+
+/**
+ * Endpoint version of `notFound`: endpoints have no `Astro.response`, and an
+ * explicit `new Response(null, { status: 404 })` is not rerouted to the 404
+ * page. Renders the site's 404 page and forces HTTP 404 on it.
+ */
+export async function endpointNotFound(context: { rewrite: (path: string) => Promise<Response> }): Promise<Response> {
+  const page = await context.rewrite("/404");
+  return new Response(page.body, { status: 404, statusText: "Not Found", headers: page.headers });
+}

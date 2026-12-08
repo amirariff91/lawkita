@@ -27,6 +27,15 @@ export function getGtmId(): string | undefined {
   return id && /^GTM-[A-Z0-9]{4,12}$/.test(id) ? id : undefined;
 }
 
+/** IndexNow key format: 8 to 128 characters of a-z, A-Z, 0-9 and "-". */
+export const INDEXNOW_KEY_PATTERN = /^[A-Za-z0-9-]{8,128}$/;
+
+/** IndexNow key, only when INDEXNOW_KEY is set and well formed (otherwise IndexNow stays off). */
+export function getIndexNowKey(): string | undefined {
+  const key = env("INDEXNOW_KEY");
+  return key && INDEXNOW_KEY_PATTERN.test(key) ? key : undefined;
+}
+
 export function isFlagOn(name: string): boolean {
   return env(name) === "true";
 }

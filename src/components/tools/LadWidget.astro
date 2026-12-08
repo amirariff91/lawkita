@@ -108,6 +108,7 @@ const initial = calculateLad({
 </div>
 
 <script>
+  import { trackCalculatorSubmit } from "@/lib/tools/analytics";
   import { formatRM, parseAmountInput } from "@/lib/tools/format";
   import {
     addMonthsToIsoDate,
@@ -223,6 +224,7 @@ const initial = calculateLad({
       tribunalEl.textContent = res.exceedsTribunalLimit
         ? "This estimate exceeds the RM50,000 monetary jurisdiction of the Tribunal for Homebuyer Claims (TTPR). Claims above RM50,000 are typically filed in the Sessions or High Court (unless both parties consent in writing to Tribunal jurisdiction)."
         : "This estimate is within the RM50,000 monetary jurisdiction of the Tribunal for Homebuyer Claims (TTPR), provided the claim is filed within 12 months from CCC or expiry of the defect liability period.";
+      trackCalculatorSubmit("lad-calculator");
     };
 
     startDateInput?.addEventListener("change", () => {

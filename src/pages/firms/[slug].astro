@@ -367,7 +367,7 @@ const firmSchema = buildFirmProfileSchema(firm, canonicalUrl);
                   </dt>
                   <dd class="mt-1 text-foreground">
                     {phoneHref ? (
-                      <a href={phoneHref} class="hover:text-primary hover:underline">
+                      <a href={phoneHref} data-contact-method="phone" class="hover:text-primary hover:underline">
                         {firm.phone}
                       </a>
                     ) : (
@@ -394,7 +394,7 @@ const firmSchema = buildFirmProfileSchema(firm, canonicalUrl);
                     Email
                   </dt>
                   <dd class="mt-1 break-all text-foreground">
-                    <a href={`mailto:${firm.email}`} class="hover:text-primary hover:underline">
+                    <a href={`mailto:${firm.email}`} data-contact-method="email" class="hover:text-primary hover:underline">
                       {firm.email}
                     </a>
                   </dd>
@@ -412,6 +412,7 @@ const firmSchema = buildFirmProfileSchema(firm, canonicalUrl);
                       href={websiteUrl}
                       target="_blank"
                       rel="noopener noreferrer"
+                      data-contact-method="website"
                       class="text-primary hover:underline"
                     >
                       {new URL(websiteUrl).hostname.replace(/^www\./, "")}
@@ -664,3 +665,16 @@ const firmSchema = buildFirmProfileSchema(firm, canonicalUrl);
     </div>
   </div>
 </BaseLayout>
+
+<script>
+  import { pushDataLayerEvent } from "@/lib/auth-helpers";
+
+  // Analytics: zero PII. Only the contact method; never the number, address, URL or firm.
+  const METHODS = new Set(["phone", "email", "website"]);
+  document.querySelectorAll<HTMLAnchorElement>("a[data-contact-method]").forEach((link) => {
+    link.addEventListener("click", () => {
+      const method = link.dataset.contactMethod ?? "";
+      if (METHODS.has(method)) pushDataLayerEvent({ event: "firm_website_click", method });
+    });
+  });
+</script>

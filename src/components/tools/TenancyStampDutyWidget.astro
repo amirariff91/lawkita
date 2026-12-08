@@ -109,6 +109,7 @@ const presets = [
 </div>
 
 <script>
+  import { trackCalculatorSubmit } from "@/lib/tools/analytics";
   import { formatRM, parseAmountInput } from "@/lib/tools/format";
   import { tenancyStampDuty } from "@/lib/tools/stamp-duty";
 
@@ -194,6 +195,7 @@ const presets = [
         noteEl.textContent =
           "Under Finance Act 2024 (effective 1 January 2025), the former RM2,400 exemption no longer applies and the minimum duty is RM10. Submit on LHDN e-Duti Setem / STAMPS within 30 days of signing.";
       }
+      trackCalculatorSubmit("tenancy-stamp-duty-calculator");
     };
 
     presetButtons.forEach((btn) => {

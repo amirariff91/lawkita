@@ -18,7 +18,8 @@
     "sync:taxonomy": "bun run scripts/sync-taxonomy.ts",
     "claim:list": "bun --no-env-file run scripts/claims-cli.ts list",
     "claim:approve": "bun --no-env-file run scripts/claims-cli.ts approve",
-    "claim:reject": "bun --no-env-file run scripts/claims-cli.ts reject"
+    "claim:reject": "bun --no-env-file run scripts/claims-cli.ts reject",
+    "indexnow:ping": "bun --no-env-file run scripts/indexnow-ping.ts"
   },
   "dependencies": {
     "@astrojs/node": "^11.1.15",
